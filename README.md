@@ -32,15 +32,14 @@ Everything lives in `/data`. Back it up whole.
 
 ## Hardening
 
-Expose to the internet only what you use:
+Expose to the internet only the paths for the features you use from outside your network. Keep everything else on your network, a VPN or behind your proxy's sign-in.
 
-| Path | Needed by |
+| Feature used from outside | Expose |
 | --- | --- |
-| `/daemon/*` | Devices outside your network. |
-| `/mcp/*`, `/.well-known/*` | Cloud MCP clients (Claude.ai, ChatGPT). |
-| `/guest/*`, `/api/devices*`, `/js/*`, `/css/*` | Guests invited from outside your network. |
-
-Keep the rest on your network, a VPN or behind your proxy's sign-in.
+| Devices | `/daemon/*` |
+| Cloud MCP clients (Claude.ai, ChatGPT) | `/mcp/*`, `/.well-known/*` |
+| Guest invites | `/guest/*`, `/api/devices*`, `/js/*`, `/css/*` |
+| Members signing in | Everything |
 
 Devices accept any certificate, so anyone on the network path can impersonate the server to them.
 
