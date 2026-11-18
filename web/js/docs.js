@@ -1,0 +1,388 @@
+/* The Documentation section of the console, laid out as a docs site: the contents down the side in groups that
+   fold, and one topic beside them with its crumbs and an Open link to its
+   page. The search above answers in a list of topics
+   and sections. The topic is the second part of the address, #docs/policy, so
+   a topic can be linked to; a section is scrolled to, since the address is
+   the console's route. Each topic says what its page is for and what the page
+   itself does not show, and ends with who may change it. A change to a page,
+   a label or a permission is a change to its topic here. */
+
+// [id, part, title, the console view it is about, body]. A body's links name
+// another topic as #docs/<id>.
+const DOCS=[
+  ['getting-started','Start','Getting Started','',`
+<h3 id="docs-getting-started-first">Your First Device</h3>
+<ol>
+  <li>Open <b>Devices</b> and press <b>Add</b>. A six-digit code and the join page link will be displayed.</li>
+  <li>On the computer you want to control, open a web browser and visit the join page. Enter the code and follow the instructions.</li>
+  <li>Press <b>Connect</b> in the dialog to remotely control the Device.</li>
+</ol>
+<p>The code decides how the Device runs:</p>
+<ul>
+  <li><b>Temporary</b> (six digits): a temporary session, while the ViewScale Machine software is running. It is in the Segment the code was made for, listed in the yellow table on <b>Devices</b> rather than in the list. It ends after 10 minutes with nobody connected. Press <b>Install</b> on its Connect page to keep it.</li>
+  <li><b>Permanent</b> (nine digits, from the <b>Permanent Codes</b> tab of <b>Devices</b>): installs the ViewScale Machine software in the background, straight into the code's Segment. Needs an administrator.</li>
+</ul>
+<p>The Device's <a href="#docs/policy"><b>Policy</b></a> decides what can be done on it.</p>`],
+  ['devices','Devices','Devices','devices',`
+<p>The <b>Devices</b> page lists every Device, one <b>Segment</b> at a time. Click a Device's row to open its dialog and change the settings below. The page opens on the Segment you last looked at in this browser, or else the first one. <b>Add</b> makes a temporary code for the Segment shown, on the <b>Policy</b> you choose; it starts on the one you last chose in this browser, and choosing another makes a new code. The computer that joins with it is a temporary session, listed in the yellow table until it is installed. Search also matches a personal Device's owner, by name or email.</p>
+<p>The yellow table above the list holds what you reach for now: Devices shared with you from any Segment while whoever invited you is connected, and the temporary sessions in the Segment shown. See <a href="#docs/connect-page">Inviting</a>.</p>
+<p>The <b>Personal</b> tab lists your own personal Devices. Archived ones are not on it.</p>
+<h3 id="docs-devices-settings">Settings</h3>
+<p>The <b>Settings</b> tab holds these, for every Device:</p>
+<div class="tw"><table><thead><tr><th>Setting</th><th>What It Does</th></tr></thead><tbody>
+  <tr><td>Personal Devices</td><td><b>Enabled</b> lets members install Devices of their own. <b>Max Per Member</b> is how many each may have; 0 is no limit.</td></tr>
+  <tr><td>Archive After Days Offline</td><td>An installed Device offline longer than this is archived. 0 never archives one. Temporary sessions and <b>Appliances</b> are never archived this way.</td></tr>
+</tbody></table></div>
+<p>Both happen the next time the Devices are listed.</p>
+<p class="perm">Only <b>Owners</b> and <b>Admins</b> can see this tab.</p>
+<h3 id="docs-devices-policy">Policy</h3>
+<p>The <b>Policy</b> decides what can be done on the Device, like viewing the screen, taking control, moving files and running commands. People and agents have separate rules, so you can give an agent less than a person. If the <b>Policy</b> shows red, the Device has not picked up its latest Policy: it is offline, or <b>Policy Updates</b> is off at the computer. An online Device that takes updates picks up a change within seconds.</p>
+<p class="perm"><b>Power Users</b> and above can change a Device's <b>Policy</b>. However, <b>Power Users</b> can only set it to Policies they are assigned.</p>
+<h3 id="docs-devices-segment">Segment</h3>
+<p>The <b>Segment</b> and the <b>Policy</b> decide who can reach the Device. Members see a Device only when both its Segment and its Policy are assigned to them on <a href="#docs/team"><b>Team</b></a>, or when the Device itself is assigned to them. An agent signs in as a person, so it reaches the same Devices that person does.</p>
+<p class="perm">Every role but <b>Limited</b> can change a Device's <b>Segment</b>. However, <b>Power Users</b> and <b>Operators</b> can only move it to Segments they are assigned.</p>
+<h3 id="docs-devices-personal">Personal</h3>
+<p>A personal Device is yours alone: it is in no Segment, and only you and the people you invite reach it, whatever their role. A Device becomes personal only when you install it as <b>Personal</b>, from its Connect page, and it stays personal. <b>Max Per Member</b> on the <b>Settings</b> tab is how many each member may have; lowering it archives nothing.</p>
+<p>A member who is removed from the team has their personal Devices archived.</p>
+<h3 id="docs-devices-group">Group</h3>
+<p>A <b>Group</b> is a label to help you find Devices. It does not change who can reach the Device or what they can do.</p>
+<p class="perm">Every role but <b>Limited</b> can change a Device's <b>Group</b>.</p>
+<h3 id="docs-devices-instructions">Instructions</h3>
+<p>Instructions are rules people and agents must agree to before using the Device. They are written on the <b>Instructions</b> page and, for one Device, on the Device. A person accepts the <b>Instructions for People</b> before the Device opens. An agent is given the <b>Instructions for Agents</b> when it connects, and cannot do anything until it agrees.</p>
+<p class="perm">Only <b>Power Users</b> and above can modify Instructions.</p>
+<h3 id="docs-devices-notes">Notes</h3>
+<p><b>Notes for People</b> are never shown to agents. <b>Notes for Agents</b> are given to agents when they connect, and agents can add to them.</p>
+<p class="perm">Every role but <b>Limited</b> can modify <b>Notes for People</b>. Only <b>Power Users</b> and above can modify <b>Notes for Agents</b>.</p>
+<h3 id="docs-devices-info">Device Info</h3>
+<p>The <b>Details</b> tab also shows what the Device reports about itself. Most of it is updated each time the Device connects.</p>
+<div class="tw"><table><thead><tr><th>Field</th><th>What It Shows</th></tr></thead><tbody>
+  <tr><td>Status</td><td>Whether the Device is online. It shows <b>Offline</b> as soon as its connection drops, or when it has not checked in for more than 5 minutes and 15 seconds. The Devices pages read it again every 30 seconds.</td></tr>
+  <tr><td>Last Seen</td><td>When the Device went offline. While it is online, <b>just now</b>.</td></tr>
+  <tr><td>Last Accessed</td><td>The last time anyone connected to the Device, including agents and API keys.</td></tr>
+  <tr><td>Mode</td><td><b>Session</b> for a temporary session, <b>Installed</b> for a permanent one.</td></tr>
+  <tr><td>Account</td><td>The account the software runs as on the computer.</td></tr>
+  <tr><td>OS, Hostname</td><td>The computer's operating system and name.</td></tr>
+  <tr><td>Public IP</td><td>The public address of the Device.</td></tr>
+  <tr><td>Local IPs</td><td>The local addresses of the Device.</td></tr>
+  <tr><td>Version</td><td>The ViewScale Machine software version.</td></tr>
+</tbody></table></div>
+<h3 id="docs-devices-ending">Ending a Device</h3>
+<p>Open the Device's dialog and use one of these buttons:</p>
+<div class="tw"><table><thead><tr><th>Button</th><th>What Happens</th></tr></thead><tbody>
+  <tr><td>End Session</td><td>Ends a temporary session at once. The Device record moves to <b>Archived</b>.</td></tr>
+  <tr><td>Remove</td><td>Ends a permanent session. The ViewScale Machine software uninstalls itself at once, or when it next connects: the program and its service go, and its audit log stays on the computer. The Device record moves to <b>Archived</b>.</td></tr>
+  <tr><td>Delete</td><td>Permanently deletes an archived Device and its history. Only <b>Owners</b> and <b>Admins</b> can do this.</td></tr>
+</tbody></table></div>`],
+  ['connect-page','Devices','Connect Page','',`
+<p>Press <b>Connect</b> on a Device's row to open it. What you can use depends on the Device's <a href="#docs/policy"><b>Policy</b></a>. Everything on this page is encrypted end to end.</p>
+<p>Any site can show this page in a frame, such as a ticket in a helpdesk. Inside the frame you sign in once for that site. No other page of the console can be framed.</p>
+<h3 id="docs-connect-page-screen">Screen</h3>
+<p>Press <b>Play</b> to see the screen. Press <b>Control</b> to use your mouse and keyboard on it, and press it again to stop. While in <b>Control</b>, copy and paste work between your computer and the Device.</p>
+<p>If there is no picture, the status line says why. See <a href="#docs/troubleshooting">Troubleshooting</a>.</p>
+<p>While this tab is hidden, the screen pauses. A hidden tab with <b>Sound</b> off disconnects after 10 minutes.</p>
+<h3 id="docs-connect-page-terminal">Terminal</h3>
+<p>Press <b>Terminal</b>, under the panels, to use the Device's shell in place of the screen: PowerShell on Windows, bash or sh on Linux. Press <b>Screen</b> to go back.</p>
+<p>There is one shell for the Device, shared by everybody connected to it, agents included: you see what they type, and they see what you type. Joining shows what is already on it. Leaving signs nobody out: the shell keeps running, signed in, until somebody types <code>exit</code>, like a computer left unlocked. <b>Reset</b> ends it for everybody and starts a fresh one; on an SSH Appliance it signs out, and on a Web Appliance it clears the browser's cookies and sign-ins. The Policy's <a href="#docs/policy">Commands</a> setting decides whether you can open it, or whether the person at the computer is asked first, once.</p>
+<h3 id="docs-connect-page-rail">Panels</h3>
+<div class="tw"><table><thead><tr><th>Panel</th><th>What It Does</th></tr></thead><tbody>
+  <tr><td>Chat</td><td>Talk to whoever is at the computer.</td></tr>
+  <tr><td>Files</td><td>Browse the Device's files, and upload or download them. A folder downloads as one zip, without what its links point to, and the panel says how many files could not be read. Drag files onto the panel to upload them to the folder showing. Folders cannot be uploaded.</td></tr>
+  <tr><td>Tools</td><td>Send keys or shortcuts, like Ctrl + Alt + Del and Alt + Tab.</td></tr>
+  <tr><td>Elevate</td><td>Run the Device as administrator. The Terminal and files then run with administrator rights, and you can see UAC prompts and the sign-in screen. Windows only.</td></tr>
+  <tr><td>People</td><td>See who else has the Device open, and invite somebody to it.</td></tr>
+  <tr><td>Metrics</td><td>See the route, latency and throughput of the connection.</td></tr>
+  <tr><td>Pop Out</td><td>Put the screen in a window that stays above other apps. In Chrome and Edge it can be controlled there; in Safari it can only be watched. It is not shown in a browser that cannot do it, which is most phones.</td></tr>
+  <tr><td>Install</td><td>Keep a temporary session on its computer. Choose the <b>Segment</b> and <b>Policy</b> it goes on, which start on the session's own, or <b>Personal</b> to make it your own. On Windows the computer asks for an administrator; nothing else is asked. Declined, nothing moves.</td></tr>
+</tbody></table></div>
+<p class="perm">Every role but <b>Limited</b> can install a session that is online. Only <b>Power Users</b> and above choose its <b>Policy</b>.</p>
+<h3 id="docs-connect-page-inviting">Inviting</h3>
+<p>Press <b>Invite</b> in <b>People</b> to let one more person onto this Device while you are connected. Choose a <b>Member</b> who cannot reach it yet, or make a <b>Guest</b> link for someone with no account, and press <b>Copy</b> to send it yourself. Nothing is emailed. A guest link opens once: the browser that opens it first keeps it, and any other is refused.</p>
+<p>An invite lasts as long as you stay connected. A reload is not leaving: if you are back within a minute, nothing changes. If you are not, everyone you invited is disconnected and their invites end, including a guest link nobody has opened. The Device going offline ends nothing.</p>
+<p>Open invites are listed in <b>People</b>, under whoever is connected. Press <b>Remove</b> to end one now. A Device shared with you is in the yellow table on <b>Devices</b>, with who shared it, while they are connected.</p>
+<p>A guest is treated as a person by the Device's <b>Policy</b>, shows as "Name (guest)", and can open nothing but this Device's page.</p>
+<p class="perm">Any member connected to a Device they reach can invite another member, <b>Limited</b> included. Only <b>Power Users</b> and above can make guest links. Someone on a Device only by an invite cannot invite. <b>Owners</b> and <b>Admins</b> can remove anyone's invite.</p>`],
+  ['join-codes','Other Pages','Join Codes','',`
+<p>A join code is what a computer enters to join. Every code names a Segment the Devices go into and a Policy they get, and never whose they are. <b>Add</b> on <b>Devices</b> makes a temporary code for the Segment shown, on the Policy you choose. Permanent codes are on the <b>Permanent Codes</b> tab of <b>Devices</b>, each with its <b>Segment</b> and <b>Policy</b>. To make one, choose a Segment and a Policy there and press <b>Add</b>.</p>
+<h3 id="docs-join-codes-kinds">Kinds of Code</h3>
+<div class="tw"><table><thead><tr><th>Kind</th><th>What It Does</th></tr></thead><tbody>
+  <tr><td>Temporary</td><td>Six digits. Starts one temporary session within 15 minutes, in its Segment and on its Policy. Those are where <b>Install</b> starts.</td></tr>
+  <tr><td>Permanent</td><td>Nine digits. Installs any number of Devices into its Segment and never expires.</td></tr>
+</tbody></table></div>
+<p>To stop a permanent code, click <b>Revoke</b> beside it. Devices that already joined with it stay.</p>
+<p class="perm">Every role but <b>Limited</b> can make temporary codes. Only <b>Power Users</b> and above can make or revoke permanent codes. <b>Power Users</b> and <b>Operators</b> can only name Policies they are assigned. <b>Owners</b> and <b>Admins</b> see every permanent code. Other members only see permanent codes for Segments they are in.</p>`],
+  ['groups','Other Pages','Groups','groups',`
+<p>A Group is a label to help you find Devices. It does not change who can reach a Device or what they can do. To put a Device in a Group, open the Device and set its <b>Group</b> on the <b>Details</b> tab.</p>
+<p>Deleting a Group removes the label from its Devices.</p>
+<p class="perm">Every role but <b>Limited</b> can make, change and delete Groups. Only <b>Power Users</b> and above can write a Group's Instructions.</p>`],
+  ['segments','Other Pages','Segments','segments',`
+<p>A Segment, with the Device's Policy, decides who can reach a Device. Every Device must be in a Segment. Members only see Devices whose Segment and Policy are both assigned to them on <a href="#docs/team"><b>Team</b></a>. A member with no Segments assigned sees no Device in one.</p>
+<p>A Segment has no Policy of its own: the join code names the Policy a Device gets, and moving a Device to another Segment keeps its Policy. A Segment cannot be deleted while it still holds a Device or a join code names it. The <b>Default Segment</b> made at first start is an ordinary Segment.</p>
+<p class="perm">Only <b>Owners</b> and <b>Admins</b> can make, change or delete Segments. <b>Owners</b> and <b>Admins</b> reach only the Segments assigned to them too, and can assign themselves any.</p>`],
+  ['policy','Other Pages','Policy','policy',`
+<p>A Policy decides what can be done on a Device. Every Device has one Policy. It has separate rules for people and for agents, on the <b>People</b> and <b>Agents</b> tabs. A change reaches each online Device at once, and an offline one when it connects.</p>
+<h3 id="docs-policy-settings">Settings</h3>
+<p>Each setting is <b>Off</b>, <b>Prompt</b> or <b>Allow</b>. <b>Off</b> refuses. <b>Prompt</b> asks the person at the computer. <b>Allow</b> works without asking.</p>
+<div class="tw"><table><thead><tr><th>Setting</th><th>What It Covers</th></tr></thead><tbody>
+  <tr><td>Connect</td><td>Opening the Device at all, chat included.</td></tr>
+  <tr><td>Commands</td><td>The Terminal.</td></tr>
+  <tr><td>Screen View</td><td>Watching the screen, and hearing the computer's sound.</td></tr>
+  <tr><td>Screen Control</td><td>The mouse and keyboard, choosing a screen, and the clipboard. It cannot be higher than <b>Screen View</b>.</td></tr>
+  <tr><td>Files</td><td>Browsing, uploading, downloading and deleting files. People only.</td></tr>
+  <tr><td>Elevate</td><td>Running the Device as administrator.*</td></tr>
+</tbody></table></div>
+<p class="notes">* For <b>Elevate</b>, <b>Prompt</b> means the person at the computer approves a Windows UAC prompt, every time. <b>Allow</b> also lets you type an administrator's name and password instead.</p>
+<h3 id="docs-policy-prompt">Prompt</h3>
+<p>The person at the computer is asked on the Device's window, and has one minute to answer.</p>
+<div class="tw"><table><thead><tr><th>Setting</th><th>Answers</th><th>An Allow Lasts</th></tr></thead><tbody>
+  <tr><td>Connect</td><td>Deny, Allow</td><td>Until everyone has left the Device.</td></tr>
+  <tr><td>Commands</td><td>Deny, Allow</td><td>Until everyone has left. It is asked when the Terminal is opened, not for each line.</td></tr>
+  <tr><td>Screen View and Screen Control</td><td>Deny, View, View and Control*</td><td>Until everyone has left.</td></tr>
+  <tr><td>Files</td><td>Deny, Allow</td><td>Until everyone has left.</td></tr>
+</tbody></table></div>
+<p class="notes">* Only the answers the Policy allows are offered. With <b>Screen View</b> on <b>Allow</b>, the screen starts without asking, and turning on <b>Control</b> asks.</p>
+<p>People and agents are asked separately: allowing a person never allows an agent. A <b>Deny</b> is never remembered. <b>Stop allowing</b> on the Device's window takes back every Allow.</p>
+<p class="perm">Only <b>Owners</b> and <b>Admins</b> can make and change Policies.</p>`],
+  ['team','Other Pages','Team','members',`
+<p>The <b>Team</b> page lists the members and their roles. Press <b>Add</b> to add someone with an email, a first and last name and, where people sign in with a password, a password. Nothing is sent, so tell them the password. <b>Generate</b> fills in a random one. Open a member to set their role and what they reach. Every role follows the same rule: a member reaches a Device when both its Segment and its Policy are ticked on their <b>Segments</b> and <b>Policies</b> tabs, or when the Device is ticked on their <b>Devices</b> tab. A Device ticked there is reached whatever its Segment and Policy, and nothing else from them comes with it. Nothing ticked is nothing reached.</p>
+<p><b>New Segments</b> and <b>New Policies</b> give the member every Segment or Policy made later. A new member starts with both and with everything there is, except a <b>Limited</b> member, who starts with nothing. A <b>Power User</b> also sets only the Policies ticked on their <b>Policies</b> tab.</p>
+<p><b>Disable</b> takes away a member's access but keeps them on the team. Once disabled, <b>Delete</b> takes them off the team and archives their personal Devices and temporary sessions. Codes they made are cancelled.</p>
+<p>An Admin's <b>Security</b> tab on a member sets a new password, typed twice, and ends their sessions; there is no password reset by email. <b>Reset 2FA</b> there clears their authenticator, so their next sign-in sets it up again.</p>
+<p>The <b>Settings</b> tab of <b>Team</b> sets the one <b>Method</b> people sign in with: <b>Password</b> or <b>Single Sign-On</b>, never both. Changing it signs out everyone who signed in the other way, you included. With <b>Password</b>, <b>2FA</b> is the same for everybody: <b>Off</b>, <b>Authenticator App</b> or <b>Email Code</b>. With an authenticator app, somebody who has none set up sets one up at their next sign-in. With <b>Single Sign-On</b>, the provider's fields show instead, and the provider handles passwords and 2FA. Agents and API keys are not affected.</p>
+<p><b>From</b> and <b>Until</b> on a member's <b>Details</b> tab limit when a <b>Power User</b>, <b>Operator</b> or <b>Limited</b> member can sign in and use ViewScale, in your browser's time zone. Outside them every request is refused and their status reads <b>Scheduled</b> or <b>Expired</b>. Nothing is signed out, so they are let back in when the time comes round.</p>
+<h3 id="docs-team-roles">Roles</h3>
+<div class="tw"><table class="grid">
+  <thead><tr><th></th><th>Owner</th><th>Admin</th><th>Power User</th><th>Operator</th><th>Limited</th></tr></thead>
+  <tbody>
+    <tr><td>Reach Devices</td><td colspan="5">Assigned Segments and Policies, and Assigned Devices</td></tr>
+    <tr><td>Connect to Devices</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
+    <tr><td>Rename, archive Devices</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
+    <tr><td>Install a session</td><td>Yes</td><td>Yes</td><td>Into Assigned Segments</td><td>Into Assigned Segments</td><td class="no">No</td></tr>
+    <tr><td>Set a Device's Policy</td><td>Yes</td><td>Yes</td><td>Only Assigned Policies</td><td class="no">No</td><td class="no">No</td></tr>
+    <tr><td>Temporary join codes and Groups</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
+    <tr><td>Permanent join codes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td></tr>
+    <tr><td>Segments, Policies</td><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td><td class="no">No</td></tr>
+    <tr><td>Members, Connections, Settings, Audit</td><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td><td class="no">No</td></tr>
+    <tr><td>Sign-in method, transfer</td><td>Yes</td><td class="no">No</td><td class="no">No</td><td class="no">No</td><td class="no">No</td></tr>
+  </tbody>
+</table></div>
+<p class="perm">Only <b>Owners</b> and <b>Admins</b> can add and change members, and reset anyone's 2FA. Only the <b>Owner</b> can change the <b>Settings</b> tab of <b>Team</b>; <b>Admins</b> can read it. There is only one <b>Owner</b>. To transfer the <b>Owner</b> role, open the member on <b>Team</b>, set their <b>Role</b> to <b>Owner</b> and press <b>Save</b>.</p>`],
+  ['connections','Other Pages','Connections','sessions',`
+<p>The <b>Connections</b> tab of <b>Team</b> lists everyone signed in: people, agents and API keys. <b>Your Session</b> marks the browser you are using.</p>
+<p>To sign someone out, open their connection and click <b>Revoke</b>. Anything they already have open closes at once.</p>
+<p>Your own connections are on your <b>Profile</b>. To sign out everywhere at once, click <b>Sign Out Everywhere</b> there.</p>
+<p class="perm">Only <b>Owners</b> and <b>Admins</b> can see this tab. <b>Admins</b> cannot revoke the <b>Owner</b>'s connections.</p>`],
+  ['audit','Other Pages','Audit','audit',`
+<p>The <b>Audit</b> page lists every request made: who made it, when, and on which Device. Press <b>Export</b> to download the audit records.</p>
+<p>A Device's own requests are also on the <b>Audit</b> tab of its dialog. Requests, signed-out Connections and archived Devices are kept for the number of <b>Retention Days</b> on the <b>Settings</b> tab; 0 keeps them all.</p>
+<p class="perm">Only <b>Owners</b> and <b>Admins</b> can see this page. Other roles see a Device's <b>Audit</b> tab, without IP addresses.</p>`],
+  ['agents','Other Pages','Agents','agents',`
+<p>The <b>Agents</b> page shows how to add ViewScale to an AI app.</p>
+<p>An agent is an AI app, like Claude or ChatGPT, that you add on this page. It signs in as you, so it reaches the same Devices you do. What it can do on a Device is set on the <b>Agents</b> tab of the Device's Policy.</p>
+<p>Before it can connect to a Device, it must read that Device's <a href="#docs/instructions"><b>Instructions for Agents</b></a>.</p>
+<p>An agent's commands and their output pass through ViewScale unencrypted. See <a href="#docs/security">Security model</a>.</p>
+<p class="perm">Agents can never change how people sign in or transfer the <b>Owner</b> role.</p>`],
+  ['instructions','Reference','Instructions','',`
+<p>The <b>Instructions</b> page holds the organization's and every <b>Segment</b>'s, <b>Policy</b>'s and <b>Group</b>'s. Pick one on the left to write its <b>People</b> and <b>Agents</b> instructions. On the right, <b>People Preview</b> shows the card a person accepts on connecting, and <b>Agent Preview</b> what an agent is answered by <code>instructions</code>, as you type. A Device's are on the <b>Instructions</b> tab of the Device.</p>
+<p>A person must accept the <b>Instructions for People</b> before a Device's Connect page opens. If they decline, it stays closed. Acceptance is saved in the browser, so another browser asks again.</p>
+<p>An agent reads every <b>Instructions for Agents</b> that applies to a Device, with its Policy and notes, before it connects. It must read them again after an hour, before connecting to another Device, or when the Instructions change.</p>
+<p class="perm"><b>Power Users</b> and above can write Instructions on Groups and Devices. Only <b>Owners</b> and <b>Admins</b> can write the organization's and those on Segments and Policies.</p>`],
+  ['security','Reference','Security Model','',`
+<p>A Device connects out to ViewScale. Nothing on the Device listens for incoming connections, and Devices never connect to each other.</p>
+<div class="tw"><table><thead><tr><th>Traffic</th><th>Can ViewScale Read It?</th></tr></thead><tbody>
+  <tr><td>Screen, keys, clipboard, chat, files</td><td class="no">No</td></tr>
+  <tr><td>The Terminal from the console</td><td class="no">No</td></tr>
+  <tr><td>What an agent types and reads</td><td>Yes</td></tr>
+  <tr><td>Policies, members, sign-ins, Audit</td><td>Yes</td></tr>
+</tbody></table></div>
+<div class="callout warn"><b>Warning</b>Hosted AI models, like Claude and ChatGPT, can read commands before they reach ViewScale. For full security, use an AI model you trust or host yourself.</div>`],
+  ['platforms','Reference','Platforms','',`
+<div class="tw"><table class="grid">
+  <thead><tr><th></th><th>Screen</th><th>Input</th><th>Clipboard</th><th>Sign-In Screen</th></tr></thead>
+  <tbody>
+    <tr><td>Windows</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes*</td></tr>
+    <tr><td>Linux, Xorg</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes*</td></tr>
+    <tr><td>Linux, GNOME Wayland</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
+    <tr><td>Linux, Hyprland and Sway</td><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td></tr>
+  </tbody>
+</table></div>
+<p class="notes">* Permanent Devices only.</p>
+<p>On Wayland, nothing is shown while nobody is signed in or the screen is locked. Keep an unattended Device from locking.</p>
+<h3 id="docs-platforms-linux">Joining on Linux</h3>
+<p>Run the command from the join page as any account; it has no <code>sudo</code> in front. A temporary session runs as whoever ran it. Run as root, with <code>| sudo sh</code> or after <code>su -</code>, it can be installed from its Connect page; run as anyone else, <b>Install</b> answers "Install requires root." A permanent code asks for root itself: <code>sudo</code> where the account may use it, otherwise root's password for <code>su</code>.</p>
+<p>Linux has no <b>Elevate</b>.</p>`],
+  ['troubleshooting','Reference','Troubleshooting','',`
+<div class="tw"><table><thead><tr><th>Status</th><th>What It Means</th><th>What to Do</th></tr></thead><tbody>
+  <tr><td>Offline.</td><td>The Device is not connected.</td><td>Turn the computer on and connect it to the internet.</td></tr>
+  <tr><td>Approval unavailable: no user is signed in.</td><td>Nobody is signed in at the computer to approve the connection or show the desktop.</td><td>Sign in at the computer.</td></tr>
+  <tr><td>Display is asleep.</td><td>The display is off.</td><td>Wake the display.</td></tr>
+  <tr><td>User refused. / User did not respond.</td><td>The person at the computer refused, or did not answer.</td><td>Press <b>Play</b> to ask again.</td></tr>
+  <tr><td>Waiting for approval…</td><td>The Policy is set to <b>Prompt</b>, and the person at the computer has not answered yet.</td><td>Wait up to a minute.</td></tr>
+  <tr><td>Not allowed by Policy: person_connect is off.</td><td>The Policy's setting is <b>Off</b>.</td><td>Change the setting on the Policy.</td></tr>
+  <tr><td>View only</td><td><b>Screen Control</b> is <b>Off</b>, or was not allowed at the computer.</td><td>Turn on <b>Control</b> to ask, or change <b>Screen Control</b> on the Policy.</td></tr>
+  <tr><td>Expired or unknown.</td><td>The join code is used up or wrong.</td><td>Make a new code.</td></tr>
+  <tr><td>Install requires root.</td><td>The Linux session runs as a normal account.</td><td>End it, and run the join page's command again as root, with <code>| sudo sh</code> or after <code>su -</code>.</td></tr>
+</tbody></table></div>`],
+  ['api','Reference','API','',`
+<p>Everything in the console can also be done through the API. Make a key in your <b>Profile</b>, on the <b>API Keys</b> tab. The key is shown only once, so copy it right away. Send it with every request:</p>
+<pre><code>curl -H "Authorization: Bearer &lt;key&gt;" \\
+https://&lt;your host&gt;/api/devices</code></pre>
+<p>To stop a key, click <b>Revoke</b> next to it. It is listed with your Connections too.</p>
+<p class="perm">Every member makes their own keys. A key acts as you, with your role.</p>`],
+  ['about','Reference','About','',`
+<p>Remote access to computers, for people and for AI agents, under Policies their owners set. What happens on a computer is encrypted between it and whoever is reaching it.</p>
+<div class="rows">
+  <div class="r"><span class="m">Release</span><span class="row right" id="aboutRelease">—</span></div>
+  <div class="r"><span class="m">Device Builds</span><span class="row right" id="aboutBuilds">—</span></div>
+  <div class="r"><span class="m">Made By</span><span class="row right"><a class="link" href="https://incodewespeak.com">InCodeWeSpeak®</a></span></div>
+</div>
+<h3 id="open-source">Open-Source Software</h3>
+<p>ViewScale is free software under the GNU Affero General Public License, version 3. Whoever runs a changed copy for others must offer them its source.</p>
+<p>The daemon on each Device is built with:</p>
+<ul>
+  <li>Go — BSD 3-Clause</li>
+  <li>Pion WebRTC and its libraries (ICE, DTLS, SCTP, STUN, SDP, RTP, mDNS and others) — MIT</li>
+  <li>golang.org/x/crypto, net, sys and time — BSD 3-Clause</li>
+  <li>google/uuid and wlynxg/anet — BSD 3-Clause</li>
+  <li>xterm.js and its fit addon, on the Connect page — MIT</li>
+  <li>On Linux: jezek/xgb — BSD 3-Clause; godbus/dbus — BSD 2-Clause; and the computer's own PipeWire library — MIT</li>
+</ul>
+<p>Some icons are drawn after <a class="link" href="https://feathericons.com">Feather</a> (MIT) and <a class="link" href="https://lucide.dev">Lucide</a> (ISC). The full licence of each, with its exact version, is in <a class="link" href="/licenses.txt">licenses.txt</a>.</p>
+<h3 id="trademarks">Trademarks</h3>
+<p>InCodeWeSpeak® is a registered trademark of its owner. Windows and Microsoft are trademarks of Microsoft Corporation; Apple is a trademark of Apple Inc.; Google is a trademark of Google LLC; Linux® is the registered trademark of Linus Torvalds. Their use here names what ViewScale works with, and implies no endorsement.</p>`],
+];
+
+let DOCS_SHOWN='',DOCS_SEL=0,DOCS_HITS=[];
+const DOCS_FOLDED=new Set();
+const docsChev='<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg>';
+
+// What the search looks through: each topic whole, and each of its sections
+// on its own, so a hit lands on the section that holds it.
+const DOCS_INDEX=DOCS.flatMap(([id,part,title,,body])=>{
+  const text=html=>html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+  const out=[{topic:id,at:'',title,part,text:text(title+' '+body)}];
+  body.split(/(?=<h3 id=")/).slice(1).forEach(chunk=>{
+    const m=chunk.match(/^<h3 id="([^"]+)">(.*?)<\/h3>/);
+    if(m)out.push({topic:id,at:m[1],title:text(m[2]),part:title,text:text(chunk)});
+  });
+  return out;
+});
+
+// The Open link beside a topic's crumbs, where the page it is about is one this
+// member is shown.
+const docsOpens=view=>view&&!(ADMIN_ONLY.includes(view)&&!can.admin());
+
+function docsFold(part){
+  DOCS_FOLDED.has(part)?DOCS_FOLDED.delete(part):DOCS_FOLDED.add(part);
+  const g=document.querySelector(`.dgroup[data-part="${CSS.escape(part)}"]`);
+  if(g){g.classList.toggle('folded',DOCS_FOLDED.has(part));g.querySelector('button').setAttribute('aria-expanded',!DOCS_FOLDED.has(part))}
+}
+
+// A section inside the topic is scrolled to rather than put in the address:
+// the address is the console's route.
+function docsTo(id){
+  const el=document.getElementById(id);
+  if(el)el.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+  return false;
+}
+
+function docsSnippet(text,w){
+  const i=text.toLowerCase().indexOf(w);
+  if(i<0)return esc(text.slice(0,90));
+  const s=Math.max(0,i-30),part=text.slice(s,s+100),j=part.toLowerCase().indexOf(w);
+  return (s?'…':'')+esc(part.slice(0,j))+'<mark>'+esc(part.slice(j,j+w.length))+'</mark>'+esc(part.slice(j+w.length));
+}
+function docsSearch(q){
+  const res=document.getElementById('docsResults');
+  if(!res)return;
+  const words=q.toLowerCase().split(/\s+/).filter(Boolean);
+  if(!words.length){res.hidden=true;return}
+  DOCS_HITS=DOCS_INDEX.map(e=>{
+    const t=e.text.toLowerCase(),ti=e.title.toLowerCase();
+    if(!words.every(w=>t.includes(w)))return null;
+    return {e,score:words.reduce((n,w)=>n+(ti.includes(w)?10:0)+t.split(w).length-1,0)};
+  }).filter(Boolean).sort((a,b)=>b.score-a.score).slice(0,8);
+  DOCS_SEL=0;
+  res.innerHTML=DOCS_HITS.length?DOCS_HITS.map(({e},i)=>
+    `<a href="${addressOf('docs/'+e.topic)}" role="option" class="${i===0?'on':''}" onclick="return docsPick(${i})">
+      <span class="rt">${esc(e.title)}</span> <span class="rp">${esc(e.part)}</span>
+      <span class="rs">${docsSnippet(e.text,words[0])}</span></a>`).join('')
+    :'<div class="none">Nothing matches.</div>';
+  res.hidden=false;
+}
+function docsPick(i){
+  const hit=DOCS_HITS[i];
+  if(!hit)return false;
+  const res=document.getElementById('docsResults');
+  if(res)res.hidden=true;
+  const q=document.getElementById('search-docs');
+  if(q)q.blur();
+  if(routePath().split('?')[0]!=='docs/'+hit.e.topic)goTo('docs/'+hit.e.topic);
+  if(hit.e.at)setTimeout(()=>docsTo(hit.e.at),50);
+  return false;
+}
+function docsKey(e){
+  const links=[...document.querySelectorAll('#docsResults a')];
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    if(!links.length)return;
+    e.preventDefault();
+    DOCS_SEL=(DOCS_SEL+(e.key==='ArrowDown'?1:links.length-1))%links.length;
+    links.forEach((a,i)=>a.classList.toggle('on',i===DOCS_SEL));
+  }else if(e.key==='Enter'&&links.length){e.preventDefault();docsPick(DOCS_SEL)}
+  else if(e.key==='Escape'){document.getElementById('docsResults').hidden=true;e.target.blur()}
+}
+document.addEventListener('click',e=>{
+  if(e.target.closest&&!e.target.closest('.dsearch')){const r=document.getElementById('docsResults');if(r)r.hidden=true}
+});
+// "/" reaches the search from anywhere on the page, as on any docs site.
+document.addEventListener('keydown',e=>{
+  if(e.key!=='/'||e.target.matches('input,textarea,select,[contenteditable]'))return;
+  const q=document.getElementById('search-docs');
+  if(q){e.preventDefault();q.focus();q.select()}
+});
+
+// A topic's links are written #docs/<topic>; drawn, they are addresses.
+const docsLinked=body=>body.replace(/href="#(docs\/[^"]*)"/g,(_,route)=>`href="${addressOf(route)}"`);
+
+// About's release is the one the Devices take, read from the signed manifest
+// they update from.
+const ABOUT_PLATFORMS={'windows-amd64':'Windows x64','windows-arm64':'Windows ARM64','linux-amd64':'Linux x64','linux-arm64':'Linux ARM64'};
+function aboutRelease(){
+  fetch('/daemon/dl/manifest.json',{cache:'no-store'}).then(r=>r.json()).then(m=>{
+    const set=(id,text)=>{const el=document.getElementById(id);if(el)el.textContent=text};
+    set('aboutRelease',m.version||'—');
+    set('aboutBuilds',Object.keys(m.builds||{}).map(k=>ABOUT_PLATFORMS[k]||k).join(', ')||'—');
+  }).catch(()=>{});
+}
+
+S.docs=()=>{
+  const want=routePath().split('?')[0].split('/')[1];
+  const topic=DOCS.find(d=>d[0]===want)||DOCS[0];
+  const [id,part,title,view,body]=topic;
+  // Another topic starts at its top, not where the last one was scrolled.
+  if(DOCS_SHOWN&&DOCS_SHOWN!==id)setTimeout(()=>window.scrollTo(0,0));
+  DOCS_SHOWN=id;
+  if(id==='about')setTimeout(aboutRelease);
+  const parts=[...new Set(DOCS.map(d=>d[1]))];
+  const nav=parts.map(p=>{
+    const open=!DOCS_FOLDED.has(p)||p===part;
+    if(p===part)DOCS_FOLDED.delete(p);
+    return `<div class="dgroup${open?'':' folded'}" data-part="${esc(p)}">
+      <button type="button" aria-expanded="${open}" onclick="docsFold(${esc(JSON.stringify(p))})"><span>${esc(p)}</span>${docsChev}</button>
+      <ul>${DOCS.filter(d=>d[1]===p).map(([did,,dtitle])=>
+        `<li><a href="${addressOf('docs/'+did)}"${did===id?' aria-current="page"':''}>${esc(dtitle)}</a></li>`).join('')}</ul></div>`;
+  }).join('');
+  return page(`<div class="dsearch">
+      <input id="search-docs" type="text" placeholder="Search" aria-label="Search the documentation" autocomplete="off"
+        oninput="docsSearch(this.value)" onfocus="if(this.value)docsSearch(this.value)" onkeydown="docsKey(event)">
+      <kbd>/</kbd>
+      <div class="dresults" id="docsResults" role="listbox" hidden></div>
+    </div>`,
+    `<div class="docs">
+      <nav class="dside" aria-label="Contents">${nav}</nav>
+      <article>
+        <div class="dcrumbs">${esc(part)}  /  ${esc(title)}${docsOpens(view)?`<a class="link" href="${addressOf(view)}">Open</a>`:''}</div>
+        <h2>${esc(title)}</h2>
+        ${docsLinked(body)}
+      </article>
+    </div>`);
+};

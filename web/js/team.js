@@ -1,0 +1,342 @@
+/* The members section of the console. */
+
+const ini=id=>initials(U(id).name)||'?';
+// Roles as choices, each by the name a person reads for it.
+const ROLE_CHOICES={value:x=>x,label:roleName};
+// The roles a member is added as or changed to, highest first.
+const ROLE_PICKS=['admin','power','operator','limited'];
+// The roles an access time frame is for: an Admin and the Owner have none.
+const FRAMED_ROLES=['power','operator','limited'];
+
+// Where a member stands: Disabled wins over the time frame; outside the frame,
+// Expired after its end and Scheduled before its start.
+const memberState=m=>m.disabled?b('Disabled','bad')
+  :m.until&&m.until<=NOW()?b('Expired','warn')
+  :m.from&&m.from>NOW()?b('Scheduled')
+  :b('Active','ok');
+
+// The time frame is kept in UTC and typed and shown in this browser's own
+// zone, which the field names.
+const ZONE=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'}catch(e){return 'UTC'}})();
+// Unix seconds as a datetime-local field holds them, in this zone; none is
+// empty.
+function localTime(t){
+  if(!t)return '';
+  const d=new Date(t*1000),p=n=>String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+// And back: what was typed, read in this zone, as unix seconds; empty is null.
+const fromLocal=v=>{
+  if(!v)return null;
+  const t=new Date(v).getTime();
+  return Number.isFinite(t)?Math.floor(t/1000):null;
+};
+
+S.members=()=>{
+  // Active and Disabled are a query on the membership's own disabled_at, so a
+  // member who is disabled is on the Disabled tab rather than nowhere.
+  const rows=MEMBER_ROWS;
+  // The Segments each member was given, of the ones the person looking was
+  // given: below admin a member is shown only those. None is a dash.
+  const segmentsFor=u=>SEGMENT_MEMBERSHIPS.filter(x=>x.user_id===u&&x.segment)
+    .map(x=>b(esc(x.segment.name)));
+  const dash='<span class="m">—</span>';
+  const cell=m=>`<tr class="link" onclick="${open(m.id)}">
+      <td><div class="row"><span class="av sm">${ini(m.id)}</span>${esc(m.name)}</div><span class="sub">${esc(m.email)}</span></td>
+      <td>${b(roleName(m.role),m.role==='owner'?'acc':'')}</td>
+      <td><div class="stack">${(segmentsFor(m.id).length?segmentsFor(m.id):[dash])
+        .map(x=>`<span>${x}</span>`).join('')}</div></td>
+      <td>${memberState(m)}</td>
+      <td>${ago(m.lastLogin)}</td></tr>`;
+  // The description says what the screen is, not what a control on it is set
+  // to: a toggle narrows the rows under it and nothing above them.
+  const cols=[sortTh('members','name','Member'),sortTh('members','role','Role'),'Segments','Status',
+    sortTh('members','last_login_at','Last Login')];
+  return listPage({view:'members',total:TOTALS.members,
+    // Adding is an admin's.
+    tools:can.admin()?`<span class="right row">${btn('Add','p',go('members/new'),'','Add a member')}</span>`:'',
+    cols,rows:rows.map(cell)});
+};
+
+F.members=id=>{
+  if(id==='new')return modal({title:'Add Member',save:'Add',onsave:'addMember()',
+    body:panel(
+        pickRow('Email',`<input id="addEmail" type="email">`),
+        pickRow('First Name',`<input id="addFirstName">`),
+        pickRow('Last Name',`<input id="addLastName">`),
+        pickRow('Role',`<select id="addRole">${pickOptions(ROLE_PICKS,'operator',ROLE_CHOICES)}</select>`),
+        // Through single sign-on the provider holds the password.
+        ...(ME_USER.sign_in==='password'?[
+          pickRow('Password',`<input id="addPassword" autocomplete="new-password" spellcheck="false">`),
+          `<div class="row"><span class="right">${btn('Generate','','generatePassword()')}</span></div>`]:[]))});
+  const m=forming(MEMBER_ROWS.find(x=>x.id===id));if(!m)return'';
+  const r=drafted('memRole',m.role),owner=m.role==='owner';
+  // What is ticked is the draft where there is one; nothing is sent until Save.
+  const ticked=(field,key,rows)=>new Set(drafted(field,memberSet(rows,key,id)).split(',').filter(Boolean));
+  const mine=ticked('memSegments','segment_id',SEGMENT_MEMBERSHIPS);
+  const given=ticked('memPolicies','policy_id',POLICY_MEMBERSHIPS);
+  // The role as drafted, so a role changed on Details is the one the other
+  // tabs speak to.
+  const self=m.id===ME();
+  // Who they are and what they reach are two questions, and the second one is
+  // three lists that grow. Every role reaches by the same rule: a Device whose
+  // Segment and Policy were both given, or one assigned to them whatever its
+  // Segment and Policy.
+  // The Owner hands the role to another member by picking Owner as theirs.
+  const transfers=can.owner()&&!owner;
+  // Security, an Admin's: a new password and Reset 2FA.
+  const security=can.admin();
+  const at=Math.min(TAB,security?4:3);
+  if(at===3)memberDevices(id);
+  // The box at the top of a list: whether what is made later is given too.
+  const later=(field,label)=>`<label class="check"><input type="checkbox" id="${field}"
+      ${drafted(field,m[field==='memNewSegments'?'newSegments':'newPolicies'])?'checked':''}><span>${label}</span></label>`;
+  const when=(label,field,t)=>pickRow(`${label} (${esc(ZONE)})`,
+    `<input id="${field}" type="datetime-local" value="${esc(drafted(field,localTime(t)))}">`);
+  const body=[
+    panel(
+      fact('Email',esc(m.email)),
+      // Choosing a role redraws the dialog: the time frame and the second tab
+      // follow it.
+      pickRow('Role',`<select id="memRole" ${owner?'disabled':''} onchange="harvest();render()">${pickOptions(owner?['owner']:transfers?['owner',...ROLE_PICKS]:ROLE_PICKS,r,ROLE_CHOICES)}</select>`),
+      FRAMED_ROLES.includes(r)?when('From','memFrom',m.from):'',
+      FRAMED_ROLES.includes(r)?when('Until','memUntil',m.until):'',
+      fact('Last Login',ago(m.lastLogin)),
+      fact('Status',memberState(m))),
+    panel(later('memNewSegments','New Segments'),
+      SEGMENTS.map(grp=>`<label class="check">
+            <input type="checkbox" name="memSegment" value="${grp.id}" ${mine.has(grp.id)?'checked':''}
+                   onchange="tickMember('memSegments','memSegment')">
+            <span>${esc(grp.name)}</span></label>`).join('')
+          ||'<div class="r"><span class="m">No Segments.</span></div>'),
+    // A Power User also sets only these on a Device or a code.
+    panel(later('memNewPolicies','New Policies'),
+      POLICIES.map(p=>`<label class="check">
+            <input type="checkbox" name="memPolicy" value="${p.id}" ${given.has(p.id)?'checked':''}
+                   onchange="tickMember('memPolicies','memPolicy')">
+            <span>${esc(p.name)}</span></label>`).join('')),
+    devicesTab(m),
+    security?securityTab(m):''
+  ][at];
+  // The Owner's role and membership are not changed, but what they were given
+  // they change themselves.
+  const edits=can.admin()&&(!owner||self);
+  return modal({title:esc(m.name),tabs:['Details','Segments','Policies','Devices',...(security?['Security']:[])],
+    body,readOnly:!edits&&at!==4,
+    // Every tab but Security is a draft, sent together by Save; Security's
+    // buttons act at once.
+    save:edits&&at!==4?'Save':null,
+    onsave:call('saveMember',m.id),
+    danger:owner||self?'':`<div class="row">
+      ${btn(m.disabled?'Enable':'Disable','',call('setDisabled',m.id,!m.disabled))}
+      ${m.disabled?btn('Delete','d',call('removeMember',m.id)):''}</div>`});
+};
+
+// A member's Security tab. A password is set for anybody below the Owner but
+// yourself, whose own is changed on the Profile, and only while passwords are
+// how people sign in. 2FA is reset for anybody, the Owner included.
+function securityTab(m){
+  const own=m.id===ME(),owner=m.role==='owner';
+  const password=!own&&!owner&&ME_USER.sign_in==='password';
+  const right=control=>`<div class="row"><span class="right">${control}</span></div>`;
+  return (password?panel(
+      pickRow('New Password','<input id="memPassword" type="password" autocomplete="new-password">'),
+      pickRow('Confirm Password','<input id="memConfirmPassword" type="password" autocomplete="new-password">'),
+      right(btn('Set Password','p',call('setMemberPassword',m.id)))):'')
+    +panel(right(btn('Reset 2FA','',call('resetTwoFactor',m.id))));
+}
+// Their Sessions end, so the new password is the one they sign in with next.
+async function setMemberPassword(id){
+  const password=val('memPassword');
+  if(password!==val('memConfirmPassword')){fail(new Error('Passwords do not match.'));return}
+  try{
+    await api(`/members/${id}`,{method:'PATCH',body:{password}});
+    // Done, the fields empty again: nothing else is said.
+    for(const f of ['memPassword','memConfirmPassword'])document.getElementById(f).value='';
+  }catch(e){fail(e)}
+}
+
+// A member's Devices tab: the Devices assigned to them. The ones assigned are
+// picked out when the tab opens, from the Devices read with who each is
+// assigned to; the others are found by name as the search is
+// typed, a page at a time from the app server. Ticking drafts, as the Segments tab
+// does, and Save sends it.
+const MEMBER_DEVICES={};
+// Every Device's name the tab has been told, so one ticked from a search is
+// still named once the search is cleared.
+const DEVICE_NAMES={};
+let DEVICE_SEARCH='',DEVICE_FOUND=null,DEVICE_TYPING=null,DEVICE_FOR='';
+const memberDevices=id=>lazy(MEMBER_DEVICES,id,async()=>{
+  const m=(await api(`/members?`+qs({user_id:id,resolve:true}))).members[0]||{};
+  const named=new Map((m.devices||[]).map(d=>[d.id,d.name]));
+  for(const x of m.device_ids||[])DEVICE_NAMES[x]=named.get(x)||x;
+  return {rows:m.device_ids||[]};
+});
+// The ones listed for them, as a set drafted the way the others are.
+const listedOf=id=>((MEMBER_DEVICES[id]||{}).rows||[]).slice().sort().join(',');
+function devicesTab(m){
+  // Another member's dialog starts with no search.
+  if(DEVICE_FOR!==m.id){DEVICE_FOR=m.id;DEVICE_SEARCH='';DEVICE_FOUND=null}
+  return lazyView(MEMBER_DEVICES[m.id],()=>{
+    const ticked=new Set(drafted('memDevices',listedOf(m.id)).split(',').filter(Boolean));
+    const q=DEVICE_SEARCH.trim();
+    const found=q&&DEVICE_FOUND&&DEVICE_FOUND.q===q?DEVICE_FOUND:null;
+    // With a search, what it found; without, what is ticked.
+    const ids=q?(found?found.ids:null):[...ticked].sort((a,b)=>(DEVICE_NAMES[a]||a).localeCompare(DEVICE_NAMES[b]||b));
+    const rows=!ids?stateLine('reading')
+      :ids.map(x=>`<label class="check">
+            <input type="checkbox" value="${esc(x)}" ${ticked.has(x)?'checked':''} onchange="tickDevice(this)">
+            <span>${esc(DEVICE_NAMES[x]||x)}</span></label>`).join('')||stateLine('empty');
+    return panel(pickRow('Device',`<input id="memDeviceSearch" autocomplete="off" spellcheck="false" placeholder="Search…"
+        value="${esc(DEVICE_SEARCH)}" oninput="searchDevices(this.value)">`),rows);
+  });
+}
+// The Devices named like the search, asked for once the typing stops: live
+// ones, a personal one included.
+function searchDevices(value){
+  DEVICE_SEARCH=value;
+  clearTimeout(DEVICE_TYPING);
+  const q=value.trim();
+  if(!q){DEVICE_FOUND=null;render();return}
+  DEVICE_TYPING=setTimeout(async()=>{
+    try{
+      const r=await api(`/devices?`+qs({q,archived_at:null,sort:'name',limit:20}));
+      for(const n of r.devices)DEVICE_NAMES[n.id]=n.name;
+      if(DEVICE_SEARCH.trim()===q)DEVICE_FOUND={q,ids:r.devices.map(n=>n.id)};
+    }catch(e){if(DEVICE_SEARCH.trim()===q)DEVICE_FOUND={q,ids:[]}}
+    render();
+  },250);
+}
+// One box ticked or cleared changes the drafted set, and only that one: the
+// rest of the set is not on screen to be read back.
+function tickDevice(box){
+  const m=FORM_REC;if(!m)return;
+  const now=new Set(drafted('memDevices',listedOf(m.id)).split(',').filter(Boolean));
+  if(box.checked)now.add(box.value);else now.delete(box.value);
+  draft('memDevices',[...now].sort().join(','));
+}
+
+async function addMember(){
+  try{
+    await api(`/members`,{method:'POST',
+      body:{email:val('addEmail'),first_name:val('addFirstName'),last_name:val('addLastName'),role:val('addRole'),
+        ...(ME_USER.sign_in==='password'?{password:val('addPassword')}:{})}});
+    close_();await refresh();
+  }catch(e){fail(e)}
+}
+// A random password in the field: this page's convenience, and nothing the app
+// server knows of. Eighteen bytes, written in letters and digits.
+function generatePassword(){
+  const bytes=crypto.getRandomValues(new Uint8Array(18));
+  document.getElementById('addPassword').value=btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_');
+}
+function resetTwoFactor(id){
+  ask({title:'Reset 2FA?',body:'Set up again at the next sign-in.',ok:'Reset',danger:true,go:async()=>{
+    try{
+      await api(`/members/${id}/totp`,{method:'DELETE'});
+      if(id===ME())await reloadMe();
+    }catch(e){fail(e)}
+  }});
+}
+// A box ticked or cleared changes the draft, not the member.
+function tickMember(field,name){
+  draft(field,[...document.querySelectorAll(`dialog input[name=${name}]:checked`)].map(x=>x.value).sort().join(','));
+}
+// Every tab's changes at once: the role, then the time frame, then whether
+// new Segments and Policies are given, then the sets as the rows to add and
+// take away. The time frame only for a role that has one.
+// Owner picked as the role is a transfer: asked first, then sent on its own
+// after the rest, since the owner becomes an Admin with it.
+async function saveMember(id,confirmed){
+  // Confirmed, the dialog's fields were read before the question.
+  if(!confirmed)harvest();
+  const m=MEMBER_ROWS.find(x=>x.id===id)||{};
+  const transfer=DRAFT.role==='owner';
+  if(transfer&&!confirmed){
+    ask({title:'Transfer Ownership?',body:`${m.name||m.email} becomes the Owner. You become an Admin.`,
+      ok:'Transfer',danger:true,go:()=>saveMember(id,true)});
+    return;
+  }
+  const role=DRAFT.role!==undefined?DRAFT.role:m.role;
+  const sets=[['segments','segment_id',SEGMENT_MEMBERSHIPS],
+    ['policies','policy_id',POLICY_MEMBERSHIPS],
+    ['devices','device_id',null]];
+  const later={};
+  for(const k of ['new_segments','new_policies'])if(DRAFT[k]!==undefined)later[k]=DRAFT[k];
+  // Typed in this browser's zone, sent in UTC; a field cleared is no bound.
+  const frame={};
+  if(FRAMED_ROLES.includes(role))for(const k of ['active_from','active_until'])
+    if(DRAFT[k]!==undefined)frame[k]=fromLocal(DRAFT[k]);
+  try{
+    if(DRAFT.role!==undefined&&!transfer)await api(`/members/${id}`,{method:'PATCH',body:{role:DRAFT.role}});
+    if(Object.keys(frame).length)await api(`/members/${id}`,{method:'PATCH',body:frame});
+    if(Object.keys(later).length)await api(`/members/${id}`,{method:'PATCH',body:later});
+    for(const [field,key,rows] of sets){
+      if(DRAFT[field]===undefined)continue;
+      const want=new Set(DRAFT[field].split(',').filter(Boolean));
+      const had=new Set((rows?memberSet(rows,key,id):listedOf(id)).split(',').filter(Boolean));
+      for(const x of want)if(!had.has(x))
+        await api(`/members/${id}/${field}/${x}`,{method:'POST'});
+      for(const x of had)if(!want.has(x))
+        await api(`/members/${id}/${field}/${x}`,{method:'DELETE'});
+    }
+    if(transfer){
+      await api(`/members/${id}`,{method:'PATCH',body:{role:'owner'}});
+      ME_USER=await readMe();
+    }
+    dropDraft();
+    invalidate('devices','members');
+    DEVICE_FOR='';
+    close_();await refresh();
+  }catch(e){fail(e)}
+}
+function setDisabled(id,off){
+  doDisabled(id,off);
+}
+async function doDisabled(id,off){
+  await mutate(`/members/${id}`,{method:'PATCH',body:{disabled:off}});
+}
+
+// Only a disabled member is deleted, and deleting cannot be undone.
+function removeMember(id){
+  const m=MEMBER_ROWS.find(x=>x.id===id)||{};
+  ask({title:'Delete Member?',body:m.name||m.email||'',ok:'Delete',danger:true,
+    go:()=>mutate(`/members/${id}`,{method:'DELETE'})});
+}
+
+// Team's Settings tab, one panel: the Method, a password or single sign-on and
+// never both. A password shows 2FA, the one setting everybody signs in under;
+// single sign-on shows its provider, which handles 2FA itself. An admin reads
+// it; only the owner changes it. The secret is never read back: blank keeps
+// it.
+const SIGN_IN_METHODS=[['password','Password'],['sso','Single Sign-On']];
+const TWO_FACTORS=[['off','Off'],['totp','Authenticator App'],['email','Email Code']];
+function methodShown(){
+  const sso=document.querySelector('input[name=setMethod]:checked').value==='sso';
+  for(const row of document.querySelectorAll('[data-method]'))row.hidden=(row.dataset.method==='sso')!==sso;
+}
+S.signin=()=>{
+  const st=SETTINGS,mine=can.owner(),off=mine?'':'disabled';
+  const sso=st.signIn==='sso';
+  const under=(method,html)=>html.replace(/^<(\w+)/,`<$1 data-method="${method}"${(method==='sso')===sso?'':' hidden'}`);
+  return settingsPage('signin',mine,namedPanel('Sign-In',
+      `<div class="r"><span class="m">Method</span><span class="row">${SIGN_IN_METHODS.map(([v,label])=>
+        `<label class="check"><input type="radio" name="setMethod" value="${v}" ${st.signIn===v?'checked':''} ${off}
+          onchange="methodShown()"><span>${label}</span></label>`).join('')}</span></div>`,
+      under('password',pickRow('2FA',`<select id="setTwoFactor" ${off}>${pickOptions(TWO_FACTORS,st.twoFactor,PAIRS)}</select>`)),
+      under('sso',pickRow('Issuer',`<input id="setSsoIssuer" value="${esc(st.ssoIssuer)}" placeholder="https://" ${off}>`)),
+      under('sso',pickRow('Client ID',`<input id="setSsoClient" value="${esc(st.ssoClient)}" ${off}>`)),
+      under('sso',pickRow('Client Secret',`<input id="setSsoSecret" type="password" autocomplete="off"
+        placeholder="${st.ssoClient?'Unchanged':''}" ${off}>`)),
+      under('sso',fact('Redirect URI',`<span class="code mono">${esc(location.origin+'/oauth/callback')}</span>`))),
+    'saveSignIn()');
+};
+// 2FA first: a change of method signs out every Session opened the other way,
+// this one among them.
+function saveSignIn(){
+  const method=document.querySelector('input[name=setMethod]:checked').value;
+  const sso={issuer:val('setSsoIssuer'),client_id:val('setSsoClient'),client_secret:val('setSsoSecret')};
+  saveSettings('signin',method==='password'
+    ?{two_factor:{method:val('setTwoFactor')},sign_in:{method,sso}}
+    :{sign_in:{method,sso}});
+}

@@ -1,0 +1,3 @@
+# Shell scripts are served to devices that run them, and a CR in a shebang
+# line is an interpreter that cannot be found.
+*.sh -text

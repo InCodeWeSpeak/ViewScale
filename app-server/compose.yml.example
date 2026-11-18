@@ -1,0 +1,50 @@
+# The app server in Docker, its settings in one place. Copy this to compose.yml,
+# which git ignores so its secrets stay here, fill it in, then from app-server/:
+#
+#   docker compose up -d --build
+#
+# After changing a setting, the same command replaces the container. The
+# database, the certificate it makes and its keys stay on the viewscale volume.
+name: viewscale
+services:
+  app-server:
+    image: viewscale
+    build:
+      context: ..
+      dockerfile: app-server/Dockerfile
+    ports:
+      - "8080:8080"
+    environment:
+      # First Owner, read at first start and at no other. The email is
+      # required. With no password, one is generated and written to the log
+      # once, as "first password".
+      ADMIN_EMAIL: you@example.com
+      ADMIN_PASSWORD: ""
+
+      # TLS: a certificate of your own, as paths in the container. With none,
+      # it makes a self-signed one.
+      TLS_CERT: ""
+      TLS_KEY: ""
+
+      # Proxy: the header the proxy in front puts the caller's address in. The
+      # proxy connects over https and passes the Host it was asked for.
+      PROXY_IP_HEADER: ""
+
+      # Mail: only 2FA codes. With no SMTP_HOST they are written to the log, and
+      # 2FA cannot ask for them. SMTP_FROM is required with one. A port of 465 is
+      # TLS from the start, anything else STARTTLS when offered.
+      SMTP_HOST: ""
+      SMTP_PORT: "587"
+      SMTP_USER: ""
+      SMTP_PASSWORD: ""
+      SMTP_FROM: ""
+
+      # Direct connections across the internet. Blank is no STUN.
+      STUN_URLS: stun:stun.cloudflare.com:3478
+    volumes:
+      - viewscale:/data
+    restart: unless-stopped
+
+volumes:
+  viewscale:
+    name: viewscale

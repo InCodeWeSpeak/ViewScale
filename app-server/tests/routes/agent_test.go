@@ -1,0 +1,444 @@
+package routes_test
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+const verifier = "a-verifier-long-enough-for-anybody-to-be-happy-with-it"
+
+func form(w *world, cookie, path string, v url.Values) *httptest.ResponseRecorder {
+	r := httptest.NewRequest("POST", path, strings.NewReader(v.Encode()))
+	r.Host = host
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if cookie != "" {
+		r.Header.Set("Cookie", cookie)
+	}
+	rec := httptest.NewRecorder()
+	w.h.ServeHTTP(rec, r)
+	return rec
+}
+
+// signIn is an agent connected the whole way: registered, consented to, its
+// code exchanged. It answers the client's id and the token's answer.
+func (w *world) signIn(scope string) (string, map[string]any) {
+	w.t.Helper()
+	reg := w.want(201, "", "", "POST", "/mcp/oauth/register", map[string]any{"client_name": "An app", "redirect_uris": []string{"http://127.0.0.1:53999/callback"}})
+	client := reg["client_id"].(string)
+	sum := sha256.Sum256([]byte(verifier))
+	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
+	resource := origin + "/mcp"
+	q := url.Values{"client_id": {client}, "redirect_uri": {"http://127.0.0.1:61000/callback"}, "scope": {scope}, "state": {"st"},
+		"code_challenge": {challenge}, "code_challenge_method": {"S256"}, "resource": {resource}}
+
+	// Signed out, the consent screen sends the person to sign in, on this
+	// site, and back.
+	r := httptest.NewRequest("GET", "/mcp/oauth/authorize?"+q.Encode(), nil)
+	r.Host = host
+	rec := httptest.NewRecorder()
+	w.h.ServeHTTP(rec, r)
+	if loc := rec.Header().Get("Location"); rec.Code != 302 || !strings.HasPrefix(loc, "/login?next=%2Fmcp%2Foauth%2Fauthorize") {
+		w.t.Fatalf("signed out: %d %q", rec.Code, loc)
+	}
+	r = httptest.NewRequest("GET", "/mcp/oauth/authorize?"+q.Encode(), nil)
+	r.Host = host
+	r.Header.Set("Cookie", w.cookies[w.owner])
+	rec = httptest.NewRecorder()
+	w.h.ServeHTTP(rec, r)
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Connect An app") || !strings.Contains(rec.Header().Get("Content-Security-Policy"), "'none'") {
+		w.t.Fatalf("the consent screen: %d %s", rec.Code, rec.Body)
+	}
+
+	q.Set("decision", "allow")
+	rec = form(w, w.cookies[w.owner], "/mcp/oauth/authorize", q)
+	to, err := url.Parse(rec.Header().Get("Location"))
+	if rec.Code != 302 || err != nil || to.Query().Get("state") != "st" {
+		w.t.Fatalf("approved: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	code := to.Query().Get("code")
+	exchange := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "client_id": {client},
+		"redirect_uri": {"http://127.0.0.1:61000/callback"}, "code_verifier": {verifier}}
+	rec = form(w, "", "/mcp/oauth/token", exchange)
+	var token map[string]any
+	json.Unmarshal(rec.Body.Bytes(), &token)
+	if rec.Code != 200 || token["access_token"] == nil {
+		w.t.Fatalf("exchanged: %d %s", rec.Code, rec.Body)
+	}
+	// A code answered twice is not a code.
+	if again := form(w, "", "/mcp/oauth/token", exchange); again.Code != 400 {
+		w.t.Fatalf("a code spent twice: %d", again.Code)
+	}
+	return client, token
+}
+
+// agentCall is one JSON-RPC call with a bearer token.
+func (w *world) rpc(token, window string, body map[string]any) (*httptest.ResponseRecorder, map[string]any) {
+	w.t.Helper()
+	b, _ := json.Marshal(body)
+	r := httptest.NewRequest("POST", "/mcp", bytes.NewReader(b))
+	r.Header.Set("Authorization", "Bearer "+token)
+	if window != "" {
+		r.Header.Set("Mcp-Session-Id", window)
+	}
+	rec := httptest.NewRecorder()
+	w.h.ServeHTTP(rec, r)
+	var out map[string]any
+	json.Unmarshal(rec.Body.Bytes(), &out)
+	return rec, out
+}
+
+func (w *world) window(token string) string {
+	w.t.Helper()
+	rec, _ := w.rpc(token, "", map[string]any{"id": 1, "method": "initialize"})
+	id := rec.Header().Get("Mcp-Session-Id")
+	if id == "" {
+		w.t.Fatalf("initialize: %d %s", rec.Code, rec.Body)
+	}
+	return id
+}
+
+// tool is a tool's answer, and whether it was an error.
+func (w *world) tool(token, window, name string, args map[string]any) (map[string]any, bool) {
+	w.t.Helper()
+	_, out := w.rpc(token, window, map[string]any{"id": 2, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args}})
+	result, _ := out["result"].(map[string]any)
+	content, _ := result["content"].([]any)
+	if len(content) == 0 {
+		w.t.Fatalf("%s answered %v", name, out)
+	}
+	var said map[string]any
+	json.Unmarshal([]byte(content[0].(map[string]any)["text"].(string)), &said)
+	return said, result["isError"] == true
+}
+
+func TestOAuthAndItsTokens(t *testing.T) {
+	w := newWorld(t)
+	_, token := w.signIn("devices:read settings:manage")
+	access := token["access_token"].(string)
+	if token["scope"] != "devices:read settings:manage" {
+		t.Fatalf("scope %v", token["scope"])
+	}
+
+	// Refreshing gives a new pair, and the old refresh token is spent.
+	refresh := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {token["refresh_token"].(string)}}
+	rec := form(w, "", "/mcp/oauth/token", refresh)
+	var next map[string]any
+	json.Unmarshal(rec.Body.Bytes(), &next)
+	if rec.Code != 200 || next["access_token"] == access {
+		t.Fatalf("refreshed: %d %s", rec.Code, rec.Body)
+	}
+	if again := form(w, "", "/mcp/oauth/token", refresh); again.Code != 400 {
+		t.Fatalf("a refresh token used twice: %d", again.Code)
+	}
+	if old, _ := w.rpc(access, "", map[string]any{"id": 1, "method": "initialize"}); old.Code != 401 {
+		t.Fatalf("the replaced token: %d", old.Code)
+	}
+
+	// Revoked, the Session is what ends: the token stops with it.
+	fresh := next["access_token"].(string)
+	if rec := form(w, "", "/mcp/oauth/revoke", url.Values{"token": {next["refresh_token"].(string)}}); rec.Code != 200 {
+		t.Fatalf("revoked: %d", rec.Code)
+	}
+	if gone, _ := w.rpc(fresh, "", map[string]any{"id": 1, "method": "initialize"}); gone.Code != 401 || !strings.Contains(gone.Header().Get("WWW-Authenticate"), "resource_metadata=") {
+		t.Fatalf("a revoked token: %d %v", gone.Code, gone.Header())
+	}
+}
+
+func TestAWrongVerifierGetsNothing(t *testing.T) {
+	w := newWorld(t)
+	reg := w.want(201, "", "", "POST", "/mcp/oauth/register", map[string]any{"redirect_uris": []string{"https://app.example/cb"}})
+	client := reg["client_id"].(string)
+	sum := sha256.Sum256([]byte(verifier))
+	v := url.Values{"client_id": {client}, "redirect_uri": {"https://app.example/cb"}, "scope": {"devices:read"}, "decision": {"allow"},
+		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"}}
+	rec := form(w, w.cookies[w.owner], "/mcp/oauth/authorize", v)
+	to, _ := url.Parse(rec.Header().Get("Location"))
+	bad := form(w, "", "/mcp/oauth/token", url.Values{"grant_type": {"authorization_code"}, "code": {to.Query().Get("code")}, "client_id": {client},
+		"redirect_uri": {"https://app.example/cb"}, "code_verifier": {"wrong"}})
+	if bad.Code != 400 || !strings.Contains(bad.Body.String(), "code_verifier does not match code_challenge.") {
+		t.Fatalf("%d %s", bad.Code, bad.Body)
+	}
+	// A redirect nobody registered is refused before anything is shown.
+	v.Set("redirect_uri", "https://evil.example/cb")
+	if rec := form(w, w.cookies[w.owner], "/mcp/oauth/authorize", v); rec.Code != 400 {
+		t.Fatalf("an unregistered redirect: %d", rec.Code)
+	}
+}
+
+func TestToolsGoThroughTheRoutes(t *testing.T) {
+	w := newWorld(t)
+	_, token := w.signIn("devices:read settings:manage")
+	access := token["access_token"].(string)
+	win := w.window(access)
+
+	// A window unused for an hour is swept by the next initialize, its row
+	// gone; one in use stays.
+	stale := w.window(access)
+	w.exec("UPDATE mcp_sessions SET last_used_at=? WHERE id=?", time.Now().Unix()-2*3600, stale)
+	w.window(access)
+	var left int
+	w.db.QueryRow("SELECT COUNT(*) FROM mcp_sessions WHERE id IN (?,?)", stale, win).Scan(&left)
+	if left != 1 {
+		t.Fatalf("%d of the stale and the live window left", left)
+	}
+	if rec, _ := w.rpc(access, stale, map[string]any{"id": 1, "method": "tools/list"}); rec.Code != 404 {
+		t.Fatalf("the swept window: %d", rec.Code)
+	}
+
+	// No window is no call.
+	if rec, _ := w.rpc(access, "", map[string]any{"id": 1, "method": "tools/list"}); rec.Code != 404 {
+		t.Fatalf("no window: %d", rec.Code)
+	}
+	_, listed := w.rpc(access, win, map[string]any{"id": 1, "method": "tools/list"})
+	tools := listed["result"].(map[string]any)["tools"].([]any)
+	if len(tools) != 43 {
+		t.Fatalf("%d tools", len(tools))
+	}
+	// Each is <resource>_<verb>, or connect; a _list and a _read are
+	// read-only, and a _delete destructive.
+	for _, x := range tools {
+		tl := x.(map[string]any)
+		name := tl["name"].(string)
+		hints := tl["annotations"].(map[string]any)
+		verb := name[strings.LastIndex(name, "_")+1:]
+		if name != "connect" && !slices.Contains([]string{"list", "read", "create", "update", "delete", "type", "use"}, verb) {
+			t.Fatalf("tool %s", name)
+		}
+		if hints["readOnlyHint"] != (verb == "list" || verb == "read") || hints["destructiveHint"] != (verb == "delete") {
+			t.Fatalf("%s hints %v", name, hints)
+		}
+		if _, there := tl["inputSchema"].(map[string]any)["properties"].(map[string]any)["action"]; there {
+			t.Fatalf("%s takes action", name)
+		}
+	}
+
+	// A tool makes a record as the route does, and it is on the trail by
+	// tool and argument names alone.
+	made, failed := w.tool(access, win, "groups_create", map[string]any{"name": "From an agent", "description": "secret words"})
+	if failed || made["name"] != "From an agent" {
+		t.Fatalf("group: %v", made)
+	}
+	var payload string
+	w.db.QueryRow("SELECT payload FROM audit WHERE path LIKE '%/mcp' ORDER BY id DESC LIMIT 1").Scan(&payload)
+	if !strings.Contains(payload, `"tool":"groups_create"`) || strings.Contains(payload, "secret words") {
+		t.Fatalf("the trail keeps %q", payload)
+	}
+
+	// An id is one part of a path, whatever it holds: it never reaches another
+	// route.
+	for _, id := range []string{"../members/" + w.member, "..", "x/../../members/" + w.member} {
+		said, failed := w.tool(access, win, "groups_delete", map[string]any{"id": id})
+		if !failed || said["error"] != "Group not found." {
+			t.Fatalf("group %q: %v", id, said)
+		}
+	}
+	var members int
+	w.db.QueryRow("SELECT COUNT(*) FROM users").Scan(&members)
+	if members != 2 {
+		t.Fatalf("%d members left", members)
+	}
+
+	// What the token was not lent is refused by name.
+	if said, failed := w.tool(access, win, "policies_update", map[string]any{"id": "pol_x", "agent_commands": "allow"}); !failed || said["error"] != "Insufficient permissions." {
+		t.Fatalf("policy: %v", said)
+	}
+	// Never over MCP.
+	if said, failed := w.tool(access, win, "settings_update", map[string]any{"key": "sign_in", "value": map[string]any{"method": "password"}}); !failed || said["error"] != "Cannot change sign_in over MCP." {
+		t.Fatalf("settings: %v", said)
+	}
+	if said, failed := w.tool(access, win, "settings_update", map[string]any{"key": "two_factor", "value": map[string]any{"method": "off"}}); !failed || said["error"] != "Cannot change two_factor over MCP." {
+		t.Fatalf("settings: %v", said)
+	}
+	if said, failed := w.tool(access, win, "members_update", map[string]any{"id": w.member, "role": "owner"}); !failed || said["error"] != "Cannot change role to owner over MCP." {
+		t.Fatalf("member: %v", said)
+	}
+	if said, failed := w.tool(access, win, "settings_list", map[string]any{}); failed || said["retention_limit"] != float64(3650) || said["total"] != float64(5) {
+		t.Fatalf("settings: %v", said)
+	}
+	if said, failed := w.tool(access, win, "settings_update", map[string]any{"key": "retention_days", "value": 9}); failed {
+		t.Fatalf("settings: %v", said)
+	}
+	if days, _ := w.setting(w.owner, "retention_days"); days != float64(9) {
+		t.Fatalf("retention_days reads %v", days)
+	}
+	// The old names are gone, with no aliases.
+	for _, old := range []string{"describe_settings", "list_devices", "group", "member", "settings", "connection", "api_key", "instructions"} {
+		if said, failed := w.tool(access, win, old, map[string]any{}); !failed || said["error"] != "Unknown tool: "+old+"." {
+			t.Fatalf("%s is still a tool: %v", old, said)
+		}
+	}
+
+	// Ending the window ends it.
+	r := httptest.NewRequest(http.MethodDelete, "/mcp", nil)
+	r.Header.Set("Authorization", "Bearer "+access)
+	r.Header.Set("Mcp-Session-Id", win)
+	rec := httptest.NewRecorder()
+	w.h.ServeHTTP(rec, r)
+	if rec.Code != 204 {
+		t.Fatalf("ending the window: %d", rec.Code)
+	}
+	if rec, _ := w.rpc(access, win, map[string]any{"id": 1, "method": "ping"}); rec.Code != 404 {
+		t.Fatalf("an ended window: %d", rec.Code)
+	}
+}
+
+func TestAnAgentOnADevice(t *testing.T) {
+	w := newWorld(t)
+	srv := httptest.NewServer(w.h)
+	defer srv.Close()
+	id, key := w.joined(srv)
+	d, _, err := connectDaemon(t, srv, id, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.next("policy.set")
+	_, token := w.signIn("devices:read devices:run settings:manage")
+	access := token["access_token"].(string)
+	win := w.window(access)
+
+	// Not held, a call is told what to do.
+	if said, failed := w.tool(access, win, "terminal_type", map[string]any{"device": id, "text": "true"}); !failed || !strings.Contains(said["error"].(string), "no connection is held") {
+		t.Fatalf("not held: %v", said)
+	}
+	// Connecting before the instructions are read is refused, and nothing
+	// is opened on the Device.
+	if said, failed := w.tool(access, win, "connect", map[string]any{"device": id}); !failed || !strings.Contains(said["error"].(string), "its instructions were not read") {
+		t.Fatalf("connect unread: %v", said)
+	}
+	// The instructions first, written on the window; then coming in opens
+	// the channel, on the Device.
+	if rules, failed := w.tool(access, win, "instructions_list", map[string]any{"device": id}); failed || rules["device_id"] != id || rules["policy"] == nil {
+		t.Fatalf("instructions: %v", rules)
+	}
+	var read sql.NullString
+	w.db.QueryRow("SELECT instructions_device_id FROM mcp_sessions WHERE id=?", win).Scan(&read)
+	if read.String != id {
+		t.Fatalf("the window read %q", read.String)
+	}
+	done := make(chan map[string]any, 1)
+	go func() {
+		said, _ := w.tool(access, win, "connect", map[string]any{"device": id})
+		done <- said
+	}()
+	open := d.next("channel.open")
+	if open.Params["audience"] != "agent" || open.Params["client"] != "agent" || open.Params["viewer_key"] != nil {
+		t.Fatalf("opened with %v", open.Params)
+	}
+	d.say(map[string]any{"jsonrpc": "2.0", "id": *open.ID, "result": map[string]any{}})
+	if said := <-done; said["connected"] != true || said["name"] != "desk" || said["device_id"] != id {
+		t.Fatalf("connect: %v", said)
+	}
+
+	// A call is one ask on the channel, answered as it came. A channel the
+	// Device no longer has is the hold gone.
+	go func() {
+		said, _ := w.tool(access, win, "terminal_type", map[string]any{"device": id, "text": "uptime"})
+		done <- said
+	}()
+	ask := d.next("agent.ask")
+	if ask.Params["method"] != "session.type" || ask.Params["channel_id"] != open.Params["channel_id"] {
+		t.Fatalf("asked %v", ask.Params)
+	}
+	d.say(map[string]any{"jsonrpc": "2.0", "id": *ask.ID, "result": map[string]any{"typed": true}})
+	if said := <-done; said["typed"] != true {
+		t.Fatalf("type: %v", said)
+	}
+	go func() {
+		said, _ := w.tool(access, win, "terminal_type", map[string]any{"device": id, "text": "uptime"})
+		done <- said
+	}()
+	ask = d.next("agent.ask")
+	d.say(map[string]any{"jsonrpc": "2.0", "id": *ask.ID, "error": map[string]any{"code": 1, "message": "No such channel.", "reason": "no_such_channel"}})
+	if said := <-done; !strings.Contains(serverText(said["error"]), "ten minutes unused") {
+		t.Fatalf("a channel gone: %v", said)
+	}
+	var held any
+	w.db.QueryRow("SELECT held_device_id FROM mcp_sessions WHERE id=?", win).Scan(&held)
+	if held != nil {
+		t.Fatalf("the hold is still %v", held)
+	}
+
+	// An instruction changing throws the agent out of its hold, and connect
+	// refuses until they are read again.
+	go func() {
+		said, _ := w.tool(access, win, "connect", map[string]any{"device": id})
+		done <- said
+	}()
+	open = d.next("channel.open")
+	d.say(map[string]any{"jsonrpc": "2.0", "id": *open.ID, "result": nil})
+	<-done
+	w.want(204, "", w.owner, "PATCH", w.path("/instructions/settings"), map[string]any{"agent_instruction": "Ask first."})
+	// The settings as read by the next call carry the new instruction.
+	if said, failed := w.tool(access, win, "terminal_type", map[string]any{"device": id, "text": "true"}); !failed || !strings.Contains(said["error"].(string), "its instructions changed") {
+		t.Fatalf("after an instruction changed: %v", said)
+	}
+	if said, failed := w.tool(access, win, "connect", map[string]any{"device": id}); !failed || !strings.Contains(said["error"].(string), "its instructions changed") {
+		t.Fatalf("connect after an instruction changed: %v", said)
+	}
+	// Read over an hour ago is read no longer.
+	w.tool(access, win, "instructions_list", map[string]any{"device": id})
+	w.db.Exec("UPDATE mcp_sessions SET instructions_at=instructions_at-3601 WHERE id=?", win)
+	if said, failed := w.tool(access, win, "connect", map[string]any{"device": id}); !failed || !strings.Contains(said["error"].(string), "over an hour ago") {
+		t.Fatalf("connect on old instructions: %v", said)
+	}
+}
+
+func serverText(v any) string {
+	s, _ := v.(string)
+	return s
+}
+
+func TestAConnectOutlastsItsCaller(t *testing.T) {
+	w := newWorld(t)
+	srv := httptest.NewServer(w.h)
+	defer srv.Close()
+	id, key := w.joined(srv)
+	d, _, err := connectDaemon(t, srv, id, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.next("policy.set")
+	_, token := w.signIn("devices:read devices:run settings:manage")
+	access := token["access_token"].(string)
+	win := w.window(access)
+
+	// The client gives up while the person at the computer is being asked.
+	w.tool(access, win, "instructions_list", map[string]any{"device": id})
+	body, _ := json.Marshal(map[string]any{"id": 2, "method": "tools/call", "params": map[string]any{"name": "connect", "arguments": map[string]any{"device": id}}})
+	ctx, cancel := context.WithCancel(context.Background())
+	r := httptest.NewRequest("POST", "/mcp", bytes.NewReader(body)).WithContext(ctx)
+	r.Header.Set("Authorization", "Bearer "+access)
+	r.Header.Set("Mcp-Session-Id", win)
+	done := make(chan struct{})
+	go func() {
+		w.h.ServeHTTP(httptest.NewRecorder(), r)
+		close(done)
+	}()
+	open := d.next("channel.open")
+	cancel()
+	d.say(map[string]any{"jsonrpc": "2.0", "id": *open.ID, "result": map[string]any{}})
+	<-done
+
+	// The person said Allow: the channel is on the window, and revoking the
+	// agent closes it at once.
+	var held sql.NullString
+	w.db.QueryRow("SELECT held_channel_id FROM mcp_sessions WHERE id=?", win).Scan(&held)
+	if held.String != open.Params["channel_id"] {
+		t.Fatalf("the window holds %q, the Device opened %v", held.String, open.Params["channel_id"])
+	}
+	form(w, "", "/mcp/oauth/revoke", url.Values{"token": {access}})
+	if c := d.next("channel.close"); c.Params["channel_id"] != open.Params["channel_id"] {
+		t.Fatalf("the Device was told %+v", c)
+	}
+}

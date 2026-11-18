@@ -1,0 +1,367 @@
+// Package terminal is the shared sessions on this Device and each channel's
+// place on one. A channel on this Device opens its Terminal: the one shell
+// this Device keeps, shared by everybody on it, people and agents, as the
+// screen is. A channel for an Appliance opens the Appliance: its one SSH
+// login, or its one page. Whoever opens one joins what runs, sees what it
+// shows now and from then on, and types into it. A shell and an SSH login go
+// on with nobody on them, signed in, until somebody signs out, as a computer
+// left unlocked does; a page is closed when the last viewer leaves, and opens
+// again from the profile it keeps, its sign-ins with it.
+package terminal
+
+import (
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
+	"os"
+	"path/filepath"
+	"sync"
+
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/gate"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/route"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/share"
+)
+
+// Terminal is every shared session on this Device, by key: this Device's own
+// shell, and each Appliance's by its id.
+type Terminal struct {
+	// keys are the host keys the SSH logins have shown, and chat the log a
+	// line typed by an agent is noted in.
+	keys *route.HostKeys
+	chat *chat.Log
+
+	mu   sync.Mutex
+	hubs map[string]*share.Hub
+}
+
+func New(keys *route.HostKeys, chat *chat.Log) *Terminal {
+	return &Terminal{keys: keys, chat: chat, hubs: map[string]*share.Hub{}}
+}
+
+// shellHub is the key of this Device's own shell among the hubs.
+const shellHub = ""
+
+// hub is the shared session for key: this Device's shell, or an Appliance's.
+func (t *Terminal) hub(key string, pictures bool) *share.Hub {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	h := t.hubs[key]
+	if h == nil {
+		h = &share.Hub{Pictures: pictures, Kept: !pictures}
+		t.hubs[key] = h
+	}
+	return h
+}
+
+// profileDir is where a Web Appliance's page keeps what it signs in with,
+// between one opening and the next. It is where the browser, which runs with
+// next to no rights, can reach it.
+func profileDir(id string) string {
+	return filepath.Join(os.TempDir(), "vsmachine-appliances", id)
+}
+
+// Forget ends an Appliance's session for good: it is gone from this Device,
+// or moved to another, so what its page signed in with goes too.
+func (t *Terminal) Forget(id string) {
+	t.mu.Lock()
+	h := t.hubs[id]
+	delete(t.hubs, id)
+	t.mu.Unlock()
+	if h != nil {
+		h.Close(wire.ErrDisconnected)
+	}
+	os.RemoveAll(profileDir(id))
+}
+
+// Line is one channel's place on a session: the session it is on, and
+// whether one is being opened for it.
+type Line struct {
+	t        *Terminal
+	client   wire.Client
+	routed   *wire.RoutedDevice
+	audience wire.Audience
+	sealed   bool
+
+	mu      sync.Mutex
+	session *share.Hub
+	opening bool
+	closed  bool
+}
+
+// Line is a channel's place, on nothing yet: for this Device, or for the
+// Appliance routed, nil for none. Only a sealed channel opens a session.
+func (t *Terminal) Line(client wire.Client, routed *wire.RoutedDevice, audience wire.Audience, sealed bool) *Line {
+	return &Line{t: t, client: client, routed: routed, audience: audience, sealed: sealed}
+}
+
+// Open joins the channel to its terminal: this Device's Terminal, or an SSH
+// Appliance's login. A Web Appliance's page is watched on the Screen instead
+// (OpenPage).
+func (l *Line) Open(p wire.SessionOpenParams, reply wire.Reply) {
+	if r := l.routed; r != nil && r.Protocol == "web" {
+		reply(nil, wire.RefusedBy(wire.FeatureUnavailable("not_terminal", "Terminal", "Appliance protocol is web")))
+		return
+	}
+	l.join(p, wire.FrameSession, func(err error) { reply(nil, err) })
+}
+
+// OpenPage is the Screen started on a Web Appliance: the channel joins its
+// one page as the Screen joins a desktop, the page sized to the space it is
+// shown in.
+func (l *Line) OpenPage(width, height int, done func(error)) {
+	if l.routed == nil || l.routed.Protocol != "web" {
+		done(wire.RefusedBy(wire.FeatureUnavailable("not_page", "Screen", "not a Web Appliance")))
+		return
+	}
+	l.join(wire.SessionOpenParams{Cols: width, Rows: height}, wire.FramePicture, done)
+}
+
+// join joins the channel to its session, starting it when none runs, and
+// sends what it shows as frames of kind. On this Device it is the Terminal,
+// held to Commands before it arrives here. On an Appliance it is the
+// Appliance's own level; an SSH login that is not running yet needs a user to
+// sign in as.
+func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
+	refuse := func(why error) { done(wire.RefusedBy(why)) }
+	// A channel without a seal would carry a password past the app server.
+	if !l.sealed {
+		refuse(wire.ErrNotEncrypted)
+		return
+	}
+	l.mu.Lock()
+	taken := l.session != nil || l.opening
+	// Only the open that set the flag clears it (opened): a second refused
+	// while the first still dials leaves the first counted.
+	if !taken {
+		l.opening = true
+	}
+	l.mu.Unlock()
+	if taken {
+		refuse(wire.InState("already_connected", "Channel", "already connected"))
+		return
+	}
+	var h *share.Hub
+	var start share.Start
+	what := "Terminal"
+	if r := l.routed; r != nil {
+		if k := gate.ApplianceKind(r.Protocol); gate.Appliance(r, l.audience, k) != wire.LevelAllow {
+			l.opened(nil)
+			refuse(wire.Forbidden(l.audience, k, r.Policy.Level(l.audience, k)))
+			return
+		}
+		h, what = l.t.hub(r.ID, r.Protocol == "web"), r.Name
+		if r.Protocol == "ssh" && !h.Live() && p.User == "" {
+			l.opened(nil)
+			refuse(wire.Required(wire.CodeSignIn, "user"))
+			return
+		}
+		target := route.Target{ID: r.ID, Protocol: r.Protocol, Address: r.Address, Port: r.Port,
+			User: p.User, Password: p.Password, Key: p.Key, Cols: p.Cols, Rows: p.Rows, Profile: profileDir(r.ID)}
+		start = func(out func([]byte), gone func(error)) (share.Session, error) {
+			return route.Open(target, l.t.keys, out, gone)
+		}
+	} else {
+		h, start = l.t.hub(shellHub, false), share.Shell()
+	}
+	id, who := l.client.ID(), l.client.Who()
+	// The dial is aside, so a port slow to answer holds up nothing on the channel.
+	go func() {
+		err := h.Join(id, func(b []byte) error { return l.client.Bulk(wire.Framed(kind, b)) },
+			func(why error) { l.ended(h, why) }, start)
+		open := true
+		if err == nil {
+			open = l.opened(h)
+		} else {
+			l.opened(nil)
+		}
+		switch {
+		case err != nil:
+			audit.System(what + " not opened: " + who + " (" + err.Error() + ")")
+			refuse(err)
+		case !open:
+			h.Leave(id)
+			refuse(wire.ErrDisconnected)
+		default:
+			if p.Cols > 0 && p.Rows > 0 {
+				h.Resize(p.Cols, p.Rows)
+			}
+			audit.Line(who, "Connected to "+what+".")
+			done(nil)
+		}
+	}()
+}
+
+// opened is an opening over: the channel is on h, unless it closed
+// meanwhile, which it answers. nil is an opening that came to nothing.
+func (l *Line) opened(h *share.Hub) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.opening = false
+	if l.closed {
+		return false
+	}
+	if h != nil {
+		l.session = h
+	}
+	return true
+}
+
+// now is the session the channel is on, nil for none.
+func (l *Line) now() *share.Hub {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.session
+}
+
+// ended is the session ending under the channel: the shell exited, the far
+// end closed, or the channel could take no more.
+func (l *Line) ended(h *share.Hub, why error) {
+	l.mu.Lock()
+	had := l.session == h
+	if had {
+		l.session = nil
+	}
+	l.mu.Unlock()
+	if had {
+		l.client.SayAfter(l.closedSaid(why))
+	}
+}
+
+// closedSaid is how a channel is told its session ended under it: a page on
+// the Screen as a screen stopped, waiting for play; a terminal as
+// session.closed.
+func (l *Line) closedSaid(why error) (string, any) {
+	if l.routed != nil && l.routed.Protocol == "web" {
+		return "screen.stopped", wire.ScreenStoppedParams{Why: wire.WhyOf(why), Final: true}
+	}
+	return "session.closed", wire.SessionClosedParams{Why: wire.WhyOf(why)}
+}
+
+// Write is what was typed, in the order it was typed. Only a channel on the
+// session types into it.
+func (l *Line) Write(body []byte) {
+	if h := l.now(); h != nil && h.Write(body) != nil {
+		l.Leave(wire.ErrDisconnected)
+	}
+}
+
+// Size is the size of the last one to say so: one terminal, or one page, for
+// everybody on it.
+func (l *Line) Size(p wire.SessionSizeParams) {
+	if h := l.now(); h != nil {
+		h.Resize(p.Cols, p.Rows)
+	}
+}
+
+// Leave takes the channel off its session, which goes on for whoever else is
+// on it, saying why where there is a why. Leaving never signs out.
+func (l *Line) Leave(why error) {
+	l.mu.Lock()
+	h := l.session
+	l.session = nil
+	l.mu.Unlock()
+	if h == nil {
+		return
+	}
+	h.Leave(l.client.ID())
+	if why != nil {
+		l.client.Say(l.closedSaid(why))
+	}
+}
+
+// Close is the channel closed: it leaves its session, and one still being
+// opened for it is left as it opens.
+func (l *Line) Close() {
+	l.mu.Lock()
+	l.closed = true
+	l.mu.Unlock()
+	l.Leave(nil)
+}
+
+// Reset is Reset, from a channel on the session: it ends for everybody on it,
+// and what it kept goes with it. A shell starts over, an SSH login signs out,
+// and a page's profile -- its cookies, storage and sign-ins -- is deleted, so
+// the next to open it starts clean.
+func (l *Line) Reset() (any, error) {
+	h := l.now()
+	if h == nil {
+		return nil, wire.RefusedBy(wire.InState("not_connected", "Session", "not open"))
+	}
+	what := "the Terminal"
+	if l.routed != nil {
+		what = l.routed.Name
+	}
+	h.Close(wire.InState("reset", "Session", "reset"))
+	if r := l.routed; r != nil && r.Protocol == "web" {
+		os.RemoveAll(profileDir(r.ID))
+	}
+	audit.Line(l.client.Who(), "Reset "+what+".")
+	return nil, nil
+}
+
+// Page is what a Web Appliance's page does for the Screen beyond showing.
+type Page interface {
+	Pointer() input.Injector
+	Selected() (string, error)
+	Paste(text string)
+}
+
+// Page is the page this channel is on, while its Appliance still allows it;
+// nil for none.
+func (l *Line) Page() Page {
+	h := l.now()
+	if h == nil || l.routed == nil || gate.Appliance(l.routed, l.audience, gate.ApplianceKind(l.routed.Protocol)) != wire.LevelAllow {
+		return nil
+	}
+	p, _ := h.Session().(Page)
+	return p
+}
+
+// ---- an agent at the Terminal ----
+
+// typeMost is the most one type says; readMost the most of the Terminal one
+// read answers, from its end.
+const (
+	typeMost = 8 << 10
+	readMost = 32 << 10
+)
+
+// Type is an agent typing into this Device's Terminal, starting it if none
+// runs: the same shell everybody on it shares, held to the agent's Commands
+// before it arrives here. Enter presses Return after the text. What it typed
+// is a line in the window on the computer. who is the agent as the log
+// names it.
+func (t *Terminal) Type(who string, p wire.SessionTypeParams) (any, error) {
+	if p.Text == "" && !p.Enter {
+		return nil, wire.BadParams
+	}
+	if len(p.Text) > typeMost {
+		return nil, wire.RefusedBy(wire.Exceeds("too_long", "text", wire.Size(typeMost)))
+	}
+	h := t.hub(shellHub, false)
+	if err := h.Ensure(share.Shell()); err != nil {
+		return nil, wire.RefusedBy(err)
+	}
+	text := p.Text
+	if p.Enter {
+		text += "\r"
+	}
+	if err := h.Write([]byte(text)); err != nil {
+		return nil, wire.RefusedBy(err)
+	}
+	shown := audit.OneLine(p.Text, 300)
+	audit.Line(who, "Typed: "+shown)
+	t.chat.Note(wire.ChatMessage{Text: "Typed: " + shown, Outcome: "ok", Command: p.Text})
+	return map[string]any{"typed": true}, nil
+}
+
+// Read is what the Terminal shows now, as text: what an agent reads as a
+// person reads the screen. Nothing running reads as nothing.
+func (t *Terminal) Read() (any, error) {
+	text := t.hub(shellHub, false).Text()
+	if over := len(text) - readMost; over > 0 {
+		text = text[over:]
+	}
+	return wire.SessionReadResult{Text: text}, nil
+}

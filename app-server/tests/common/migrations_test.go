@@ -1,0 +1,320 @@
+package common_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Kevin-Duarte/viewscale-cloud/app-server/src/common"
+)
+
+// A database made before every Device had a Segment is brought forward with
+// nothing lost: what fell back to the default Segment is put in it, and the
+// rows pointing at a rebuilt table still point at it.
+func TestSegmentsOnlyMigration(t *testing.T) {
+	ctx := context.Background()
+	db, err := common.OpenStore(ctx, filepath.Join(t.TempDir(), "old.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	// The schema as it stood, applied as the runner applies it.
+	exec(`CREATE TABLE migrations(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE,
+		applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)`)
+	for _, name := range []string{"0001_schema.sql", "0002_devices.sql", "0003_routes.sql"} {
+		body, err := os.ReadFile(filepath.Join("..", "..", "src", "common", "migrations", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(body))
+		exec("INSERT INTO migrations (name) VALUES (?)", name)
+	}
+	exec(`INSERT INTO users (id,email,name,created_at) VALUES ('usr_a','a@example.com','A',1),('usr_gone','gone@example.com','Gone',1)`)
+	exec(`INSERT INTO members (user_id,role,created_at) VALUES ('usr_a','admin',1)`)
+	exec(`INSERT INTO identities (id,user_id,provider,provider_uid,created_at) VALUES ('idn_gone','usr_gone','sso','x|gone',1)`)
+	exec(`INSERT INTO policies (id,name,updated_at) VALUES ('pol_d','Default Policy',1),('pol_p','Personal',1)`)
+	exec(`INSERT INTO segments (id,name,policy_id,created_at,updated_at) VALUES ('seg_d','Default Segment','pol_d',1,1),('seg_x','Lab','pol_d',2,2)`)
+	exec(`INSERT INTO settings (id,name,default_segment_id,personal_policy_id,personal_limit) VALUES (1,'ViewScale','seg_d','pol_p',7)`)
+	exec(`INSERT INTO devices (id,name,hostname,arch,public_key,installed,policy_id,owner_id,segment_id,session_segment_id,created_at,os) VALUES
+		('mch_seg','rack','rack','amd64','k',1,'pol_d',NULL,'seg_x',NULL,1,'linux'),
+		('mch_own','laptop','laptop','amd64','k',1,'pol_p','usr_a',NULL,NULL,1,'windows'),
+		('mch_ses','visitor','visitor','amd64','k',0,'pol_d','usr_a',NULL,'seg_x',1,'linux'),
+		('mch_mine','desk','desk','amd64','k',0,'pol_p','usr_a',NULL,NULL,1,'linux')`)
+	exec(`INSERT INTO device_memberships (user_id,device_id,created_at) VALUES ('usr_a','mch_seg',1)`)
+	exec(`INSERT INTO audit (ts,method,path,status,device_id) VALUES (1,'GET','/x',200,'mch_own')`)
+	exec(`INSERT INTO sessions (id,user_id,kind,user_agent,client_id,created_at,expires_at) VALUES
+		('ses_key','usr_a','agent','ticket system',NULL,1,9999999999),('ses_agent','usr_a','agent','Claude','cli_x',1,9999999999),
+		('ses_web','usr_a','person','Firefox',NULL,1,9999999999)`)
+	exec(`INSERT INTO join_codes (code,segment_id,owner_id,issuer_id,kind,created_at,expires_at) VALUES
+		('111-111',NULL,'usr_a','usr_a','temporary',1,2),('222-222-222','seg_x',NULL,'usr_a','permanent',1,2),
+		('012-345',NULL,'usr_a','usr_a','temporary',1,2)`)
+
+	done, err := common.Migrate(ctx, db)
+	if err != nil || len(done) < 2 || done[0] != "0004_segments_only.sql" {
+		t.Fatalf("applied %v: %v", done, err)
+	}
+	segments := map[string]string{}
+	rows, err := db.QueryContext(ctx, "SELECT id,COALESCE(segment_id,''),COALESCE(owner_id,'') FROM devices")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id, segment, owner string
+		rows.Scan(&id, &segment, &owner)
+		segments[id] = segment + " " + owner
+	}
+	rows.Close()
+	// An installed Device with an owner ends personal, in no Segment; a
+	// session stays in its Segment, its issuer's until installed.
+	want := map[string]string{"mch_seg": "seg_x ", "mch_own": " usr_a", "mch_ses": "seg_x usr_a", "mch_mine": "seg_d usr_a"}
+	for id, w := range want {
+		if segments[id] != w {
+			t.Errorf("%s is %q, want %q", id, segments[id], w)
+		}
+	}
+	var code string
+	if err := db.QueryRowContext(ctx, "SELECT segment_id FROM join_codes WHERE code=111111").Scan(&code); err != nil || code != "seg_d" {
+		t.Errorf("the code names %q: %v", code, err)
+	}
+	// Codes are numbers; one with a leading zero cannot be its number, and
+	// is dropped.
+	var codes, numbers int
+	db.QueryRowContext(ctx, "SELECT COUNT(*),SUM(typeof(code)='integer') FROM join_codes").Scan(&codes, &numbers)
+	if codes != 2 || numbers != 2 {
+		t.Errorf("%d codes left, %d of them numbers", codes, numbers)
+	}
+	var memberships, audit int
+	db.QueryRowContext(ctx, "SELECT (SELECT COUNT(*) FROM device_memberships),(SELECT COUNT(*) FROM audit WHERE device_id='mch_own')").Scan(&memberships, &audit)
+	if memberships != 1 || audit != 1 {
+		t.Errorf("%d memberships and %d audit rows kept", memberships, audit)
+	}
+	// The one row of settings is a row a key, its values kept, and then a key
+	// a panel, what depends on each other one value.
+	var personal string
+	if err := db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key='personal_devices'").Scan(&personal); err != nil || personal != `{"enabled":true,"limit":7}` {
+		t.Errorf("personal_devices %q: %v", personal, err)
+	}
+	// An API key is its own kind of Session, its name its own column.
+	kinds := map[string]string{}
+	rows, err = db.QueryContext(ctx, "SELECT id,kind||'|'||COALESCE(name,'')||'|'||COALESCE(user_agent,'') FROM sessions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id, kind string
+		rows.Scan(&id, &kind)
+		kinds[id] = kind
+	}
+	rows.Close()
+	if kinds["ses_key"] != "api_key|ticket system|" || kinds["ses_agent"] != "agent||Claude" || kinds["ses_web"] != "person||Firefox" {
+		t.Errorf("sessions %v", kinds)
+	}
+	var signIn, twoFactor string
+	db.QueryRowContext(ctx, "SELECT (SELECT value FROM settings WHERE key='sign_in'),(SELECT value FROM settings WHERE key='two_factor')").Scan(&signIn, &twoFactor)
+	if got := common.SignInOf(signIn); got.Method != "password" || got.Ways() != "password" {
+		t.Errorf("sign_in %q", signIn)
+	}
+	if twoFactor != `{"method":"off"}` {
+		t.Errorf("two_factor %q", twoFactor)
+	}
+	var left int
+	db.QueryRowContext(ctx, "SELECT COUNT(*) FROM settings WHERE key IN ('personal_limit','sso_issuer','sso_client_id','sso_client_secret')").Scan(&left)
+	if left != 0 {
+		t.Errorf("%d settings left from before", left)
+	}
+	// A Device deleted takes its memberships with it, as before.
+	if _, err := db.ExecContext(ctx, "DELETE FROM devices WHERE id='mch_seg'"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM device_memberships").Scan(&memberships); err != nil || memberships != 0 {
+		t.Errorf("%d memberships left: %v", memberships, err)
+	}
+	var fk int
+	db.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&fk)
+	if fk != 1 {
+		t.Error("foreign keys were left off")
+	}
+	// A member is their account, with the role on it; an account that was no
+	// member is gone, with its identity.
+	var role string
+	var users, identities int
+	db.QueryRowContext(ctx, "SELECT role FROM users WHERE id='usr_a'").Scan(&role)
+	db.QueryRowContext(ctx, "SELECT (SELECT COUNT(*) FROM users),(SELECT COUNT(*) FROM identities)").Scan(&users, &identities)
+	if role != "admin" || users != 1 || identities != 0 {
+		t.Errorf("usr_a is %q, %d accounts and %d identities left", role, users, identities)
+	}
+}
+
+// A database made while a Segment had a default Policy is brought forward
+// with every code naming a Policy: one that named none takes the one its
+// Segment had, and Segments keep everything but their Policy.
+func TestCodesNameAPolicyMigration(t *testing.T) {
+	ctx := context.Background()
+	db, err := common.OpenStore(ctx, filepath.Join(t.TempDir(), "old.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`CREATE TABLE migrations(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE,
+		applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)`)
+	for _, name := range []string{"0001_schema.sql", "0002_devices.sql", "0003_routes.sql", "0004_segments_only.sql"} {
+		body, err := os.ReadFile(filepath.Join("..", "..", "src", "common", "migrations", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(body))
+		exec("INSERT INTO migrations (name) VALUES (?)", name)
+	}
+	exec(`INSERT INTO users (id,email,name,created_at) VALUES ('usr_a','a@example.com','A',1)`)
+	exec(`INSERT INTO members (user_id,role,created_at) VALUES ('usr_a','admin',1)`)
+	exec(`INSERT INTO policies (id,name,updated_at) VALUES ('pol_d','Default Policy',1),('pol_x','Lab',2)`)
+	exec(`INSERT INTO segments (id,name,description,policy_id,created_at,updated_at) VALUES ('seg_d','Default Segment','Desks','pol_d',1,1),('seg_x','Lab',NULL,'pol_x',2,2)`)
+	exec(`INSERT INTO segment_memberships (user_id,segment_id,created_at) VALUES ('usr_a','seg_x',1),('usr_a','seg_d',1)`)
+	exec(`INSERT INTO devices (id,name,hostname,arch,public_key,installed,policy_id,segment_id,created_at,os) VALUES
+		('mch_a','rack','rack','amd64','k',1,'pol_d','seg_x',1,'linux')`)
+	exec(`INSERT INTO join_codes (code,segment_id,policy_id,owner_id,issuer_id,kind,created_at,expires_at) VALUES
+		('111-111','seg_x',NULL,'usr_a','usr_a','temporary',1,2),('222-222-222','seg_x','pol_d',NULL,'usr_a','permanent',1,2),
+		('333-333-333','seg_d',NULL,NULL,'usr_a','permanent',1,2)`)
+
+	done, err := common.Migrate(ctx, db)
+	if err != nil || len(done) < 1 || done[0] != "0005_codes_name_segment_and_policy.sql" {
+		t.Fatalf("applied %v: %v", done, err)
+	}
+	want := map[int64]string{111111: "pol_x", 222222222: "pol_d", 333333333: "pol_d"}
+	for code, w := range want {
+		var policy string
+		if err := db.QueryRowContext(ctx, "SELECT policy_id FROM join_codes WHERE code=?", code).Scan(&policy); err != nil || policy != w {
+			t.Errorf("%d names %q, want %q: %v", code, policy, w, err)
+		}
+	}
+	var description string
+	if err := db.QueryRowContext(ctx, "SELECT description FROM segments WHERE id='seg_d'").Scan(&description); err != nil || description != "Desks" {
+		t.Errorf("the Segment reads %q: %v", description, err)
+	}
+	// Neither column is there any more, and a code with no Policy is refused.
+	for _, q := range []string{"SELECT policy_id FROM segments", "SELECT owner_id FROM join_codes"} {
+		if _, err := db.ExecContext(ctx, q); err == nil {
+			t.Errorf("%s still reads", q)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO join_codes (code,segment_id,issuer_id,kind,created_at,expires_at) VALUES (444444,'seg_x','usr_a','temporary',1,2)`); err == nil {
+		t.Error("a code was written with no Policy")
+	}
+	// What pointed at the rebuilt Segments still does: deleting one takes its
+	// memberships with it, and one a Device is in is refused.
+	if _, err := db.ExecContext(ctx, "DELETE FROM segments WHERE id='seg_x'"); err == nil {
+		t.Error("a Segment holding a Device was deleted")
+	}
+	exec("DELETE FROM join_codes WHERE segment_id='seg_d'")
+	exec("DELETE FROM segments WHERE id='seg_d'")
+	var memberships int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM segment_memberships").Scan(&memberships); err != nil || memberships != 1 {
+		t.Errorf("%d memberships left: %v", memberships, err)
+	}
+	var fk int
+	db.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&fk)
+	if fk != 1 {
+		t.Error("foreign keys were left off")
+	}
+}
+
+// A database made while sign-in could take both ways in, 2FA had a switch and
+// a choice, and a person had one name, is brought forward: both ways on stays
+// a password, the choice is TOTP, and a name is split on its first space,
+// except one that was only the address or the part before its @.
+func TestOneWayInAndNamesMigration(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		signIn, twoFactor, wantSignIn, wantTwoFactor string
+	}{
+		{`{"password":true,"sso":{"enabled":true,"issuer":"https://id.example","client_id":"vs","client_secret":"sealed"}}`, `{"enabled":true,"method":"either"}`, "password", "totp"},
+		{`{"password":false,"sso":{"enabled":true,"issuer":"https://id.example","client_id":"vs"}}`, `{"enabled":false,"method":"email"}`, "sso", "off"},
+		{`{"password":true,"sso":{"enabled":false,"issuer":"","client_id":""}}`, `{"enabled":true,"method":"email"}`, "password", "email"},
+		{`{"password":true,"sso":{"enabled":false,"issuer":"","client_id":""}}`, `{"enabled":true,"method":"totp"}`, "password", "totp"},
+	} {
+		db, err := common.OpenStore(ctx, filepath.Join(t.TempDir(), "old.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec := func(q string, args ...any) {
+			t.Helper()
+			if _, err := db.ExecContext(ctx, q, args...); err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+		}
+		exec(`CREATE TABLE migrations(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE,
+			applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)`)
+		names, err := filepath.Glob(filepath.Join("..", "..", "src", "common", "migrations", "*.sql"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range names {
+			name := filepath.Base(path)
+			if name >= "0026" {
+				break
+			}
+			body, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			exec(string(body))
+			exec("INSERT INTO migrations (name) VALUES (?)", name)
+		}
+		exec(`INSERT INTO users (id,email,name,created_at,role,email_codes) VALUES
+			('usr_full','ada@example.com','Ada King Lovelace',1,'owner',1),('usr_one','one@example.com','Cher',1,'operator',0),
+			('usr_local','grace@example.com','grace',1,'operator',0),('usr_addr','alan@example.com','alan@example.com',1,'operator',0),
+			('usr_none','none@example.com','',1,'operator',0)`)
+		exec(`INSERT OR REPLACE INTO settings (key,value,updated_at) VALUES ('sign_in',?,1),('two_factor',?,1)`, c.signIn, c.twoFactor)
+
+		done, err := common.Migrate(ctx, db)
+		if err != nil || len(done) < 1 || done[0] != "0026_one_way_in_and_names.sql" {
+			t.Fatalf("applied %v: %v", done, err)
+		}
+		var signIn, twoFactor string
+		db.QueryRowContext(ctx, "SELECT (SELECT value FROM settings WHERE key='sign_in'),(SELECT value FROM settings WHERE key='two_factor')").Scan(&signIn, &twoFactor)
+		if got := common.SignInOf(signIn); got.Method != c.wantSignIn {
+			t.Errorf("%s became %q, want method %s", c.signIn, signIn, c.wantSignIn)
+		}
+		if got := common.TwoFactorSettingOf(twoFactor); got.Method != c.wantTwoFactor || twoFactor != `{"method":"`+c.wantTwoFactor+`"}` {
+			t.Errorf("%s became %q, want method %s", c.twoFactor, twoFactor, c.wantTwoFactor)
+		}
+		// The provider is kept through either way in.
+		if got := common.SignInOf(signIn); strings.Contains(c.signIn, "id.example") && (got.SSO.Issuer != "https://id.example" || got.SSO.ClientID != "vs") {
+			t.Errorf("the provider is lost: %q", signIn)
+		}
+		want := map[string]string{"usr_full": "Ada|King Lovelace", "usr_one": "Cher|", "usr_local": "|", "usr_addr": "|", "usr_none": "|"}
+		rows, err := db.QueryContext(ctx, "SELECT users.id,users.first_name||'|'||users.last_name FROM users")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var id, name string
+			rows.Scan(&id, &name)
+			if name != want[id] {
+				t.Errorf("%s is named %q, want %q", id, name, want[id])
+			}
+		}
+		rows.Close()
+		// Neither column is there any more.
+		for _, q := range []string{"SELECT users.name FROM users", "SELECT users.email_codes FROM users"} {
+			if _, err := db.ExecContext(ctx, q); err == nil {
+				t.Errorf("%s still reads", q)
+			}
+		}
+		db.Close()
+	}
+}

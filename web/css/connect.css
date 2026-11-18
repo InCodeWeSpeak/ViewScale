@@ -1,0 +1,186 @@
+/* The Connect page: one Device, its screen as large as the window allows, a
+   rail of panels on its left and the open panel on its right. On a phone the
+   rail is a bar along the bottom and the panel sits between it and the
+   screen, so the picture is never covered -- only made smaller. */
+
+.acc{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);
+  /* The dynamic viewport, not the large one: a phone's browser chrome slides
+     over the large viewport and would hide the bottom bar. */
+  height:100dvh;overscroll-behavior:none}
+
+/* ---- the bar across the top ---- */
+.acctop{flex:none;display:flex;align-items:center;gap:var(--s3);min-height:56px;
+  padding:0 var(--s4);padding-top:env(safe-area-inset-top,0px);
+  border-bottom:1px solid var(--line);background:var(--panel);min-width:0}
+.accname{display:flex;align-items:center;gap:var(--s2);min-width:0;flex:1}
+/* Both shorten rather than wrap, and the address gives up its room first:
+   when only one can be read whole it should be the name a person chose. */
+.accname b{font-size:var(--fs4);font-weight:600;min-width:0;flex:0 1 auto;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.accname .b{flex:none}
+
+/* What the stream is doing, in one pill. */
+.stat{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;
+  border-radius:999px;background:var(--band);color:var(--fg2);font-size:var(--fs2);
+  white-space:nowrap;max-width:40vw;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
+.stat:empty{display:none}
+.stat.live::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--ok)}
+.stat.connecting::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--warn)}
+.stat.stopped{color:var(--bad)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--fg2)}
+.btn.ghost:hover{color:var(--fg)}
+
+/* ---- the rail, the screen and the panel ---- */
+.accmain{flex:1;min-height:0;display:flex}
+
+.accrail{flex:none;width:80px;display:flex;flex-direction:column;align-items:center;
+  gap:var(--s1);padding:10px 0;border-right:1px solid var(--line);background:var(--panel);
+  overflow-y:auto;scrollbar-width:none}
+.railbtn{position:relative;flex:none;width:64px;height:60px;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:var(--s1);border:0;border-radius:10px;
+  background:transparent;color:var(--fg2);font:inherit;font-size:var(--fs1);font-weight:500;
+  cursor:pointer;padding:0}
+.railbtn svg{width:20px;height:20px}
+.railbtn:hover{color:var(--fg)}
+.railbtn.on{background:var(--band);color:var(--acc)}
+.railbtn:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.railgap{flex:1}
+/* Screen and Terminal, at the foot of the rail, apart from the panels above. */
+.railmodes{display:flex;flex-direction:column;gap:var(--s1);padding-top:var(--s2);border-top:1px solid var(--line)}
+.railmodes:empty{display:none}
+.railbtn.more{display:none}
+.count{position:absolute;top:4px;right:8px;display:inline-flex;align-items:center;
+  justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;
+  background:var(--acc);color:var(--on-acc);font-size:var(--fs1);font-weight:700}
+
+.accscreen{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;
+  position:relative;background:#000}
+.accempty{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;
+  padding:var(--s5);background:var(--bg)}
+.accempty .empty{max-width:32rem}
+.screenwrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;
+  overflow:hidden;background:#000}
+/* The picture takes the whole box and keeps the Device's shape inside it:
+   width and height both given, and object-fit doing the fitting. */
+.screenimg{display:block;width:100%;height:100%;object-fit:contain;touch-action:none}
+
+.accdrawer{flex:none;width:360px;display:flex;flex-direction:column;min-height:0;
+  border-left:1px solid var(--line);background:var(--panel)}
+.drawhead{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--s2);
+  height:52px;padding:0 var(--s2) 0 var(--s4);border-bottom:1px solid var(--line)}
+.drawhead h2{margin:0;font-size:var(--fs4)}
+.drawbody{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:var(--s3);
+  padding:var(--s4);padding-bottom:calc(var(--s4) + env(safe-area-inset-bottom,0px))}
+/* The body is what scrolls, so what is in it keeps its own height: a list that
+   clips its rows would otherwise shrink to fit and leave nothing to scroll. The
+   chat lines fill the panel and scroll inside themselves. */
+.drawbody>:not(.chatlines){flex:none}
+.drawbody h3{margin:var(--s2) 0 0;font-size:var(--fs2);color:var(--fg2);font-weight:600}
+.drawbody .keys{grid-template-columns:repeat(2,minmax(0,1fr))}
+.morebtn{justify-content:flex-start;height:48px}
+/* Screen and Terminal in More, the one shown marked; set apart from the rest. */
+.moremodes{display:flex;flex-direction:column;gap:var(--s1);padding-bottom:var(--s2);margin-bottom:var(--s1);border-bottom:1px solid var(--line)}
+.moremode.on{border-color:var(--acc);color:var(--acc)}
+
+/* ---- touch ----
+
+   The row under the picture on a touch screen: what a tap means, magnify, and
+   the phone's keyboard -- the three things a finger cannot do to a screen. */
+.acctouch{flex:none;display:flex;align-items:center;gap:var(--s2);padding:var(--s2) var(--s3);
+  border-top:1px solid var(--line);background:var(--bg)}
+.acctouch .seg button{height:40px;padding:0 var(--s3)}
+.acctouch .btn.icon{width:40px;height:40px;justify-content:center}
+
+/* The cursor the finger is pushing. Drawn here rather than by the Device:
+   the frames carry no pointer, and a trackpad with nothing to aim is a guess.
+   It sits over the picture in page coordinates, placed by script. */
+.screencursor{position:fixed;z-index:45;width:22px;height:22px;margin:-11px 0 0 -11px;
+  border:2px solid #fff;border-radius:50%;pointer-events:none;
+  box-shadow:0 0 0 1px rgba(0,0,0,.55),0 1px 6px rgba(0,0,0,.5)}
+.screencursor::after{content:"";position:absolute;inset:8px;border-radius:50%;background:#fff}
+.screencursor.down{border-color:var(--acc);transform:scale(1.25)}
+.screencursor.down::after{inset:4px;background:var(--acc)}
+/* The field that exists to make a phone show its keyboard. Off the edge rather
+   than hidden: a display:none field cannot be focused. */
+.screenkeys{position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;padding:0;border:0}
+
+/* ---- a phone ----
+
+   Keyed on width: the rail needs 80px beside the screen and the panel 360px,
+   and below this there is not room for both next to a picture worth seeing. */
+@media(max-width:760px){
+  .acctop{gap:var(--s2);padding:0 var(--s3);padding-top:env(safe-area-inset-top,0px)}
+  .accname .b,.acctop .fs{display:none}
+  .acctop #ctrlbtn span{display:none}
+  .accmain{flex-direction:column}
+  .accscreen{order:1}
+  .accdrawer{order:2;width:auto;max-height:55%;border-left:0;border-top:1px solid var(--line);
+    border-radius:16px 16px 0 0;margin-top:-8px;box-shadow:0 -8px 24px rgba(0,0,0,.35)}
+  .accrail{order:3;width:auto;height:auto;flex-direction:row;align-items:stretch;gap:0;
+    padding:0 0 env(safe-area-inset-bottom,0px);border-right:0;border-top:1px solid var(--line);
+    overflow:visible}
+  .railbtn{flex:1 1 0;width:auto;height:64px;border-radius:0}
+  .railbtn.on{background:transparent}
+  .railbtn.extra,.railgap{display:none}
+  .railbtn.more{display:flex}
+  /* On a phone the switch is in More; the bar is the panels alone. */
+  .railmodes{display:none}
+  .count{right:auto;left:50%;margin-left:6px}
+}
+
+/* ---- the panels ---- */
+
+
+/* One screen to choose from: the name is what is picked and the size tells
+   two identical monitors apart, so both get a line. */
+.screenpick{display:flex;align-items:center;gap:var(--s2);width:100%;
+  justify-content:flex-start;text-align:left;padding:var(--s2) var(--s3)}
+.screenpickname{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.screenpickname b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.screenpick.on{border-color:var(--acc)}
+
+/* Chat: who said it and when above the line, so a long message keeps the
+   whole width. The Device's own lines carry the accent; this person's own sit
+   on the right, filled with it. */
+.chatlines{flex:1;min-height:0;display:flex;flex-direction:column;gap:var(--s4);overflow-y:auto}
+.said{display:flex;flex-direction:column;gap:2px}
+.saidwho{display:flex;gap:var(--s2);align-items:baseline;font-weight:600;font-size:var(--fs1)}
+.saidtext{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;
+  padding:var(--s2) var(--s3);border-radius:var(--r);background:var(--band);
+  border:1px solid var(--line);align-self:flex-start;max-width:100%}
+.said.device .saidtext{border-color:var(--acc)}
+.said.agent .saidtext{border-style:dashed}
+.said.system{display:block;align-self:center;text-align:center;color:var(--fg2);font-size:var(--fs2)}
+.said.mine{align-items:flex-end}
+.said.mine .saidtext{align-self:flex-end;max-width:85%;
+  background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
+.chatsend{display:flex;gap:var(--s2);align-items:flex-end}
+.chatsend textarea{flex:1}
+
+/* Files: the folder as a list. The way up is its first row, a row opens a
+   folder or brings a file down, and Upload is in the panel's head. */
+.filepath{width:100%;font-size:var(--fs2)}
+.filelist{border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--bg)}
+.filerow{display:flex;align-items:center;gap:var(--s1);padding-right:var(--s1);
+  border-bottom:1px solid var(--line)}
+.filerow:last-child{border-bottom:0}
+.fileopen{flex:1;min-width:0;display:flex;align-items:center;gap:var(--s3);min-height:48px;
+  padding:0 var(--s3);border:0;background:transparent;color:var(--fg);font:inherit;
+  text-align:left;cursor:pointer}
+.fileopen:hover:not([disabled]){background:var(--band)}
+.fileopen[disabled]{cursor:default}
+.fileopen svg{flex:none;color:var(--fg2)}
+.filename{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fileopen .m{flex:none;font-size:var(--fs2)}
+.fileempty{display:flex;justify-content:center;padding:var(--s4)}
+.filesend{justify-content:center;min-height:44px}
+/* Files dragged over the panel: the whole of it takes them. */
+.drawbody.filedrop{outline:2px dashed var(--acc);outline-offset:-4px;background:var(--band)}
+
+/* A Routed Device: the sign-in, then the terminal filling what is left. */
+.routehost{flex:1;min-height:0;display:flex;flex-direction:column}
+.routeform{max-width:28rem;margin:auto;width:100%;display:flex;flex-direction:column;gap:var(--s3);padding:var(--s4)}
+.routeform textarea{resize:vertical}
+.routeterm{flex:1;min-height:0;background:#000;padding:var(--s2)}
+.routeterm[hidden],.routeform[hidden]{display:none}
+

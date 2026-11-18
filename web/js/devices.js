@@ -1,0 +1,452 @@
+/* The devices section of the console. */
+
+
+function segmentChanged(view,segmentId){
+  narrowed(view).segment=segmentId;
+  PAGE=1;
+  served(view);
+  // The yellow table's sessions are the Segment's too.
+  invalidate('now');
+  syncRoute();
+  render();
+}
+const segmentPicker=view=>{
+  // A Limited member reads no Segment list, so narrows by none.
+  if(can.limited())return '';
+  if(!LOADED.has('segments'))return readingPick('Filter by Segment');
+  const segments=SEGMENTS;
+  if(!segments.length)return '';
+  const now=devicesSegment();
+  return `<select aria-label="Filter by Segment"
+    onchange="segmentChanged(${literal(view)},this.value)">
+    ${pickOptions(segments,now)}
+  </select>`;
+};
+
+// A page of a Segment's Devices, narrowed, searched, sorted and paged by the
+// app server. A personal Device is in no Segment, so never among them.
+const deviceCols=view=>[sortTh(view,'name','Name'),
+  sortTh(view,'policy_name','Policy'),
+  sortTh(view,'group_name','Group'),
+  sortTh(view,'os','Type'),''];
+// What a Device is: its operating system, or an Appliance and how it is
+// reached. Its line under the name is where it is, the same for either: the
+// hostname and address it reported, or an Appliance's address and port.
+const typeName=n=>n.protocol?(n.protocol==='web'?'Web':'SSH')+' Appliance':OS_NAME[n.os]||n.os;
+const whereLine=n=>n.protocol?`${esc(n.address)} · ${esc(String(n.port))}`:`${esc(n.host)} · ${esc(n.ip)}`;
+const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
+    <td><div class="row">${dot(n)}${esc(n.name)}</div><span class="sub">${whereLine(n)}</span></td>
+    <td>${n.compliant
+      ?b(esc(n.policyName))
+      :`<span class="b bad" title="Out of compliance: this Device is not running the Policy it was assigned.">${I.warn}${esc(n.policyName)}</span>`}</td>
+    <td>${n.groupName?b(esc(n.groupName)):'<span class="m">—</span>'}</td>
+    <td><span title="${esc(typeName(n))}">${osIcon(n)}</span></td>
+    <td class="end pin">${n.status==='archived'?''
+      :`<a class="btn p" href="${connectUrl(n.id)}" onclick="event.stopPropagation()">Connect</a>`}</td></tr>`;
+// The yellow table: what this person reaches for now rather than for good -- a
+// Device shared with them while its host is on, whatever Segment it is in, or
+// a temporary session in the Segment shown -- over the list, and gone when
+// there is none. The list under it leaves those out.
+// A session opens as any Device in the Segment does; a share opens nothing
+// but its Connect page, since an invite is not its record.
+const nowRow=n=>`<tr${n.session?` class="link" onclick="${open(n.id)}"`:''}>
+    <td><div class="row">${dot(n)}${esc(n.name)}</div></td>
+    <td>${n.session?'Session':'Invite'}</td>
+    <td class="end pin"><a class="btn p" href="${connectUrl(n.id)}" onclick="event.stopPropagation()">Connect</a></td></tr>`;
+const nowTable=()=>!NOW_DEVICES.length?''
+  :table(['Name','Kind',''],NOW_DEVICES.map(nowRow).join(''),'now');
+
+S.devices=()=>{
+  const inSegment=devicesSegment();
+  const gate=G(inSegment);
+  if(gate&&ackRefused('segment',gate.id)){
+    return page('',
+      nowTable()+ackWall('segment',gate.id,gate.name));
+  }
+  return listPage({view:'devices',total:TOTALS.devices,
+    tools:segmentPicker('devices'),
+    add:can.edit()&&{to:'devices/new',label:'Add a device'},
+    above:nowTable(),
+    cols:deviceCols('devices'),rows:devices.map(deviceRow)});
+};
+
+// The Personal tab: this person's own Devices, in no Segment and reached by
+// nobody else. One is made personal by Install, on its Connect page. Add is
+// the Devices tab's own, as a row opens its Device there.
+S.personal=()=>listPage({view:'personal',total:TOTALS.personal,
+  add:can.edit()&&{to:'devices/new',label:'Add a device'},
+  cols:[sortTh('personal','name','Name'),sortTh('personal','os','Type'),''],
+  rows:PERSONAL.map(n=>`<tr class="link" onclick="${call('goTo','devices/'+n.id)}">
+    <td><div class="row">${dot(n)}${esc(n.name)}</div><span class="sub">${whereLine(n)}</span></td>
+    <td><span title="${esc(typeName(n))}">${osIcon(n)}</span></td>
+    <td class="end pin"><a class="btn p" href="${connectUrl(n.id)}" onclick="event.stopPropagation()">Connect</a></td></tr>`)});
+
+// The Permanent Codes tab: the permanent codes. Each installs any number of
+// Devices into its Segment, on its Policy, and never expires; a temporary
+// code is made by Add on the Devices tab. Made and revoked here, a Power
+// User's and up, naming any Policy they were given. A row opens the code,
+// shown as Add Device shows one, with Revoke.
+S.codes=()=>{
+  const list=CODES.length
+    ?table(['Code','Segment','Policy'],CODES.map(c=>`<tr class="link" onclick="${open(c.code)}">
+        <td><span class="mono">${esc(codeShown(c.code))}</span></td>
+        <td>${c.segment?esc(c.segment.name):'<span class="m">—</span>'}</td>
+        <td>${c.policy?esc(c.policy.name):'<span class="m">—</span>'}</td></tr>`).join(''))
+    :stateLine('empty');
+  return page(`<span class="right">${btn('Add','p',go('codes/new'),'','Add a permanent code')}</span>`,list);
+};
+// Add opens a dialog for the new code's Segment and Policy, the Segment the
+// Devices page is on to start with.
+// What is picked is kept here, so a redraw -- a refusal shown over it -- does
+// not put both pickers back.
+let PERMANENT=null;
+const permanentSet=(key,value)=>{if(PERMANENT)PERMANENT[key]=value};
+function closePermanent(){PERMANENT=null;close_()}
+// The code and its Join Page as Add Device shows them, under the Segment and
+// Policy it seats Devices in.
+const joinPage=code=>field('Join Page',`<div class="code" data-copy="${esc(location.origin)}/join?code=${esc(code)}"><span><span class="m">${esc(location.protocol)}//</span>${esc(location.host)}/join</span></div>`);
+const permanentShown=c=>modal({title:'Permanent Code',size:'medium',save:null,
+  danger:can.power()?btn('Revoke','d',call('revokeCode',c.code)):'',
+  body:panel(
+    fact('Segment',c.segment?esc(c.segment.name):'<span class="m">—</span>'),
+    fact('Policy',c.policy?esc(c.policy.name):'<span class="m">—</span>'))
+    +field('Code',`<div class="code big">${esc(codeShown(c.code))}</div>`)+joinPage(c.code)});
+F.codes=id=>{
+  if(id!=='new'){
+    const shown=CODES.find(x=>String(x.code)===String(id));
+    return shown?permanentShown(shown):'';
+  }
+  if(!can.power())return'';
+  const offered=nameablePolicies();
+  if(!PERMANENT)PERMANENT={segment:devicesSegment()||'',policy:''};
+  const c=PERMANENT;
+  if(!SEGMENTS.some(x=>x.id===c.segment))c.segment=SEGMENTS.length?SEGMENTS[0].id:'';
+  if(!offered.some(x=>x.id===c.policy))c.policy=offered.length?offered[0].id:'';
+  return modal({title:'Add Permanent Code',size:'medium',save:'Add',onsave:'addPermanentCode()',close:'closePermanent()',body:panel(
+    pickRow('Segment',`<select onchange="permanentSet('segment',this.value)">${pickOptions(SEGMENTS,c.segment)}</select>`),
+    pickRow('Policy',`<select onchange="permanentSet('policy',this.value)">${pickOptions(offered,c.policy)}</select>`))});
+};
+async function addPermanentCode(){
+  const c=PERMANENT;
+  if(!c)return;
+  try{
+    await api('/join-codes',{method:'POST',
+      body:{kind:'permanent',segment_id:c.segment||undefined,policy_id:c.policy||undefined}});
+    PERMANENT=null;invalidate('codes');close_();
+  }catch(e){fail(e)}
+}
+function revokeCode(code){
+  ask({title:'Revoke This Code?',body:'Devices that joined with it stay.',ok:'Revoke',danger:true,go:async()=>{
+    try{await api(`/join-codes/${encodeURIComponent(code)}`,{method:'DELETE'});invalidate('codes');close_()}
+    catch(e){fail(e)}
+  }});
+}
+
+// The Settings tab: whether members may install Devices of their own and how
+// many, and when an offline one is archived. An archived one is kept as long
+// as the Audit's Retention Days. 0 is none: no most, never archived.
+S.devicesettings=()=>{
+  const st=SETTINGS,off=!can.admin();
+  return settingsPage('devicesettings',!off,namedPanel('Personal Devices',
+      `<label class="check"><input type="checkbox" id="setPersonalDevices" ${st.personalDevices?'checked':''} ${off?'disabled':''}><span>Enabled</span></label>`,
+      pickRow('Max Per Member',numberField('setPersonalLimit',st.personalLimit,0,10000,off)))
+    +namedPanel('Archiving',
+      pickRow('Archive After Days Offline',numberField('setArchiveDays',st.archiveDays,0,3650,off))),
+    'saveDeviceSettings()');
+};
+function saveDeviceSettings(){
+  saveSettings('devicesettings',{
+    personal_devices:{enabled:document.getElementById('setPersonalDevices').checked,limit:Number(val('setPersonalLimit'))},
+    archive_inactive_days:Number(val('setArchiveDays'))});
+}
+
+// A list of Policy ids as choices, each shown by its Policy's name.
+const POLICY_IDS={value:x=>x,label:x=>(P(x)||{name:'?'}).name};
+// The Connect page is its own page, named by the Device.
+const connectUrl=id=>`/connect/${encodeURIComponent(id)}`;
+
+// A Device's own instructions, read when their tab is opened.
+const DEVICE_SAID={};
+const deviceSaid=id=>DEVICE_SAID[id]||{};
+const readDeviceSaid=id=>lazy(DEVICE_SAID,id,async()=>{
+  const r=await api('/instructions?'+qs({device_id:id}));
+  return r.instructions.find(x=>x.id===id)||{};
+});
+
+F.devices=id=>{
+  if(id==='new'){
+    if(!can.edit())return'';
+    const code=NEW_CODE;
+    // The code names the Segment the page is on and the Policy picked here:
+    // a temporary code starts a session there, which is installed from its
+    // Connect page. The Policy is the one last picked in this browser while
+    // it is still offered, else the first, so the code is made straight away;
+    // picking another makes a new code. A permanent code is made on the Join
+    // Codes tab.
+    const inSegment=G(devicesSegment());
+    // An Appliance is a power user's to add, from a link under the code.
+    if(can.power()&&ADD_TYPE==='appliance')return applianceAdd();
+    // The link sits in the footer, apart from the code it is not about.
+    const more=can.power()?`<a class="link" href="#" onclick="event.preventDefault();addType('appliance')">Click here to add Web or SSH Devices (Appliances)</a>`:'';
+    const title=inSegment?`Add Device — ${esc(inSegment.name)}`:'Add Device';
+    if(!LOADED.has('policies'))
+      return modal({title,save:null,size:'medium',danger:more,body:pickRow('Policy',readingPick('Policy'))});
+    const offered=nameablePolicies();
+    if(!offered.length)
+      return modal({title,save:null,size:'medium',danger:more,body:`<div class="empty"><b>No Policy given.</b></div>`});
+    if(!offered.some(p=>p.id===ADD_POLICY)){
+      const last=store.get(ADD_POLICY_KEY);
+      ADD_POLICY=(offered.find(p=>p.id===last)||offered[0]).id;
+    }
+    const policy=pickRow('Policy',`<select id="adPolicy" onchange="addPolicy(this.value)">${pickOptions(offered,ADD_POLICY)}</select>`);
+    const waitbox=words=>`<div class="waitbox"><span class="spin"></span>${words}</div>`;
+    if(!code){
+      if(!CODE_ASKED){CODE_ASKED=true;newCode()}
+      return modal({title,save:null,size:'medium',danger:more,
+        body:`${policy}${waitbox('Making a code…')}`});
+    }
+    const joined=code.joined;
+    // The join page's address, this server's own /join:
+    // said or typed on the computer joining, with the scheme muted. Copy gives
+    // the whole /join link, with the code in it.
+    // The code is spent once a Device joins with it. The dialog is then about
+    // that Device alone: where it went, Close and Connect. Connect leaves the
+    // list behind it, not this dialog: back from the Device lands on the list,
+    // rather than on a dialog that makes a new code.
+    if(joined){
+      const on=P(ADD_POLICY);
+      return modal({title,save:null,size:'medium',
+        danger:`<div class="right">${btn('Close','','close_()')}<a class="btn p" href="${connectUrl(joined.id)}"
+          onclick="history.replaceState(null,'',addressOf(VIEW))">Connect</a></div>`,
+        body:`<div class="joinedbox"><span class="ok">${I.check}</span><b>Joined: ${esc(joined.name)}.</b>
+          <span class="m">${[inSegment&&inSegment.name,on&&on.name].filter(Boolean).map(esc).join(' · ')}</span></div>`});
+    }
+    return modal({title,save:null,size:'medium',danger:more,body:
+      `${policy}${field('Code',`<div class="code big">${esc(codeShown(code.code))}</div>`)}${joinPage(code.code)}${waitbox('Waiting for a Device…')}`});
+  }
+  const n=forming(N(id));if(!n)return'';
+  // What is shown is the draft where there is one, so a change on one tab is
+  // still there after a look at another.
+  const policy=drafted('ndPolicy',n.policy),segment=drafted('ndSegment',n.segment),group=drafted('ndGroup',n.group);
+  // A personal Device is in no Segment, and stays there.
+  const personal=!n.session&&!n.segment;
+  if(TAB===2)readDeviceSaid(n.id);
+  const body=[
+    panel(
+        pickRow('Name',`<input id="ndName" value="${esc(drafted('ndName',n.name))}">`),
+        // The one assigned, and whether the Device has taken it yet. Changing
+        // it is a power user's, to one they are given; the one it has stays a
+        // choice either way.
+        assignablePolicies().length
+          ?pickRow('Policy',`<span class="row">${n.compliant?'':b('Stale','warn')}<select id="ndPolicy">${policy?'':'<option value="" selected>No Policy</option>'}${pickOptions([...new Set([policy,...assignablePolicies().map(x=>x.id)])]
+            .filter(Boolean),policy,POLICY_IDS)}</select></span>`)
+          :fact('Policy',`<span class="row">${n.compliant?'':b('Stale','warn')}${esc(n.policyName)}</span>`),
+        // A Limited member changes nothing here, and reads no list of
+        // Segments or Groups to pick from: theirs are said, not offered. A
+        // session moves by Install, on its Connect page.
+        personal?fact('Segment','Personal')
+          :can.edit()&&!n.session?pickRow('Segment',`<select id="ndSegment">${pickOptions(SEGMENTS,segment)}</select>`)
+          :fact('Segment',n.segmentName?esc(n.segmentName):'<span class="m">—</span>'),
+        can.edit()?pickRow('Group',`<select id="ndGroup"><option value="">No Group</option>${pickOptions(GROUPS,group)}</select>`)
+          :fact('Group',n.groupName?esc(n.groupName):'<span class="m">—</span>'),
+        fact('Status',`${dot(n)}${statusWord(n)}`),
+        fact('Last Seen',seen(n)),
+        fact('Last Accessed',ago(n.accessed)),
+        ...(n.protocol?[]:[fact('Mode',mode(n)),
+        fact('OS',osi(n)),
+        fact('Account',acct(n)),
+        fact('ViewScale Machine',esc(n.ver))])),
+    // Where it is on the network: the addresses it reported, or for an
+    // Appliance the Device it is reached through and where it answers.
+    panel(...(n.protocol?[
+        fact('Routing Device',esc((N(n.route)||{}).name||'—')),
+        fact('Address',esc(n.address)),
+        fact('Port',esc(String(n.port))),
+        fact('Protocol',esc(n.protocol==='web'?'Web':n.protocol.toUpperCase()))]:[
+        fact('Hostname',esc(n.host)),
+        fact('Public IP',esc(n.ip)),
+        fact('Local IPs',n.localIps.length?esc(n.localIps.join(', ')):'<span class="m">—</span>')])),
+    // Instructions are read before anything is done; notes are kept for
+    // whoever comes next. Each tab has people's and agents' side by side.
+    lazyView(DEVICE_SAID[n.id],said=>panel(
+      instruction('Instructions for People','ndPersonInstruction',drafted('ndPersonInstruction',said.person_instruction),6),
+      instruction('Instructions for Agents','ndAgentInstruction',drafted('ndAgentInstruction',said.agent_instruction),6))),
+    panel(
+      blockRow('Notes for People',
+        `<textarea id="ndNotes" rows="8">${esc(drafted('ndNotes',n.notes))}</textarea>`),
+      instruction('Notes for Agents','ndAgentNotes',drafted('ndAgentNotes',n.agentNotes),8)),
+    lazyView(DEVICE_AUDIT[id],trail=>trail.rows.length
+        ?table(['When','Method','Path','Status','Operator'],trail.rows.map(a=>auditRow(a,false)).join(''))+dialogPager(trailPages(trail))
+        :stateLine('empty'),
+      {failed:e=>`<div class="empty"><b>Could Not Read This Device's Audit</b>${esc(e)}</div>`})
+  ][Math.min(TAB,4)];
+  // A Limited member reads it all and changes none of it. The Audit tab is
+  // left out of that, so its pager still turns.
+  return modal({title:`${dot(n)}${esc(n.name)}`,
+    tabs:['Details','Network','Instructions','Notes','Audit'],body,
+    readOnly:!can.edit()&&TAB<4,
+    onsave:call('saveDevice',n.id),
+    danger:!can.edit()?'':n.status==='archived'
+      ?(can.admin()?btn('Delete','d',call('deleteDevice',n.id)):'')
+      :btn(n.installed||n.protocol?'Remove':'End Session','d',call('removeDevice',n.id)),
+    save:TAB<4&&TAB!==1&&n.status!=='archived'&&can.edit()?'Save':null});
+};
+// Which kind of Device the Add dialog is adding. Installed is a join code, as
+// it always was; an Appliance is one reached through an Installed Device. The
+// dialog opens on Installed whenever it is opened again.
+let ADD_TYPE='installed';
+function addType(type){ADD_TYPE=type;APPLIANCE=null;render()}
+function closeAppliance(){ADD_TYPE='installed';APPLIANCE=null;ROUTING_FOUND=null;close_()}
+
+// What has been typed and picked, kept here rather than in the page: every draw
+// builds the dialog again -- the code arriving, a refusal shown over it -- and
+// took it all back to empty and SSH.
+let APPLIANCE=null;
+const applianceSet=(key,value)=>{if(APPLIANCE)APPLIANCE[key]=value};
+// The Routing Device is searched for, not picked from a list: there can be
+// hundreds. Only the Devices whose Policy lets them carry an Appliance are
+// found, so nothing offered is refused on Add.
+let ROUTING_FOUND=null,ROUTING_TYPING=null;
+function routingSearch(value){
+  const a=APPLIANCE;if(!a)return;
+  a.routeQ=value;
+  clearTimeout(ROUTING_TYPING);
+  const q=value.trim();
+  if(!q){ROUTING_FOUND=null;render();return}
+  ROUTING_TYPING=setTimeout(async()=>{
+    let rows=[];
+    try{rows=(await api('/devices?'+qs({q,routes:true,archived_at:null,sort:'name',limit:20}))).devices}catch(e){}
+    if(APPLIANCE&&APPLIANCE.routeQ.trim()===q)ROUTING_FOUND={q,rows:rows.map(n=>({id:n.id,name:n.name,policy:n.policy_id}))};
+    render();
+  },250);
+}
+// Choosing one starts the Appliance on its Policy, where that is one to give.
+function routingChosen(id){
+  const a=APPLIANCE;if(!a||!ROUTING_FOUND)return;
+  const n=ROUTING_FOUND.rows.find(x=>x.id===id);if(!n)return;
+  a.route=n.id;a.routeName=n.name;a.routeQ='';ROUTING_FOUND=null;
+  if(assignablePolicies().some(x=>x.id===n.policy))a.policy=n.policy;
+  render();
+}
+const applianceAdd=()=>{
+  if(!APPLIANCE)APPLIANCE={name:'',route:'',routeName:'',routeQ:'',address:'',port:'',protocol:'ssh',policy:''};
+  const a=APPLIANCE;
+  const offered=assignablePolicies();
+  if(!offered.some(x=>x.id===a.policy))a.policy=offered.length?offered[0].id:'';
+  const typed=(key,attrs='')=>`<input value="${esc(a[key])}" oninput="applianceSet('${key}',this.value)" ${attrs}>`;
+  // What the search found, else the one chosen.
+  const q=a.routeQ.trim(),found=q&&ROUTING_FOUND&&ROUTING_FOUND.q===q?ROUTING_FOUND.rows:null;
+  const choices=q?(found?found.map(n=>`<label class="check"><input type="radio" name="apRouting" ${n.id===a.route?'checked':''}
+      onchange="routingChosen(${literal(n.id)})"><span>${esc(n.name)}</span></label>`).join('')
+      ||'<div class="r"><span class="m">None found.</span></div>':'')
+    :a.route?fact('Chosen',esc(a.routeName)):'';
+  return modal({title:'Add Appliance',size:'medium',save:'Add',onsave:'saveRouted()',close:'closeAppliance()',
+    danger:`<a class="link" href="#" onclick="event.preventDefault();addType('installed')">Back to Installed Devices</a>`,body:panel(
+    pickRow('Name',typed('name','required')),
+    pickRow('Routing Device',`<input id="apRoutingSearch" autocomplete="off" spellcheck="false" placeholder="Search…"
+      value="${esc(a.routeQ)}" oninput="routingSearch(this.value)">`),
+    choices,
+    pickRow('Address',typed('address','required spellcheck="false"')),
+    pickRow('Port',typed('port','type="number" min="1" max="65535" placeholder="Default"')),
+    pickRow('Protocol',`<select onchange="applianceSet('protocol',this.value)">${pickOptions([['ssh','SSH'],['web','Web']],a.protocol,PAIRS)}</select>`),
+    pickRow('Policy',`<select onchange="applianceSet('policy',this.value)">${pickOptions(offered,a.policy)}</select>`))});
+};
+
+async function saveRouted(){
+  const a=APPLIANCE;
+  if(!a)return;
+  try{
+    await api('/devices',{method:'POST',body:{name:a.name,route_id:a.route,
+      address:a.address,protocol:a.protocol,port:Number(a.port)||undefined,policy_id:a.policy||undefined}});
+    ADD_TYPE='installed';APPLIANCE=null;
+    await refreshAll();
+    close_();
+  }catch(e){fail(e)}
+}
+
+// A code made with no dialog is asked for once, however often the page draws
+// while the answer is on its way.
+let CODE_ASKED=false;
+// The Policy Add's code names, kept in this browser for the next Add.
+// Changing it makes a new code and cancels the one shown, which nothing has
+// joined with yet.
+const ADD_POLICY_KEY='vs.devices.add.policy';
+let ADD_POLICY='';
+function addPolicy(id){
+  if(id===ADD_POLICY)return;
+  ADD_POLICY=id;
+  const was=NEW_CODE;
+  NEW_CODE=null;WATCHING=null;
+  if(was&&!was.joined)api(`/join-codes/${encodeURIComponent(was.code)}`,{method:'DELETE'}).catch(()=>{});
+  render();
+}
+async function newCode(){
+  // The code names the Segment the page is on, and the Policy picked. One
+  // made for a Policy changed while it was on its way is cancelled, and the
+  // next draw asks for another.
+  const segment=devicesSegment()||undefined,policy=ADD_POLICY;
+  let again=false;
+  try{
+    const made=await api(`/join-codes`,{method:'POST',body:{segment_id:segment,policy_id:policy}});
+    if(policy!==ADD_POLICY){
+      api(`/join-codes/${encodeURIComponent(made.code)}`,{method:'DELETE'}).catch(()=>{});
+      again=true;return;
+    }
+    store.set(ADD_POLICY_KEY,policy);
+    NEW_CODE=made;
+    await refreshAll();
+    watchJoin(NEW_CODE);
+  }catch(e){fail(e);close_()}
+  finally{CODE_ASKED=false;if(again)render()}
+}
+
+// The last code made here is asked about every three seconds, for an hour,
+// while a page listing Devices is open: when a Device has joined with it, the
+// dialog says so if it is still open, and the lists and the yellow table are
+// read again. Closing the dialog does not stop it, since the computer often
+// joins after; another code or another page does.
+const JOIN_PAGES=['devices'];
+let WATCHING=null;
+async function watchJoin(code){
+  WATCHING=code;
+  const until=NOW()+3600;
+  while(WATCHING===code&&NOW()<until&&JOIN_PAGES.includes(routePath().split(/[/?]/)[0])){
+    try{
+      const r=await api('/devices?'+qs({join_code:code.code,
+        created_at_from:NOW()-3600,sort:'created_at',dir:'desc',limit:1}));
+      const m=r.devices[0];
+      if(m&&WATCHING===code&&(!code.joined||code.joined.id!==m.id)){
+        code.joined={id:m.id,name:m.name};
+        invalidate('devices','now');render();
+      }
+    }catch(e){}
+    await new Promise(ok=>setTimeout(ok,3000));
+  }
+}
+
+// Every tab's changes, not only the one showing: harvest() reads that one into
+// the draft the others are already in. An empty name is no name change; '' for
+// the Group takes the Device out of its Group.
+async function saveDevice(id){
+  harvest();
+  const body={...DRAFT},said={};
+  if(body.name!==undefined&&!String(body.name).trim())delete body.name;
+  // Instructions have a route of their own.
+  for(const f of ['person_instruction','agent_instruction'])if(f in body){said[f]=body[f];delete body[f]}
+  try{
+    if(Object.keys(said).length)await api(`/instructions/${id}`,{method:'PATCH',body:said});
+    if(Object.keys(body).length)await api(`/devices/${id}`,{method:'PATCH',body});
+    close_();await refresh();
+  }catch(e){fail(e)}
+}
+function removeDevice(id){
+  const n=N(id);if(!n)return;
+  archiveDevice(id,{installed:n.installed,then:async()=>{closed();await refresh()}});
+}
+
+// The name typed back: the app server will not take one without it.
+function deleteDevice(id){
+  const n=N(id);if(!n)return;
+  ask({title:'Delete '+n.name+'?',type:n.name,ok:'Delete',danger:true,
+    go:()=>mutate(`/devices/${id}`,{method:'DELETE',body:{confirm:n.name}})});
+}

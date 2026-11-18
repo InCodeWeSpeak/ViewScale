@@ -1,0 +1,178 @@
+// The shared terminal on the Connect page, in the screen's place: a Device's
+// Terminal or an SSH Appliance's login. A Web Appliance's page is shown on the
+// Screen itself (connect.js). There is one of each, shared by everybody on
+// it, people and agents: opening it joins what runs and shows what it shows
+// now. A Terminal opens by itself; an SSH Appliance nobody is signed in to asks for a sign-in,
+// whose password and key go sealed, are used once and are kept nowhere.
+// Leaving never signs out: a shell or an SSH login goes on signed in for
+// whoever comes next, as a computer left unlocked does.
+//
+// The page redraws itself every few seconds, and a terminal or a half-typed
+// password cannot be drawn again, so they live in one element kept
+// here and put back after each draw.
+
+const FRAME_SESSION=6;
+const SESSION={host:null,form:null,box:null,term:null,fit:null,on:false,asked:false,
+  signIn:false,stopped:false,note:''};
+
+function sessionBuild(){
+  if(SESSION.host)return SESSION.host;
+  const host=document.createElement('div');
+  host.className='routehost';
+  // Only an SSH Appliance nobody is signed in to asks for anything.
+  host.innerHTML=`<form class="routeform" onsubmit="event.preventDefault();sessionConnect()" hidden>
+    ${pickRow('Username','<input id="rtUser" autocomplete="off" required>')
+      +pickRow('Password','<input id="rtPass" type="password" autocomplete="off">')
+      +pickRow('Key','<textarea id="rtKey" rows="3" autocomplete="off" spellcheck="false"></textarea>')}
+    <div class="row"><button class="btn p" type="submit">Connect</button></div>
+  </form><div class="routeterm" hidden></div>`;
+  SESSION.host=host;
+  SESSION.form=host.querySelector('.routeform');
+  SESSION.box=host.querySelector('.routeterm');
+  return host;
+}
+
+// The status line, as a screen's says Connecting and the rest.
+const sessionState=()=>SESSION.on?'live':SESSION.asked||(!SESSION.signIn&&!SESSION.stopped)?'connecting':SESSION.note?'stopped':'idle';
+function sessionLine(){
+  switch(sessionState()){
+    case 'live':return 'Connected';
+    case 'connecting':return 'Connecting…';
+    case 'stopped':return SESSION.note;
+    default:return '';
+  }
+}
+// The play button leaves the session and joins it again. Leaving signs nobody
+// out.
+const sessionToggleShown=()=>SESSION.on||SESSION.asked||!SESSION.signIn;
+function sessionToggle(){
+  if(SESSION.on||SESSION.asked){SESSION.stopped=true;sessionLeave();return}
+  SESSION.stopped=false;SESSION.note='';sessionConnect();render();
+}
+
+// sessionMount puts the kept element in the slot render() drew, and joins the
+// session once there is a channel to join it on.
+function sessionMount(){
+  const slot=document.getElementById('sessionslot');
+  if(!slot)return;
+  slot.append(sessionBuild());
+  // Moving the element takes the keyboard away from it.
+  if(SESSION.on){sessionFit();SESSION.term.focus({preventScroll:true})}
+  else if(!SESSION.asked&&!SESSION.stopped&&!SESSION.signIn&&linkOpen())sessionConnect();
+}
+
+function sessionNote(text){
+  SESSION.note=text;
+  const el=document.getElementById('screenstate');
+  if(el){el.textContent=sessionLine();el.className='stat '+sessionState()}
+}
+
+function sessionTerminal(){
+  if(SESSION.term)return SESSION.term;
+  const term=new Terminal({cursorBlink:true,fontSize:14,scrollback:5000});
+  SESSION.fit=new FitAddon.FitAddon();
+  term.loadAddon(SESSION.fit);
+  SESSION.box.hidden=false;
+  term.open(SESSION.box);
+  // The session is one size for everybody on it, whoever said so last, so
+  // whoever types says theirs again: a terminal someone else made bigger fits
+  // this window once more as soon as it is typed in.
+  term.onData(d=>{sessionSized();linkPut(false,FRAME_SESSION,enc.encode(d))});
+  term.onResize(s=>{SESSION.sizedAt=Date.now();linkSay('session.size',{cols:s.cols,rows:s.rows})});
+  new ResizeObserver(sessionFit).observe(SESSION.box);
+  SESSION.term=term;
+  return term;
+}
+
+// sessionSized says this terminal's size again, at most every two seconds.
+function sessionSized(){
+  const t=SESSION.term;
+  if(!t||Date.now()-(SESSION.sizedAt||0)<2000)return;
+  SESSION.sizedAt=Date.now();
+  linkSay('session.size',{cols:t.cols,rows:t.rows});
+}
+addEventListener('focus',()=>{if(SESSION.on){SESSION.sizedAt=0;sessionSized()}});
+
+function sessionFit(){
+  if(SESSION.fit&&!SESSION.box.hidden&&SESSION.box.clientWidth)SESSION.fit.fit();
+}
+
+// sessionConnect joins the session. A sign-in, where one is shown, goes with
+// it once and is cleared.
+function sessionConnect(){
+  if(!linkOpen()||SESSION.asked)return;
+  SESSION.stopped=false;
+  const take=id=>{
+    const el=document.getElementById(id);
+    if(!el||SESSION.form.hidden)return '';
+    const v=el.value;
+    if(el.id!=='rtUser')el.value='';
+    return v;
+  };
+  SESSION.asked=true;
+  sessionNote('');
+  linkCall('session.open',{user:take('rtUser'),password:take('rtPass'),key:take('rtKey'),cols:120,rows:32})
+    .then(()=>sessionSaid('session.open'),e=>sessionSaid('session.refused',{reason:e.message,code:e.reason}));
+}
+
+// Reset ends the session for everybody on it and wipes what it kept: the
+// shell starts over, an SSH login signs out, a page on the Screen forgets its
+// cookies and sign-ins. It says so in the status line, under everybody.
+function sessionReset(){
+  if(!SESSION.on&&!SCREEN_ON)return;
+  linkCall('session.reset',{}).catch(e=>sessionNote(e.message));
+}
+
+function sessionLeave(){
+  linkSay('session.leave',{});
+  sessionShut('');
+}
+
+// Off the session, for any reason: back to the start, saying why. A Terminal
+// or a page joins again by itself unless it was left by hand; an SSH
+// Appliance that asks for a sign-in shows it.
+function sessionShut(why){
+  SESSION.on=false;SESSION.asked=false;
+  if(SESSION.host){
+    SESSION.form.hidden=!SESSION.signIn;
+    SESSION.box.hidden=true;
+    if(SESSION.term){SESSION.term.dispose();SESSION.term=null;SESSION.fit=null}
+    SESSION.box.textContent='';
+    sessionNote(why||'');
+  }
+  render();
+}
+
+function sessionSaid(method,q){
+  if(method==='session.open'){
+    SESSION.on=true;SESSION.asked=false;SESSION.signIn=false;
+    SESSION.form.hidden=true;
+    sessionNote('');
+    sessionTerminal();
+    sessionFit();
+    return render();
+  }
+  if(method==='session.refused'){
+    const why=String(q.reason||'');
+    // Nobody is signed in yet: ask for a sign-in rather than ask again.
+    if(q.code==='sign_in'){SESSION.signIn=true;return sessionShut('')}
+    SESSION.stopped=true;
+    return sessionShut(why);
+  }
+  // Ended under everybody -- somebody typed exit, the far end closed -- it
+  // waits for the play button rather than start another.
+  if(method==='session.closed'){SESSION.stopped=true;sessionShut(String(q.reason||'Disconnected'))}
+}
+
+function sessionBytes(body){
+  if(SESSION.term)SESSION.term.write(body.slice());
+}
+
+// What the Terminal shows, as text: what a browser agent reads.
+function sessionText(){
+  const t=SESSION.term;
+  if(!t)return '';
+  const b=t.buffer.active,out=[];
+  for(let i=0;i<b.length;i++){const line=b.getLine(i);if(line)out.push(line.translateToString(true))}
+  return out.join('\n').replace(/\s+$/,'');
+}

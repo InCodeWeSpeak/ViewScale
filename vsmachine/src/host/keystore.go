@@ -1,0 +1,138 @@
+package host
+
+import (
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+
+)
+
+// Credentials are what survives a restart.
+type Credentials struct {
+	DeviceID  string `json:"device_id"`
+	AppServer string `json:"app_server"`
+	Seed      string `json:"seed"`
+	// ServerKey is the public key of the app server this Device joined,
+	// standard base64: an update is taken only from a manifest it signed.
+	ServerKey string `json:"server_key,omitempty"`
+	// An elevated session: a temporary session running as SYSTEM, which goes
+	// when somebody ends it, as opposed to a deliberate install for this
+	// computer, which only uninstall removes.
+	ElevatedSession bool `json:"elevated_session,omitempty"`
+	// The Windows session it was elevated from, and when. It stays in that
+	// session -- an RDP one included -- for as long as the session lasts, and
+	// follows the console after it, as it does after a restart.
+	SessionID  uint32 `json:"session_id,omitempty"`
+	ElevatedAt int64  `json:"elevated_at,omitempty"`
+}
+
+// Store is one install's directory. A temporary session has none and keeps no
+// key or Policy on disk; logs is the folder of its own its log is kept in.
+type Store struct {
+	Dir  string
+	Logs string
+}
+
+func (s Store) Path(name string) string { return filepath.Join(s.Dir, name) }
+
+// LogDir is where the log is written: beside the credentials, or for a
+// temporary session, its own folder.
+func (s Store) LogDir() string {
+	if s.Dir != "" {
+		return s.Dir
+	}
+	return s.Logs
+}
+
+// SessionLogDir is a temporary session's folder, named by its Device. It holds
+// the log alone, and outlives the session, so the person at the computer can
+// read what happened in it.
+func SessionLogDir(deviceID string) string {
+	root := sessionRoot()
+	if root == "" || deviceID == "" {
+		return ""
+	}
+	return filepath.Join(root, deviceID)
+}
+
+func (s Store) Load() (*Credentials, []byte, error) {
+	if s.Dir == "" {
+		return nil, nil, errors.New("a session holds nothing on disk")
+	}
+	raw, err := os.ReadFile(s.Path("credentials.json"))
+	if err != nil {
+		return nil, nil, err
+	}
+	var held Credentials
+	if err := json.Unmarshal(raw, &held); err != nil {
+		return nil, nil, err
+	}
+	protected, err := wire.B64.DecodeString(held.Seed)
+	if err != nil {
+		return nil, nil, err
+	}
+	seed, err := unprotect(protected)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &held, seed, nil
+}
+
+func (s Store) Save(held Credentials, seed []byte) error {
+	if s.Dir == "" {
+		return nil
+	}
+	protected, err := protect(seed)
+	if err != nil {
+		return err
+	}
+	held.Seed = wire.B64.EncodeToString(protected)
+	raw, err := json.MarshalIndent(held, "", "  ")
+	if err != nil {
+		return err
+	}
+	// The store is made the daemon's before the key is written into it, not
+	// after.
+	if err := ClaimDir(s.Dir); err != nil {
+		return err
+	}
+	return os.WriteFile(s.Path("credentials.json"), raw, 0o600)
+}
+
+// Forget removes the key and the Policy, and leaves the folder and its log:
+// what was done on this computer stays readable on it after ViewScale is gone,
+// whether it was an install or a session.
+func (s Store) Forget() error {
+	if s.Dir == "" {
+		return nil
+	}
+	if err := os.Remove(s.Path("credentials.json")); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	os.Remove(s.Path("policy.json"))
+	return nil
+}
+
+// Installed says credentials are held here.
+func (s Store) Installed() bool {
+	if s.Dir == "" {
+		return false
+	}
+	_, err := os.Stat(s.Path("credentials.json"))
+	return err == nil
+}
+
+// FindStore looks for this install's credentials. A copy that does not know
+// its install yet holds none.
+func FindStore() (Store, *Credentials, []byte) {
+	if Instance == "" {
+		return Store{}, nil, nil
+	}
+	keys := Store{Dir: SystemDir()}
+	if held, seed, err := keys.Load(); err == nil {
+		return keys, held, seed
+	}
+	return keys, nil, nil
+}

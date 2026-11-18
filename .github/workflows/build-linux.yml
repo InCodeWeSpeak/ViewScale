@@ -1,0 +1,115 @@
+# Builds the Linux vsmachine daemon, which links libpipewire through cgo for
+# Wayland screen capture, for both architectures, and tests the seat's paths
+# and a wlroots desktop. It only checks that the daemon builds and works:
+# releases are built by the image build (app-server/Dockerfile), and each app
+# server signs its own.
+name: Build Linux daemon
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'vsmachine/**'
+      - '.github/workflows/build-linux.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+
+      # setup-go's own cache is keyed by the runner, not the target, so the two
+      # builds took turns overwriting it and the arm64 one compiled from cold
+      # every time. The build cache is kept here per target instead.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: vsmachine/go.mod
+          cache: false
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/go-build
+          key: go-build-${{ matrix.arch }}-${{ hashFiles('vsmachine/go.mod', 'vsmachine/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-build-${{ matrix.arch }}-${{ hashFiles('vsmachine/go.mod', 'vsmachine/go.sum') }}-
+
+      - name: Install PipeWire headers (amd64)
+        if: matrix.arch == 'amd64'
+        run: sudo apt-get update && sudo apt-get install -y gcc pkg-config libpipewire-0.3-dev
+
+      # arm64 is cross-compiled: an aarch64 gcc, and the arm64 PipeWire headers
+      # and library pulled in via dpkg multiarch from the Ubuntu ports mirror.
+      - name: Install PipeWire headers (arm64 cross)
+        if: matrix.arch == 'arm64'
+        run: |
+          sudo dpkg --add-architecture arm64
+          sudo sed -i 's/^Types: deb$/Types: deb\nArchitectures: amd64/' /etc/apt/sources.list.d/ubuntu.sources
+          sudo tee /etc/apt/sources.list.d/arm64-ports.sources >/dev/null <<'EOF'
+          Types: deb
+          URIs: http://ports.ubuntu.com/ubuntu-ports/
+          Suites: noble noble-updates noble-backports noble-security
+          Components: main universe restricted multiverse
+          Architectures: arm64
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+          EOF
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu pkg-config libpipewire-0.3-dev:arm64
+
+      - name: Build ${{ matrix.arch }}
+        env:
+          VER: dev
+        run: |
+          set -eux
+          out="vsmachine-linux-${{ matrix.arch }}"
+          export CGO_ENABLED=1 GOOS=linux GOARCH=${{ matrix.arch }}
+          if [ "${{ matrix.arch }}" = arm64 ]; then
+            export CC=aarch64-linux-gnu-gcc
+            export PKG_CONFIG_LIBDIR=/usr/lib/aarch64-linux-gnu/pkgconfig:/usr/share/pkgconfig
+          fi
+          go -C vsmachine build -trimpath -ldflags "-s -w -X main.version=${VER}" -o "$PWD/$out" .
+          file "$out"
+
+      # The seat's paths: an installed Device on a Wayland seat asks the copy
+      # in that session for the screen, and on Xorg captures it itself. A
+      # direct capture of a GNOME Wayland desktop comes back black.
+      - name: Test the seat's paths
+        if: matrix.arch == 'amd64'
+        run: CGO_ENABLED=1 go -C vsmachine test -count=1 -v -run 'Seat|LowestWayland' ./tests/...
+
+  # Hyprland, Sway and the other wlroots desktops hand the screen over through
+  # wlr-screencopy and take input from virtual pointers and keyboards, which the
+  # daemon speaks with its own Wayland client. A headless Sway is a real
+  # compositor offering those protocols, so the capture and the input are
+  # checked against one on every build rather than first on somebody's Omarchy
+  # laptop. It does not gate the artifacts above.
+  wlroots:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: vsmachine/go.mod
+          cache: false
+
+      - name: Install PipeWire headers and Sway
+        run: sudo apt-get update && sudo apt-get install -y gcc pkg-config libpipewire-0.3-dev sway swaybg
+
+      - name: Capture and drive a headless Sway desktop
+        run: |
+          set -eux
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          chmod 700 "$XDG_RUNTIME_DIR"
+          WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 sway -c /dev/null >sway.log 2>&1 &
+          for i in $(seq 100); do
+            ls "$XDG_RUNTIME_DIR" | grep -q '^sway-ipc' && break
+            sleep 0.1
+          done
+          export WAYLAND_DISPLAY="$(ls "$XDG_RUNTIME_DIR" | grep -E '^wayland-[0-9]+$' | head -1)"
+          export SWAYSOCK="$(ls "$XDG_RUNTIME_DIR"/sway-ipc.*.sock | head -1)"
+          CGO_ENABLED=1 go -C vsmachine test -count=1 -v -run Wlr ./tests/... || { cat sway.log; exit 1; }

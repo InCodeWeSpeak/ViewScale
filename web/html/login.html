@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Sign in — ViewScale</title>
+<link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%234cc2ff"><rect x="1.5" y="1.5" width="21" height="21" rx="5.5" stroke-width="1.6"/><path d="M7.4 8.2L12 16.2L16.6 8.2" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>'>
+<link rel="stylesheet" href="/css/common.css">
+</head>
+<body>
+<div class="pub">
+  <div class="brand"><svg viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="5.5" stroke-width="1.6"/><path d="M7.4 8.2L12 16.2L16.6 8.2" stroke-width="2.1"/></svg><span>ViewScale</span></div>
+  <form class="card" id="form">
+    <!-- One way in, as the settings say: a password, or single sign-on, which
+         is one button. Then whatever 2FA asks. Nothing is signed in until the
+         last of them. -->
+    <div class="wizstep" id="wiz-password">
+      <input id="email" type="email" placeholder="Email" autocomplete="email" aria-label="Email">
+      <input id="password" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password">
+      <button class="btn p wide" type="submit">Sign In</button>
+    </div>
+    <div class="wizstep" id="wiz-sso">
+      <a class="btn p wide" href="/api/sign-in/sso">Sign In</a>
+    </div>
+    <!-- A code: from an authenticator, one being set up, or an email. -->
+    <div class="wizstep" id="wiz-code">
+      <span class="hint" id="codeFrom"></span>
+      <div id="setup" class="stack loose" hidden>
+        <img class="qr" id="qr" alt="QR code">
+        <span class="code mono" id="secret"></span>
+      </div>
+      <!-- Written 123-456 in the email; the dash, typed or not, is dropped. -->
+      <input id="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{3}-?[0-9]{3}"
+             maxlength="7" size="7" aria-label="Code" placeholder="123456">
+      <button class="btn p wide" type="button" id="usecode">Sign In</button>
+      <div class="row between">
+        <a href="#" class="link" id="back">Back</a>
+        <a href="#" class="link" id="resend" hidden>Resend</a>
+      </div>
+    </div>
+    <div id="said" class="hint"></div>
+  </form>
+  <p class="m centre beside"><a href="/join" class="link">Have a Join Code?</a></p>
+</div>
+<script src="/js/common.js"></script>
+<script>
+const form=document.getElementById('form'),
+      email=document.getElementById('email'),
+      code=document.getElementById('code'),
+      codeFrom=document.getElementById('codeFrom'),
+      said=document.getElementById('said');
+
+function showStep(id){
+  document.querySelectorAll('.wizstep').forEach(w=>w.classList.remove('on'));
+  document.getElementById(id).classList.add('on');
+}
+
+/* Between the password and the last step, all this page holds: the token the
+   next step is asked with. It is no Session, and it is gone with the page. */
+let STEP='';
+
+/* Where to go once signed in. The OAuth consent screen sends somebody here with
+   next pointing back at itself; only an address this page's own origin reads it
+   as is honoured, so this is not an open redirect. A backslash, a tab or a
+   doubled slash that a browser reads as another host resolves to another
+   origin here, and is dropped. */
+const NEXT=(()=>{const n=new URLSearchParams(location.search).get('next')||'';
+  try{const u=new URL(n,location.origin);return n&&u.origin===location.origin?u.pathname+u.search+u.hash:''}
+  catch(e){return ''}})();
+
+/* The way in, the same for every address. */
+async function start(){
+  try{
+    const r=await fetch('/api/sign-in');
+    const has=await r.json().catch(()=>({}));
+    if(!r.ok){said.textContent=has.error||`HTTP ${r.status} ${r.statusText}.`;return}
+    if(has.sso){showStep('wiz-sso');return}
+    showStep('wiz-password');
+    email.value=new URLSearchParams(location.search).get('email')||'';
+    (email.value?document.getElementById('password'):email).focus();
+  }catch(err){said.textContent=err.message}
+}
+
+/* One post, every step: the answer is a Session, or the next step. */
+async function send(body){
+  said.textContent='';
+  try{
+    const r=await fetch('/api/sessions',{method:'POST',
+      headers:{'content-type':'application/json'},
+      body:JSON.stringify(body)});
+    const b=await r.json().catch(()=>({}));
+    if(!r.ok){said.textContent=b.error||`HTTP ${r.status} ${r.statusText}.`;return}
+    if(!b.step){location.href=NEXT||'/';return}
+    STEP=b.step;
+    const setup=b.next==='setup',mailed=b.next==='email';
+    document.getElementById('setup').hidden=!setup;
+    if(setup){
+      document.getElementById('qr').src=b.qr;
+      document.getElementById('secret').textContent=b.secret;
+    }
+    document.getElementById('resend').hidden=!mailed;
+    document.getElementById('usecode').textContent=setup?'Set Up and Sign In':'Sign In';
+    code.setAttribute('aria-label',mailed?'Email Code':'Authenticator Code');
+    codeFrom.textContent=mailed?'Code sent to '+email.value.trim()+'.'
+      :setup?'2FA required. Scan with an authenticator app, then enter its code.':'Authenticator code.';
+    code.value='';
+    showStep('wiz-code');
+    code.focus();
+  }catch(err){said.textContent=err.message}
+}
+
+form.onsubmit=e=>{
+  e.preventDefault();
+  if(!document.getElementById('wiz-password').classList.contains('on'))return;
+  const address=email.value.trim(),typed=document.getElementById('password').value;
+  if(!address||!typed)return;
+  hold(form.querySelector('[type=submit]'),()=>send({email:address,password:typed}));
+};
+async function useCode(){
+  // Only the digits: a code pasted or autofilled as 123-456 is the same code.
+  const typed=code.value.replace(/\D/g,'');
+  if(typed)await send({step:STEP,code:typed});
+}
+document.getElementById('usecode').onclick=()=>hold(document.getElementById('usecode'),useCode);
+code.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();useCode()}};
+document.getElementById('resend').onclick=e=>{e.preventDefault();send({step:STEP,factor:'email'})};
+document.getElementById('back').onclick=e=>{
+  e.preventDefault();
+  STEP='';said.textContent='';code.value='';
+  document.getElementById('password').value='';
+  showStep('wiz-password');
+  document.getElementById('password').focus();
+};
+
+start();
+</script>
+</body>
+</html>

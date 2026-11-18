@@ -1,0 +1,565 @@
+package route
+
+import (
+	"context"
+	"crypto/tls"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
+	"math"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
+)
+
+// ---- a web page ----
+//
+// A switch's or a router's page cannot be served to the person's browser: from
+// ViewScale's own address its scripts could act as them. So it is opened here,
+// in a browser with no window, under an account that can do nothing, and only
+// pictures leave it. Edge, Chrome and Chromium speak one protocol to be driven,
+// so the only difference between them is where they are found.
+
+// browserWait is how long a browser is given to start.
+const browserWait = 20 * time.Second
+
+// webSession is one browser showing one page.
+type webSession struct {
+	cmd *exec.Cmd
+	// end ends the browser and everything it started.
+	end     func()
+	dir     string
+	conn    *ws.Conn
+	target  string
+	port    int
+	out     func([]byte)
+	closed  func(error)
+	next    atomic.Int64
+	writing sync.Mutex
+	once    sync.Once
+	ending  atomic.Bool
+
+	// What is done on the page: its size, where the pointer is, the buttons
+	// and modifiers held, the last press for counting clicks, what is being
+	// dragged, and the calls waiting for an answer.
+	in                    sync.Mutex
+	width, height         int
+	x, y, lastX, lastY    float64
+	buttons, mods, clicks int
+	lastButton            string
+	lastPress             time.Time
+	drag                  json.RawMessage
+	calls                 map[int64]chan json.RawMessage
+}
+
+// scheme is what the target speaks: TLS if it answers TLS.
+func scheme(address string, port int) string {
+	dialer := &net.Dialer{Timeout: dialWait}
+	conn, err := tls.DialWithDialer(dialer, "tcp", net.JoinHostPort(address, strconv.Itoa(port)), &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		return "http"
+	}
+	conn.Close()
+	return "https"
+}
+
+func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
+	browser, err := findBrowser()
+	if err != nil {
+		return nil, err
+	}
+	dir := t.Profile
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, wire.Failed("browser_not_started", "Browser start", "profile directory not created")
+	}
+	s := &webSession{dir: dir, target: t.Address, port: t.Port, out: out, closed: closed}
+	fail := func(err error) (Session, error) {
+		s.ending.Store(true)
+		s.stop()
+		return nil, err
+	}
+	notStarted := func(detail string) error { return wire.Failed("browser_not_started", "Browser start", detail) }
+	if err := openToBrowser(dir); err != nil {
+		return fail(notStarted("profile directory not opened to the browser"))
+	}
+	profile := filepath.Join(dir, "profile")
+	EndLeftovers(profile)
+	s.cmd = exec.Command(browser,
+		"--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+		"--disable-sync", "--disable-extensions", "--disable-background-networking",
+		"--disable-component-update", "--ignore-certificate-errors",
+		"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE "+t.Address,
+		"--user-data-dir="+profile, "--remote-debugging-port=0", "about:blank")
+	if err := lowerRights(s.cmd, dir); err != nil {
+		return fail(err)
+	}
+	if err := s.cmd.Start(); err != nil {
+		return fail(notStarted(err.Error()))
+	}
+	s.end = holdTree(s.cmd)
+	go func() {
+		s.cmd.Wait()
+		s.gone(wire.ErrDisconnected)
+	}()
+	page, err := s.pageSocket()
+	if err != nil {
+		return fail(notStarted("no DevTools page target"))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), browserWait)
+	defer cancel()
+	s.conn, _, err = ws.Dial(ctx, page, nil)
+	if err != nil {
+		return fail(notStarted("DevTools WebSocket: " + err.Error()))
+	}
+	go s.read()
+	address := scheme(t.Address, t.Port) + "://" + net.JoinHostPort(t.Address, strconv.Itoa(t.Port)) + "/"
+	s.send("Page.enable", nil)
+	// Everything it asks for is looked at, so a page reaches nothing but its own
+	// Device, and a new window opens in this one, which is the one being watched.
+	s.send("Fetch.enable", map[string]any{"patterns": []map[string]any{{"urlPattern": "*"}}})
+	s.send("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.open=u=>{if(u)location.href=u;return window};
+		addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[target]');if(a)a.target='_self'},true)`})
+	// A drag of the page's own elements has no desktop to happen on, so it is
+	// handed back here and carried by the pointer (move, press).
+	s.send("Input.setInterceptDrags", map[string]any{"enabled": true})
+	s.Resize(t.Cols, t.Rows)
+	s.send("Page.navigate", map[string]any{"url": address})
+	s.send("Page.startScreencast", map[string]any{"format": "jpeg", "quality": 60, "everyNthFrame": 1})
+	return s, nil
+}
+
+// pageSocket waits for the browser to say where it listens, and answers the
+// address of its one page.
+func (s *webSession) pageSocket() (string, error) {
+	file := filepath.Join(s.dir, "profile", "DevToolsActivePort")
+	for deadline := time.Now().Add(browserWait); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
+		if s.ending.Load() {
+			break
+		}
+		b, err := os.ReadFile(file)
+		if err != nil {
+			continue
+		}
+		port, _, _ := strings.Cut(string(b), "\n")
+		port = strings.TrimSpace(port)
+		if port == "" {
+			continue
+		}
+		res, err := http.Get("http://127.0.0.1:" + port + "/json/list")
+		if err != nil {
+			continue
+		}
+		var targets []struct {
+			Type string `json:"type"`
+			URL  string `json:"webSocketDebuggerUrl"`
+		}
+		err = json.NewDecoder(res.Body).Decode(&targets)
+		res.Body.Close()
+		if err != nil {
+			continue
+		}
+		for _, t := range targets {
+			if t.Type == "page" && t.URL != "" {
+				return t.URL, nil
+			}
+		}
+	}
+	return "", errors.New("no page")
+}
+
+func (s *webSession) send(method string, params any) { s.sendAs(s.next.Add(1), method, params) }
+
+func (s *webSession) sendAs(id int64, method string, params any) {
+	b, err := json.Marshal(map[string]any{"id": id, "method": method, "params": params})
+	if err != nil {
+		return
+	}
+	s.writing.Lock()
+	defer s.writing.Unlock()
+	if s.conn != nil {
+		s.conn.WriteMessage(ws.OpText, b)
+	}
+}
+
+// read takes what the browser says: pictures to pass on, requests to allow,
+// and dialogs nobody can answer from here.
+func (s *webSession) read() {
+	for {
+		_, b, err := s.conn.ReadMessage()
+		if err != nil {
+			s.gone(wire.ErrDisconnected)
+			return
+		}
+		var m struct {
+			ID     int64           `json:"id"`
+			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
+			Result json.RawMessage `json:"result"`
+		}
+		if json.Unmarshal(b, &m) != nil {
+			continue
+		}
+		switch m.Method {
+		case "":
+			s.answered(m.ID, m.Result)
+		case "Input.dragIntercepted":
+			// The page started dragging one of its own elements: from here on the
+			// pointer carries it, and letting go drops it.
+			var p struct {
+				Data json.RawMessage `json:"data"`
+			}
+			if json.Unmarshal(m.Params, &p) == nil {
+				s.in.Lock()
+				s.drag = p.Data
+				s.send("Input.dispatchDragEvent", map[string]any{"type": "dragEnter", "x": s.x, "y": s.y, "data": s.drag, "modifiers": s.mods})
+				s.in.Unlock()
+			}
+		case "Page.screencastFrame":
+			var p struct {
+				Data      string `json:"data"`
+				SessionID int    `json:"sessionId"`
+			}
+			if json.Unmarshal(m.Params, &p) != nil {
+				continue
+			}
+			if jpeg, err := base64.StdEncoding.DecodeString(p.Data); err == nil {
+				s.out(jpeg)
+			}
+			// Asked for after the last has gone, so a slow path gets fewer pictures.
+			s.send("Page.screencastFrameAck", map[string]any{"sessionId": p.SessionID})
+		case "Fetch.requestPaused":
+			var p struct {
+				RequestID string `json:"requestId"`
+				Request   struct {
+					URL string `json:"url"`
+				} `json:"request"`
+			}
+			if json.Unmarshal(m.Params, &p) != nil {
+				continue
+			}
+			if s.allowed(p.Request.URL) {
+				s.send("Fetch.continueRequest", map[string]any{"requestId": p.RequestID})
+			} else {
+				s.send("Fetch.failRequest", map[string]any{"requestId": p.RequestID, "errorReason": "BlockedByClient"})
+			}
+		case "Page.javascriptDialogOpening":
+			s.send("Page.handleJavaScriptDialog", map[string]any{"accept": true})
+		case "Inspector.targetCrashed":
+			s.gone(wire.ErrDisconnected)
+			return
+		}
+	}
+}
+
+// allowed is whether the page may ask for u: its own Device, or nothing at all.
+func (s *webSession) allowed(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	switch u.Scheme {
+	case "data", "blob", "about":
+		return true
+	case "http", "https", "ws", "wss":
+		return strings.EqualFold(u.Hostname(), s.target) && effectivePort(u) == s.port
+	}
+	return false
+}
+
+func effectivePort(u *url.URL) int {
+	if p, err := strconv.Atoi(u.Port()); err == nil {
+		return p
+	}
+	if u.Scheme == "https" || u.Scheme == "wss" {
+		return 443
+	}
+	return 80
+}
+
+// ---- what is done on the page ----
+//
+// The page takes what a desktop takes: the Screen's events, its Tools' and an
+// agent's, read and capped as they are for a computer (input.Pointer), and
+// done to the page as a person's mouse and keys would be. Positions are
+// fractions of the picture, as they are on a desktop.
+
+// Pointer is the page's pointer and keyboard.
+func (s *webSession) Pointer() input.Injector {
+	return input.Pointer{Move: s.move, Press: s.press, Scroll: s.scroll, Type: s.typeText,
+		Known: func(part string) bool { _, ok := pageKey(part); return ok }, Key: s.key}
+}
+
+func (s *webSession) move(x, y float64) {
+	s.in.Lock()
+	defer s.in.Unlock()
+	s.x, s.y = x*float64(s.width), y*float64(s.height)
+	// Something dragged off the page's own elements is carried, not moved.
+	if s.drag != nil {
+		s.send("Input.dispatchDragEvent", map[string]any{"type": "dragOver", "x": s.x, "y": s.y, "data": s.drag, "modifiers": s.mods})
+		return
+	}
+	s.send("Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": s.x, "y": s.y,
+		"button": s.heldButton(), "buttons": s.buttons, "modifiers": s.mods})
+}
+
+// press is one button down or up. A press soon after another, of the same
+// button and in the same place, is the next click of a double or triple click.
+func (s *webSession) press(button string, down bool) {
+	s.in.Lock()
+	defer s.in.Unlock()
+	bit := map[string]int{"left": 1, "right": 2, "middle": 4}[button]
+	kind := "mouseReleased"
+	if down {
+		kind = "mousePressed"
+		now := time.Now()
+		if button == s.lastButton && now.Sub(s.lastPress) < 500*time.Millisecond && math.Abs(s.x-s.lastX) < 5 && math.Abs(s.y-s.lastY) < 5 {
+			s.clicks++
+		} else {
+			s.clicks = 1
+		}
+		s.lastButton, s.lastPress, s.lastX, s.lastY = button, now, s.x, s.y
+		s.buttons |= bit
+	} else {
+		s.buttons &^= bit
+		if s.drag != nil && button == "left" {
+			s.send("Input.dispatchDragEvent", map[string]any{"type": "drop", "x": s.x, "y": s.y, "data": s.drag, "modifiers": s.mods})
+			s.drag = nil
+		}
+	}
+	s.send("Input.dispatchMouseEvent", map[string]any{"type": kind, "x": s.x, "y": s.y,
+		"button": button, "buttons": s.buttons, "clickCount": max(s.clicks, 1), "modifiers": s.mods})
+}
+
+// heldButton is the button a move carries, which is what makes it a drag.
+func (s *webSession) heldButton() string {
+	switch {
+	case s.buttons&1 != 0:
+		return "left"
+	case s.buttons&2 != 0:
+		return "right"
+	case s.buttons&4 != 0:
+		return "middle"
+	}
+	return "none"
+}
+
+func (s *webSession) scroll(notch float64) {
+	s.in.Lock()
+	defer s.in.Unlock()
+	s.send("Input.dispatchMouseEvent", map[string]any{"type": "mouseWheel", "x": s.x, "y": s.y,
+		"deltaX": 0, "deltaY": -notch * 100, "modifiers": s.mods})
+}
+
+func (s *webSession) typeText(text string) {
+	s.send("Input.insertText", map[string]any{"text": text})
+}
+
+// key is one key down or up. Ctrl, Alt, Shift and Win are held on the keys
+// pressed with them, since a page reads a combination off each key's own event.
+func (s *webSession) key(part string, down bool) {
+	k, _ := pageKey(part)
+	s.in.Lock()
+	defer s.in.Unlock()
+	if bit := modifierBits[k.key]; bit != 0 {
+		if down {
+			s.mods |= bit
+		} else {
+			s.mods &^= bit
+		}
+	}
+	name, text, kind := k.key, "", "keyUp"
+	if len([]rune(name)) == 1 && s.mods&8 != 0 {
+		name = strings.ToUpper(name)
+	}
+	if down {
+		kind = "rawKeyDown"
+		// A key that writes something writes it only on its own or with Shift.
+		if k.text != "" && s.mods&7 == 0 {
+			kind, text = "keyDown", k.text
+			if len([]rune(name)) == 1 {
+				text = name
+			}
+		}
+	}
+	s.send("Input.dispatchKeyEvent", map[string]any{"type": kind, "key": name, "code": k.code, "text": text, "unmodifiedText": text,
+		"windowsVirtualKeyCode": k.vk, "nativeVirtualKeyCode": k.vk, "modifiers": s.mods})
+}
+
+// The bits a page reads for each modifier held.
+var modifierBits = map[string]int{"Alt": 1, "Control": 2, "Meta": 4, "Shift": 8}
+
+// cdpKey is a key as a page knows it.
+type cdpKey struct {
+	key, code string
+	vk        int
+	text      string
+}
+
+var pageKeys = map[string]cdpKey{
+	"enter": {"Enter", "Enter", 13, "\r"}, "return": {"Enter", "Enter", 13, "\r"},
+	"tab": {"Tab", "Tab", 9, ""}, "escape": {"Escape", "Escape", 27, ""}, "esc": {"Escape", "Escape", 27, ""},
+	"backspace": {"Backspace", "Backspace", 8, ""}, "delete": {"Delete", "Delete", 46, ""}, "del": {"Delete", "Delete", 46, ""},
+	"insert": {"Insert", "Insert", 45, ""}, "home": {"Home", "Home", 36, ""}, "end": {"End", "End", 35, ""},
+	"pageup": {"PageUp", "PageUp", 33, ""}, "pagedown": {"PageDown", "PageDown", 34, ""},
+	"up": {"ArrowUp", "ArrowUp", 38, ""}, "down": {"ArrowDown", "ArrowDown", 40, ""},
+	"left": {"ArrowLeft", "ArrowLeft", 37, ""}, "right": {"ArrowRight", "ArrowRight", 39, ""},
+	"space": {" ", "Space", 32, " "},
+	"ctrl":  {"Control", "ControlLeft", 17, ""}, "control": {"Control", "ControlLeft", 17, ""},
+	"alt": {"Alt", "AltLeft", 18, ""}, "shift": {"Shift", "ShiftLeft", 16, ""},
+	"win": {"Meta", "MetaLeft", 91, ""}, "meta": {"Meta", "MetaLeft", 91, ""}, "cmd": {"Meta", "MetaLeft", 91, ""}, "super": {"Meta", "MetaLeft", 91, ""},
+	"capslock": {"CapsLock", "CapsLock", 20, ""}, "printscreen": {"PrintScreen", "PrintScreen", 44, ""},
+	"menu": {"ContextMenu", "ContextMenu", 93, ""},
+}
+
+// pageKey is the key for a part of a key's name as a Device is sent it:
+// "enter", "ctrl", "f5", "a".
+func pageKey(part string) (cdpKey, bool) {
+	if k, ok := pageKeys[part]; ok {
+		return k, true
+	}
+	if n, err := strconv.Atoi(strings.TrimPrefix(part, "f")); err == nil && strings.HasPrefix(part, "f") && n >= 1 && n <= 24 {
+		name := "F" + strconv.Itoa(n)
+		return cdpKey{name, name, 111 + n, ""}, true
+	}
+	r := []rune(part)
+	if len(r) != 1 {
+		return cdpKey{}, false
+	}
+	c := r[0]
+	switch {
+	case c >= 'a' && c <= 'z':
+		up := strings.ToUpper(part)
+		return cdpKey{part, "Key" + up, int(up[0]), part}, true
+	case c >= '0' && c <= '9':
+		return cdpKey{part, "Digit" + part, int(c), part}, true
+	}
+	return cdpKey{part, "", 0, part}, true
+}
+
+// Selected is what is selected on the page, which is what a computer's
+// clipboard would hold once it was copied: the page's own clipboard is shut
+// in a browser nobody sees.
+func (s *webSession) Selected() (string, error) {
+	raw, err := s.call("Runtime.evaluate", map[string]any{"returnByValue": true, "expression": `(()=>{
+		const a=document.activeElement;
+		if(a&&typeof a.selectionStart==='number'&&typeof a.value==='string')return a.value.slice(a.selectionStart,a.selectionEnd);
+		return String(getSelection())})()`})
+	if err != nil {
+		return "", err
+	}
+	var r struct {
+		Result struct {
+			Value string `json:"value"`
+		} `json:"result"`
+	}
+	json.Unmarshal(raw, &r)
+	return r.Result.Value, nil
+}
+
+// Paste is text pasted onto the page, where whatever has the keyboard takes it.
+func (s *webSession) Paste(text string) { s.typeText(text) }
+
+// call is a call the browser answers, waited for a few seconds.
+func (s *webSession) call(method string, params any) (json.RawMessage, error) {
+	id := s.next.Add(1)
+	answer := make(chan json.RawMessage, 1)
+	s.in.Lock()
+	if s.calls == nil {
+		s.calls = map[int64]chan json.RawMessage{}
+	}
+	s.calls[id] = answer
+	s.in.Unlock()
+	defer func() {
+		s.in.Lock()
+		delete(s.calls, id)
+		s.in.Unlock()
+	}()
+	s.sendAs(id, method, params)
+	select {
+	case r := <-answer:
+		return r, nil
+	case <-time.After(5 * time.Second):
+		return nil, wire.NoResponse("did_not_answer", "Browser")
+	}
+}
+
+// answered is the browser's answer to a call, for whoever waits on it.
+func (s *webSession) answered(id int64, result json.RawMessage) {
+	s.in.Lock()
+	answer := s.calls[id]
+	s.in.Unlock()
+	if answer != nil {
+		answer <- result
+	}
+}
+
+func (s *webSession) Write([]byte) error { return nil }
+
+// Resize is the page's size, in pixels here, not in characters.
+func (s *webSession) Resize(width, height int) {
+	s.in.Lock()
+	s.width, s.height = clampPixels(width, 1280), clampPixels(height, 800)
+	w, h := s.width, s.height
+	s.in.Unlock()
+	s.send("Emulation.setDeviceMetricsOverride", map[string]any{"width": w, "height": h, "deviceScaleFactor": 1, "mobile": false})
+}
+
+func clampPixels(n, fallback int) int {
+	if n < 200 || n > 4000 {
+		return fallback
+	}
+	return n
+}
+
+// gone is the browser ending by itself.
+func (s *webSession) gone(why error) {
+	if s.ending.Load() {
+		return
+	}
+	s.stop()
+	s.closed(why)
+}
+
+func (s *webSession) Close() {
+	s.ending.Store(true)
+	s.stop()
+}
+
+// stop ends the browser. Its profile stays, sign-ins and all, for the next
+// time the page is opened.
+func (s *webSession) stop() {
+	s.once.Do(func() {
+		s.writing.Lock()
+		if s.conn != nil {
+			s.conn.Close(1000, "")
+		}
+		s.writing.Unlock()
+		if s.end != nil {
+			s.end()
+		}
+	})
+}
+
+// browserIn is the first of paths that exists.
+func browserIn(paths []string) (string, bool) {
+	for _, p := range paths {
+		if _, err := os.Stat(p); err == nil {
+			return p, true
+		}
+	}
+	return "", false
+}
+
+var errNoBrowser = wire.FeatureUnavailable("no_browser", "Web Appliance", "no Chromium-based browser installed")
