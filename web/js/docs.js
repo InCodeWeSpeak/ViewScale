@@ -347,7 +347,7 @@ const docsLinked=body=>body.replace(/href="#(docs\/[^"]*)"/g,(_,route)=>`href="$
 // they update from.
 const ABOUT_PLATFORMS={'windows-amd64':'Windows x64','windows-arm64':'Windows ARM64','linux-amd64':'Linux x64','linux-arm64':'Linux ARM64'};
 function aboutRelease(){
-  fetch('/daemon/dl/manifest.json',{cache:'no-store'}).then(r=>r.json()).then(m=>{
+  fetch('/daemon/downloads/manifest.json',{cache:'no-store'}).then(r=>r.json()).then(m=>{
     const set=(id,text)=>{const el=document.getElementById(id);if(el)el.textContent=text};
     set('aboutRelease',m.version||'—');
     set('aboutBuilds',Object.keys(m.builds||{}).map(k=>ABOUT_PLATFORMS[k]||k).join(', ')||'—');

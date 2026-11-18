@@ -105,7 +105,7 @@ func appServerSuite(s *session) {
 		if m.Version == "" || len(m.Builds) == 0 {
 			return fmt.Errorf("manifest has version %q and %d builds", m.Version, len(m.Builds))
 		}
-		res, err := web.Get(*appServer + "/daemon/dl/manifest.sig")
+		res, err := web.Get(*appServer + "/daemon/downloads/manifest.sig")
 		if err != nil {
 			return err
 		}
@@ -719,7 +719,7 @@ type release struct {
 
 func manifest() (release, error) {
 	var m release
-	res, err := web.Get(*appServer + "/daemon/dl/manifest.json")
+	res, err := web.Get(*appServer + "/daemon/downloads/manifest.json")
 	if err != nil {
 		return m, err
 	}

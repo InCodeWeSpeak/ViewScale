@@ -23,7 +23,7 @@ import (
 const (
 	DataDir      = "/data"
 	WebDir       = "/web"
-	DownloadsDir = "/dl"
+	DownloadsDir = "/downloads"
 	// DefaultDB is the SQLite file the sql command opens.
 	DefaultDB = DataDir + "/app-server.db"
 )
@@ -38,7 +38,7 @@ type Config struct {
 	// Web is the folder of pages it serves.
 	Web string
 	// Downloads is the folder of the daemon's builds and the join scripts,
-	// served at /daemon/dl beside the manifest made from them.
+	// served at /daemon/downloads beside the manifest made from them.
 	Downloads string
 	// DB is the SQLite file, in Data.
 	DB string
@@ -93,7 +93,7 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	// Flags alone: no variable moves them in a deployment.
 	fs.StringVar(&c.Data, "data", DataDir, "the folder of everything it keeps, for running from source")
 	fs.StringVar(&c.Web, "web", WebDir, "the folder of pages to serve, for running from source")
-	fs.StringVar(&c.Downloads, "dl", DownloadsDir, "the folder of the daemon's builds, served at /daemon/dl, for running from source")
+	fs.StringVar(&c.Downloads, "downloads", DownloadsDir, "the folder of the daemon's builds, served at /daemon/downloads, for running from source")
 	str(&port, "port", "8080", "the port to listen on, on every interface")
 	str(&c.TLSCert, "tls-cert", "", "the certificate file, with -tls-key; with neither it makes a self-signed one")
 	str(&c.TLSKey, "tls-key", "", "the certificate's key file")

@@ -6,10 +6,10 @@
 #
 # compose.yml.example runs it, and lists its settings. Everything it keeps
 # lives on the /data volume, the pages are in /web and the daemon's builds in
-# /dl. The release is the repository's VERSION, baked into the app server and
-# every daemon build, so the version a Device is told and the one it runs
-# agree. Each app server signs its own builds at start, with a key it makes in
-# /data.
+# /downloads. The release is the repository's VERSION, baked into the app
+# server and every daemon build, so the version a Device is told and the one
+# it runs agree. Each app server signs its own builds at start, with a key it
+# makes in /data.
 #
 # The tools stay in the build stages; the image is the app server, the pages
 # and the builds.
@@ -84,9 +84,9 @@ COPY --from=app-server /out/app-server /app-server
 COPY web /web
 # The license travels with the program.
 COPY LICENSE /LICENSE
-COPY vsmachine/dl/join.sh vsmachine/dl/join.ps1 /dl/
-COPY --from=vsmachine-windows /out/ /dl/
-COPY --from=vsmachine-linux /out/ /dl/
+COPY vsmachine/downloads/join.sh vsmachine/downloads/join.ps1 /downloads/
+COPY --from=vsmachine-windows /out/ /downloads/
+COPY --from=vsmachine-linux /out/ /downloads/
 COPY --from=app-server --chown=nonroot:nonroot /out/data /data
 VOLUME /data
 EXPOSE 8080

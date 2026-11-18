@@ -110,8 +110,8 @@ var routeList = []route{
 	{method: "DELETE", path: "/mcp"},
 	{method: "POST", path: "/daemon", body: "{\n  \"code\": \"123-456\",\n  \"publicKey\": \"\",\n  \"hostname\": \"lab-vm-02\",\n  \"os\": \"windows\",\n  \"osVersion\": \"10.0.26200\",\n  \"arch\": \"amd64\",\n  \"vsmachineVersion\": \"0.52.0\",\n  \"installed\": true,\n  \"runAs\": \"system\"\n}"},
 	{method: "GET", path: "/daemon/{{deviceId}}/connect"},
-	{method: "GET", path: "/daemon/dl/join.ps1", query: []string{"code"}},
-	{method: "GET", path: "/daemon/dl/join.sh", query: []string{"code"}},
+	{method: "GET", path: "/daemon/downloads/join.ps1", query: []string{"code"}},
+	{method: "GET", path: "/daemon/downloads/join.sh", query: []string{"code"}},
 	{method: "GET", path: "/api/join-codes/{{code}}"},
 }
 

@@ -83,7 +83,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("web app: %w", err)
 	}
-	if err := files.Mount("/daemon/dl", os.DirFS(cfg.Downloads)); err != nil {
+	if err := files.Mount("/daemon/downloads", os.DirFS(cfg.Downloads)); err != nil {
 		return fmt.Errorf("downloads: %w", err)
 	}
 	// The builds beside it, described and signed with this app server's own
@@ -99,7 +99,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 		common.Version = ""
 	} else {
 		for name, body := range release {
-			files.Put("/daemon/dl/"+name, body)
+			files.Put("/daemon/downloads/"+name, body)
 		}
 		log.Info("release", "version", common.Version)
 	}

@@ -2314,7 +2314,7 @@ func joinPage(s *session) error {
 	}
 	c := joinCodeOf(code["code"])
 	defer s.call("DELETE", "/api/join-codes/"+c, nil)
-	for _, script := range []string{"/daemon/dl/join.ps1", "/daemon/dl/join.sh"} {
+	for _, script := range []string{"/daemon/downloads/join.ps1", "/daemon/downloads/join.sh"} {
 		body, err := fetch(script + "?code=" + c)
 		if err != nil {
 			return err
@@ -2328,8 +2328,8 @@ func joinPage(s *session) error {
 		return err
 	}
 	lower := strings.ToLower(string(page))
-	// A link into /daemon/dl, a download attribute, or a control reading Download.
-	if regexp.MustCompile(`<a[^>]+href="[^"]*/daemon/dl/|<a[^>]*\sdownload[\s=>]|>\s*download\s*<`).MatchString(lower) {
+	// A link into /daemon/downloads, a download attribute, or a control reading Download.
+	if regexp.MustCompile(`<a[^>]+href="[^"]*/daemon/downloads/|<a[^>]*\sdownload[\s=>]|>\s*download\s*<`).MatchString(lower) {
 		return errors.New("the join page offers a download")
 	}
 	return nil
