@@ -1,33 +1,35 @@
 package policy
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/configfile"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
 // Level is the held Policy's, read as each use arrives, so a level changed a
 // moment ago is the one held to.
 func (f File) Level(a wire.Audience, k wire.Kind) wire.Level { return f.Policy.Level(a, k) }
 
-// File is policy.json beside the credentials: what the app server handed over,
-// and the one switch this Device has over it. The Device never narrows or
-// widens the Policy itself; it only decides whether a new one is taken.
+// File is the Policy's part of the Device's config.json: what the app server
+// handed over, and the one switch this Device has over it. The Device never
+// narrows or widens the Policy itself; it only decides whether a new one is
+// taken. The switch holds every Appliance's Policy too (package routes).
 type File struct {
 	Policy *wire.PolicyForDevice `json:"policy"`
 	Hash   string                  `json:"hash"`
 	// The hash of the Policy the app server last offered, taken or not: whether this
 	// Device holds what it is assigned is compared here, against it.
 	Offered string `json:"offered,omitempty"`
-	// Off keeps the Policy held now, whatever is edited elsewhere, until
-	// somebody at the computer gets the new one.
+	// Off keeps the Policies held now, this Device's and each Appliance's,
+	// whatever is edited elsewhere, until somebody at the computer gets the
+	// new ones.
 	AcceptsUpdates bool `json:"accepts_updates"`
-	// GetPolicy is Get Policy pressed: the next Policy offered is taken even
-	// with updates off, and the app server is asked for it.
+	// GetPolicy is Get Policy pressed: the next Policies offered are taken
+	// even with updates off, and the app server is asked for them.
 	GetPolicy bool `json:"get_policy,omitempty"`
 }
 
@@ -44,13 +46,14 @@ type Store struct {
 	read time.Time
 }
 
-// A temporary session has no directory: its switches live as long as it does.
+// Open is the Policy in dir's config.json. A temporary session has no
+// directory: its switches live as long as it does.
 func Open(dir string) *Store {
 	store := &Store{dir: dir, file: DefaultPolicyFile()}
 	if dir == "" {
 		return store
 	}
-	store.path = filepath.Join(dir, "policy.json")
+	store.path = filepath.Join(dir, configfile.Name)
 	store.reload()
 	return store
 }
@@ -64,12 +67,8 @@ func (s *Store) reload() {
 	if err != nil || !info.ModTime().After(s.read) {
 		return
 	}
-	raw, err := os.ReadFile(s.path)
-	if err != nil {
-		return
-	}
-	var next File
-	if json.Unmarshal(raw, &next) != nil {
+	next := DefaultPolicyFile()
+	if configfile.Read(s.path, &next) != nil {
 		return
 	}
 	s.file, s.read = next, info.ModTime()
@@ -85,7 +84,9 @@ func (s *Store) Get() File {
 // Change runs f over the file as it is on disk now and writes it back. The
 // daemon, the tray and the command line each write it, so it is read again
 // first, whatever was last noticed: a change another made a moment ago is
-// changed further, never undone.
+// changed further, never undone. It is written only into a config.json that is
+// there: install writes the Device's keys first, and a Device being
+// uninstalled writes nothing back.
 func (s *Store) Change(f func(*File)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -95,9 +96,7 @@ func (s *Store) Change(f func(*File)) {
 	if s.path == "" {
 		return
 	}
-	if raw, err := json.MarshalIndent(s.file, "", "  "); err == nil {
-		os.MkdirAll(filepath.Dir(s.path), 0o700)
-		os.WriteFile(s.path, raw, 0o600)
+	if configfile.Write(s.path, s.file, false) == nil {
 		// Its own write is not a change to notice on the next read.
 		if info, err := os.Stat(s.path); err == nil {
 			s.read = info.ModTime()

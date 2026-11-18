@@ -10,7 +10,9 @@ import (
 // unless told otherwise. The schema has room for what is still to be built.
 var Protocols = map[string]int64{"ssh": 22, "web": 443}
 
-// routedDevice is one Appliance as the Device carrying it holds it.
+// routedDevice is one Appliance as the Device carrying it holds it: its
+// Policy is offered under its hash, and taken or kept by the carrying
+// Device's Policy updates switch, as the Device's own Policy is.
 type routedDevice struct {
 	ID       string            `json:"id"`
 	Name     string            `json:"name"`
@@ -18,6 +20,7 @@ type routedDevice struct {
 	Port     int64             `json:"port"`
 	Protocol string            `json:"protocol"`
 	Policy   map[string]string `json:"policy"`
+	Hash     string            `json:"hash"`
 }
 
 // routedOf is every live Appliance this Device carries.
@@ -43,14 +46,17 @@ func (h *Hub) routedOf(ctx context.Context, deviceID string) ([]routedDevice, er
 			return nil, err
 		}
 		d.Policy = offer.Policy
+		if offer.Hash != nil {
+			d.Hash = *offer.Hash
+		}
 		held = append(held, d)
 	}
 	return held, nil
 }
 
 // sendRouted tells the Device what it carries now, where that differs from
-// what it was last told on this socket.
-func (h *Hub) sendRouted(ctx context.Context, d *daemon, deviceID string) error {
+// what it was last told on this socket, or always when again is set.
+func (h *Hub) sendRouted(ctx context.Context, d *daemon, deviceID string, again bool) error {
 	held, err := h.routedOf(ctx, deviceID)
 	if err != nil {
 		return err
@@ -58,7 +64,7 @@ func (h *Hub) sendRouted(ctx context.Context, d *daemon, deviceID string) error 
 	b, _ := json.Marshal(held)
 	sum := sha256.Sum256(b)
 	d.mu.Lock()
-	same := d.routed == string(sum[:])
+	same := d.routed == string(sum[:]) && !again
 	d.mu.Unlock()
 	if !same && d.send(notification("routed.set", map[string]any{"devices": held})) == nil {
 		d.mu.Lock()
@@ -82,6 +88,21 @@ func (m *Device) routedState(ctx context.Context, p map[string]any) error {
 			if _, err := m.hub.db.ExecContext(ctx, q, now, id, m.id); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+// appliancesHeld writes the hash of the Policy the Device holds for each
+// Appliance it carries, as it says it: only for one it carries, and only what
+// changed.
+func (m *Device) appliancesHeld(ctx context.Context, p map[string]any) error {
+	held, _ := p["appliances"].(map[string]any)
+	for id, v := range held {
+		hash, _ := v.(string)
+		if _, err := m.hub.db.ExecContext(ctx, "UPDATE devices SET policy_hash=? WHERE id=? AND route_id=? AND archived_at IS NULL AND policy_hash IS NOT ?",
+			orNil(hash), id, m.id, orNil(hash)); err != nil {
+			return err
 		}
 	}
 	return nil

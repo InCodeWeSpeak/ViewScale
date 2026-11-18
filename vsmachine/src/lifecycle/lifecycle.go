@@ -136,7 +136,7 @@ func (l *Lifecycle) run(r Reason) int {
 		l.device.CloseChannels(wire.InState("removed", "Device", "archived"))
 		// The key goes first: a service stopping itself can end this process
 		// before the line after it, which once left an archived Device's
-		// credentials on the computer.
+		// config.json on the computer.
 		l.keys.Forget()
 		if l.installed {
 			l.removeService()

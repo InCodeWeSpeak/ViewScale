@@ -52,7 +52,7 @@ func ending(t *testing.T, r lifecycle.Reason, kind role.Kind, session, installed
 	t.Helper()
 	dir := t.TempDir()
 	keys := host.Store{Dir: dir}
-	if err := os.WriteFile(filepath.Join(dir, "credentials.json"), []byte("{}"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s := &steps{keys: keys, connected: true}

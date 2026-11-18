@@ -245,6 +245,12 @@ func (c *serverConn) write(opcode int, payload []byte) error {
 	return err
 }
 
+// notify tells the Device something it does not answer.
+func (c *serverConn) notify(method string, params any) {
+	raw, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": method, "params": params})
+	c.write(ws.OpText, raw)
+}
+
 // request asks the Device something, as the app server asks a request.
 func (c *serverConn) request(id int, method string, params any) {
 	raw, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
@@ -345,7 +351,7 @@ func runDaemonWith(t *testing.T, a *fakeAppServer, installed bool, ending string
 	keys := host.Store{Dir: dir}
 	if !installed {
 		keys = host.Store{Logs: dir}
-	} else if err := os.WriteFile(filepath.Join(dir, "credentials.json"), []byte("{}"), 0o600); err != nil {
+	} else if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"device_id":"dev_test"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	seed := make([]byte, 32)
@@ -362,7 +368,7 @@ func runDaemonWith(t *testing.T, a *fakeAppServer, installed bool, ending string
 	go func() {
 		defer close(r.done)
 		r.code = device.RunDaemon(device.Config{
-			Version: "test", Keys: keys, Held: &host.Credentials{DeviceID: "dev_test"}, Seed: seed,
+			Version: "test", Keys: keys, Held: &host.Config{DeviceID: "dev_test"}, Seed: seed,
 			AppServer: a.url(), Installed: installed, Ending: ending,
 			UI: quietUI{}, Services: r.services, Context: ctx,
 		})

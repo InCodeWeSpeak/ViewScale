@@ -274,14 +274,14 @@ func securitySuite(s *session) {
 		return nil
 	})
 
-	check(suite, "manifest.sig verifies against the app server's server key", func() error {
-		pub, err := fetch("/daemon/dl/server.pub")
+	check(suite, "manifest.sig verifies against the app server's public key", func() error {
+		pub, err := fetch("/daemon/dl/server_public_key.pub")
 		if err != nil {
 			return err
 		}
 		key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(pub)))
 		if err != nil || len(key) != ed25519.PublicKeySize {
-			return errors.New("the server key does not read")
+			return errors.New("the server public key does not read")
 		}
 		body, err := fetch("/daemon/dl/manifest.json")
 		if err != nil {

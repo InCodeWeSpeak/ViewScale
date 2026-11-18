@@ -37,7 +37,10 @@ func findBrowser() (string, error) {
 	return "", errNoBrowser
 }
 
-// openToBrowser lets the account the browser runs as use dir, and nothing else.
+// openToBrowser lets the account the browser runs as use dir, and nothing
+// else. The folders above it stay SYSTEM's and the administrators': LOCAL
+// SERVICE reaches dir through them by the bypass traverse checking privilege
+// every account holds, without being able to list or read anything in them.
 func openToBrowser(dir string) error {
 	return exec.Command("icacls", dir, "/grant", "*"+localService+":(OI)(CI)F").Run()
 }

@@ -77,7 +77,9 @@ type PolicyForDevice struct {
 	Route Level `json:"route"`
 }
 
-// RoutedDevice is one Device this one reaches for others, held to its own Policy.
+// RoutedDevice is one Device this one reaches for others, held to its own
+// Policy, which is kept under the hash it was offered with, as this Device's
+// own is.
 type RoutedDevice struct {
 	ID       string          `json:"id"`
 	Name     string          `json:"name"`
@@ -85,6 +87,7 @@ type RoutedDevice struct {
 	Port     int             `json:"port"`
 	Protocol string          `json:"protocol"`
 	Policy   PolicyForDevice `json:"policy"`
+	Hash     string          `json:"hash"`
 }
 
 // routed.set: every Device this one carries, on connect and at each change.
@@ -296,6 +299,9 @@ type PolicyStateParams struct {
 	Hash           *string `json:"hash"`
 	AcceptsUpdates bool    `json:"accepts_updates"`
 	Compliant      bool    `json:"compliant"`
+	// Appliances is the hash of the Policy held for each Appliance this
+	// Device routes, by its id: taken or kept by the same switch.
+	Appliances map[string]string `json:"appliances"`
 }
 
 // A client's one channel: who it is and its key, and nothing about what it

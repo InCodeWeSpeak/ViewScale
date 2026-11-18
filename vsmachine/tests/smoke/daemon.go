@@ -191,7 +191,7 @@ func startDaemon(s *session) (*realDaemon, error) {
 	d.keys = host.Store{Dir: dir}
 	// What an install keeps beside its key; the daemon is handed its identity,
 	// and this is only what it forgets.
-	if err := os.WriteFile(filepath.Join(dir, "credentials.json"), []byte("{}"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte("{}"), 0o600); err != nil {
 		d.remove()
 		return nil, err
 	}
@@ -209,7 +209,7 @@ func startDaemon(s *session) (*realDaemon, error) {
 	d.stop = stop
 	go func() {
 		d.ended <- daemon.RunDaemon(daemon.Config{
-			Version: "smoke", Keys: d.keys, Held: &host.Credentials{DeviceID: d.id}, Seed: seed,
+			Version: "smoke", Keys: d.keys, Held: &host.Config{DeviceID: d.id}, Seed: seed,
 			AppServer: target.Scheme + "://" + d.relay.address(), Installed: true,
 			UI: silentUI{}, Services: d.services, Context: ctx,
 		})

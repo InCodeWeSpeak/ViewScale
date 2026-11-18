@@ -12,7 +12,6 @@ package terminal
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
-	"path/filepath"
 	"sync"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
@@ -26,17 +25,25 @@ import (
 // Terminal is every shared session on this Device, by key: this Device's own
 // shell, and each Appliance's by its id.
 type Terminal struct {
-	// keys are the host keys the SSH logins have shown, and chat the log a
-	// line typed by an agent is noted in.
-	keys *route.HostKeys
-	chat *chat.Log
+	// appliances keeps the host key each SSH login showed and each page's
+	// profile, and chat is the log a line typed by an agent is noted in.
+	appliances Appliances
+	chat       *chat.Log
 
 	mu   sync.Mutex
 	hubs map[string]*share.Hub
 }
 
-func New(keys *route.HostKeys, chat *chat.Log) *Terminal {
-	return &Terminal{keys: keys, chat: chat, hubs: map[string]*share.Hub{}}
+// Appliances is what an Appliance's session keeps between openings, in the
+// Appliance's own folder (package routes).
+type Appliances interface {
+	route.HostKeys
+	// Profile is where a Web Appliance's page keeps what it signs in with.
+	Profile(id string) string
+}
+
+func New(appliances Appliances, chat *chat.Log) *Terminal {
+	return &Terminal{appliances: appliances, chat: chat, hubs: map[string]*share.Hub{}}
 }
 
 // shellHub is the key of this Device's own shell among the hubs.
@@ -54,13 +61,6 @@ func (t *Terminal) hub(key string, pictures bool) *share.Hub {
 	return h
 }
 
-// profileDir is where a Web Appliance's page keeps what it signs in with,
-// between one opening and the next. It is where the browser, which runs with
-// next to no rights, can reach it.
-func profileDir(id string) string {
-	return filepath.Join(os.TempDir(), "vsmachine-appliances", id)
-}
-
 // Forget ends an Appliance's session for good: it is gone from this Device,
 // or moved to another, so what its page signed in with goes too.
 func (t *Terminal) Forget(id string) {
@@ -71,7 +71,7 @@ func (t *Terminal) Forget(id string) {
 	if h != nil {
 		h.Close(wire.ErrDisconnected)
 	}
-	os.RemoveAll(profileDir(id))
+	os.RemoveAll(t.appliances.Profile(id))
 }
 
 // Line is one channel's place on a session: the session it is on, and
@@ -157,9 +157,9 @@ func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
 			return
 		}
 		target := route.Target{ID: r.ID, Protocol: r.Protocol, Address: r.Address, Port: r.Port,
-			User: p.User, Password: p.Password, Key: p.Key, Cols: p.Cols, Rows: p.Rows, Profile: profileDir(r.ID)}
+			User: p.User, Password: p.Password, Key: p.Key, Cols: p.Cols, Rows: p.Rows, Profile: l.t.appliances.Profile(r.ID)}
 		start = func(out func([]byte), gone func(error)) (share.Session, error) {
-			return route.Open(target, l.t.keys, out, gone)
+			return route.Open(target, l.t.appliances, out, gone)
 		}
 	} else {
 		h, start = l.t.hub(shellHub, false), share.Shell()
@@ -294,7 +294,7 @@ func (l *Line) Reset() (any, error) {
 	}
 	h.Close(wire.InState("reset", "Session", "reset"))
 	if r := l.routed; r != nil && r.Protocol == "web" {
-		os.RemoveAll(profileDir(r.ID))
+		os.RemoveAll(l.t.appliances.Profile(r.ID))
 	}
 	audit.Line(l.client.Who(), "Reset "+what+".")
 	return nil, nil

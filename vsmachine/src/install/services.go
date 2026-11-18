@@ -15,9 +15,9 @@ type Services interface {
 	// KeepService makes an elevated session's service an install for good.
 	KeepService() error
 	// UpdateTo brings this build to version, the release the app server said
-	// as it took the connect, from a manifest serverKey signed, and answers
+	// as it took the connect, from a manifest serverPublicKey signed, and answers
 	// true once a new build is in place of this one.
-	UpdateTo(appServer, version, serverKey string) bool
+	UpdateTo(appServer, version, serverPublicKey string) bool
 	// Restart readies the new build to run once this process ends, and answers
 	// the code it ends with.
 	Restart() int
@@ -42,8 +42,8 @@ type System struct{ Role role.Role }
 func (System) Uninstall() error   { return Uninstall() }
 func (System) UninstallSelf()     { UninstallSelf() }
 func (System) KeepService() error { return KeepService() }
-func (System) UpdateTo(appServer, version, serverKey string) bool {
-	return UpdateTo(appServer, version, serverKey)
+func (System) UpdateTo(appServer, version, serverPublicKey string) bool {
+	return UpdateTo(appServer, version, serverPublicKey)
 }
 func (System) Elevate(mode, user, pass, adopt string) error {
 	return Elevate(mode, user, pass, adopt)

@@ -1,22 +1,29 @@
 package host
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/configfile"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
-// Credentials are what survives a restart.
-type Credentials struct {
+// ConfigFile is the Device's one file in its folder: who it is and which app
+// server it joined, written here, and the Policy it holds with its switches,
+// which package policy writes into the same file.
+const ConfigFile = configfile.Name
+
+// Config is the part of config.json that says who this Device is.
+type Config struct {
 	DeviceID  string `json:"device_id"`
 	AppServer string `json:"app_server"`
-	Seed      string `json:"seed"`
-	// ServerKey is the public key of the app server this Device joined,
+	// DevicePrivateKey is this Device's private key, protected where the
+	// platform has a key store (protect), standard base64.
+	DevicePrivateKey string `json:"device_private_key"`
+	// ServerPublicKey is the public key of the app server this Device joined,
 	// standard base64: an update is taken only from a manifest it signed.
-	ServerKey string `json:"server_key,omitempty"`
+	ServerPublicKey string `json:"server_public_key,omitempty"`
 	// An elevated session: a temporary session running as SYSTEM, which goes
 	// when somebody ends it, as opposed to a deliberate install for this
 	// computer, which only uninstall removes.
@@ -37,7 +44,7 @@ type Store struct {
 
 func (s Store) Path(name string) string { return filepath.Join(s.Dir, name) }
 
-// LogDir is where the log is written: beside the credentials, or for a
+// LogDir is where the log is written: beside config.json, or for a
 // temporary session, its own folder.
 func (s Store) LogDir() string {
 	if s.Dir != "" {
@@ -57,19 +64,15 @@ func SessionLogDir(deviceID string) string {
 	return filepath.Join(root, deviceID)
 }
 
-func (s Store) Load() (*Credentials, []byte, error) {
+func (s Store) Load() (*Config, []byte, error) {
 	if s.Dir == "" {
 		return nil, nil, errors.New("a session holds nothing on disk")
 	}
-	raw, err := os.ReadFile(s.Path("credentials.json"))
-	if err != nil {
+	var held Config
+	if err := configfile.Read(s.Path(ConfigFile), &held); err != nil {
 		return nil, nil, err
 	}
-	var held Credentials
-	if err := json.Unmarshal(raw, &held); err != nil {
-		return nil, nil, err
-	}
-	protected, err := wire.B64.DecodeString(held.Seed)
+	protected, err := wire.B64.DecodeString(held.DevicePrivateKey)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -80,7 +83,9 @@ func (s Store) Load() (*Credentials, []byte, error) {
 	return &held, seed, nil
 }
 
-func (s Store) Save(held Credentials, seed []byte) error {
+// Save writes who this Device is into config.json, and leaves the Policy
+// there as it is.
+func (s Store) Save(held Config, seed []byte) error {
 	if s.Dir == "" {
 		return nil
 	}
@@ -88,45 +93,41 @@ func (s Store) Save(held Credentials, seed []byte) error {
 	if err != nil {
 		return err
 	}
-	held.Seed = wire.B64.EncodeToString(protected)
-	raw, err := json.MarshalIndent(held, "", "  ")
-	if err != nil {
-		return err
-	}
+	held.DevicePrivateKey = wire.B64.EncodeToString(protected)
 	// The store is made the daemon's before the key is written into it, not
 	// after.
 	if err := ClaimDir(s.Dir); err != nil {
 		return err
 	}
-	return os.WriteFile(s.Path("credentials.json"), raw, 0o600)
+	return configfile.Write(s.Path(ConfigFile), held, true)
 }
 
-// Forget removes the key and the Policy, and leaves the folder and its log:
-// what was done on this computer stays readable on it after ViewScale is gone,
-// whether it was an install or a session.
+// Forget removes config.json, the key and the Policy with it, and every
+// Appliance's folder, and leaves the folder and its log: what was done on this
+// computer stays readable on it after ViewScale is gone, whether it was an
+// install or a session.
 func (s Store) Forget() error {
 	if s.Dir == "" {
 		return nil
 	}
-	if err := os.Remove(s.Path("credentials.json")); err != nil && !os.IsNotExist(err) {
+	if err := os.Remove(s.Path(ConfigFile)); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	os.Remove(s.Path("policy.json"))
-	return nil
+	return os.RemoveAll(s.Path(configfile.AppliancesFolder))
 }
 
-// Installed says credentials are held here.
+// Installed says a Device is held here.
 func (s Store) Installed() bool {
 	if s.Dir == "" {
 		return false
 	}
-	_, err := os.Stat(s.Path("credentials.json"))
+	_, err := os.Stat(s.Path(ConfigFile))
 	return err == nil
 }
 
-// FindStore looks for this install's credentials. A copy that does not know
+// FindStore looks for this install's config.json. A copy that does not know
 // its install yet holds none.
-func FindStore() (Store, *Credentials, []byte) {
+func FindStore() (Store, *Config, []byte) {
 	if Instance == "" {
 		return Store{}, nil, nil
 	}

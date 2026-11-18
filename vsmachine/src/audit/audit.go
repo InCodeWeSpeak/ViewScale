@@ -14,7 +14,7 @@ import (
 
 // ---- the Device's log ----
 //
-// audit.log beside the credentials, which the tray's Local audit log opens: chat,
+// audit.log beside config.json, which the tray's Local audit log opens: chat,
 // commands and their answers, files, the screen and the sound being taken up,
 // who joined and left, and the Device's own starts, updates and
 // errors. A line is the local time, who, and what happened, separated by tabs;

@@ -231,7 +231,7 @@ func TestOwnWindowStarts(t *testing.T) {
 	done := make(chan int, 1)
 	go func() {
 		done <- device.RunDaemon(device.Config{Version: "test", Keys: host.Store{Dir: dir},
-			Held: &host.Credentials{DeviceID: "dev_test"}, Seed: make([]byte, 32), AppServer: a.url(),
+			Held: &host.Config{DeviceID: "dev_test"}, Seed: make([]byte, 32), AppServer: a.url(),
 			Installed: true, Services: &fakeServices{keys: host.Store{Dir: dir}}, Context: ctx})
 	}()
 	a.connection(t)
@@ -261,8 +261,8 @@ func TestUpdateEndsToRestart(t *testing.T) {
 	}
 }
 
-// A Policy the app server hands over is taken, written beside the key, and
-// what it holds is answered.
+// A Policy the app server hands over is taken, written into config.json
+// beside the key, and what it holds is answered.
 func TestPolicyTaken(t *testing.T) {
 	a := newAppServer(t)
 	r := runDaemon(t, a, true, "")
@@ -275,15 +275,16 @@ func TestPolicyTaken(t *testing.T) {
 	if state.Hash == nil || *state.Hash != "h1" || !state.Compliant {
 		t.Fatalf("answered %s", answer.Result)
 	}
-	raw, err := os.ReadFile(filepath.Join(r.keys.Dir, "policy.json"))
+	raw, err := os.ReadFile(filepath.Join(r.keys.Dir, "config.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var held struct {
-		Hash string `json:"hash"`
+		DeviceID string `json:"device_id"`
+		Hash     string `json:"hash"`
 	}
 	json.Unmarshal(raw, &held)
-	if held.Hash != "h1" {
-		t.Fatalf("policy.json holds %s", raw)
+	if held.Hash != "h1" || held.DeviceID != "dev_test" {
+		t.Fatalf("config.json holds %s", raw)
 	}
 }

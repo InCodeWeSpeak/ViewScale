@@ -34,7 +34,7 @@ import (
 
 // HandToWindow hands the session to its own copy, and answers whether that
 // copy took it.
-func HandToWindow(r role.Role, held *host.Credentials, seed []byte) bool {
+func HandToWindow(r role.Role, held *host.Config, seed []byte) bool {
 	if r.System || !bridge.HasDisplay() {
 		return false
 	}
@@ -43,8 +43,8 @@ func HandToWindow(r role.Role, held *host.Credentials, seed []byte) bool {
 		return false
 	}
 	handed := *held
-	handed.Seed = ""
-	raw, err := json.Marshal(AdoptData{Held: handed, Seed: wire.B64.EncodeToString(seed)})
+	handed.DevicePrivateKey = ""
+	raw, err := json.Marshal(AdoptData{Held: handed, DevicePrivateKey: wire.B64.EncodeToString(seed)})
 	if err != nil {
 		return false
 	}

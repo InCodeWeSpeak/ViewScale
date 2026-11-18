@@ -25,10 +25,11 @@ type Daemon struct {
 	DB     *sql.DB
 	Hub    *common.Hub
 	Limits *common.Limits
-	// ServerKey is the public half of this app server's server key, which
-	// a Device is given as it joins and as it connects, and keeps: it takes
-	// an update only from a manifest this key signed.
-	ServerKey string
+	// ServerPublicKey is the public half of the key this app server signs
+	// its releases with, which a Device is given as it joins and as it
+	// connects, and keeps: it takes an update only from a manifest this key
+	// signed.
+	ServerPublicKey string
 }
 
 // Register adds the routes.
@@ -193,9 +194,9 @@ func (d *Daemon) join(w http.ResponseWriter, r *http.Request) error {
 	// Recorded as the request it is, by the Device that sent it.
 	c.Trailed, c.ActorType = true, "system"
 	return common.JSON(w, http.StatusOK, struct {
-		DeviceID   string `json:"deviceId"`
-		ServerKey string `json:"serverKey,omitempty"`
-	}{id, d.ServerKey})
+		DeviceID        string `json:"deviceId"`
+		ServerPublicKey string `json:"serverPublicKey,omitempty"`
+	}{id, d.ServerPublicKey})
 }
 
 // connectDomain is what a connect's signature is for, and nothing else:
@@ -248,8 +249,8 @@ func (d *Daemon) socket(w http.ResponseWriter, r *http.Request) error {
 	}
 	// The key its releases are signed with, for a Device that joined before
 	// it was given one at joining. One that holds a key keeps it.
-	if d.ServerKey != "" {
-		w.Header().Set("X-ViewScale-Server-Key", d.ServerKey)
+	if d.ServerPublicKey != "" {
+		w.Header().Set("X-ViewScale-Server-Public-Key", d.ServerPublicKey)
 	}
 	return d.Hub.ConnectDaemon(w, r, common.Connect{DeviceID: m.ID, IP: common.From(ctx).IP, Facts: facts, Archived: m.Archived.Valid})
 }

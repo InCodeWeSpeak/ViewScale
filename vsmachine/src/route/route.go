@@ -5,10 +5,7 @@ package route
 
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
-	"encoding/json"
 	"net"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -50,7 +47,7 @@ type Session interface {
 
 // Open connects to t. What comes back is handed to out, and closed is called
 // once with why, when it ends by any means but Close.
-func Open(t Target, keys *HostKeys, out func([]byte), closed func(error)) (Session, error) {
+func Open(t Target, keys HostKeys, out func([]byte), closed func(error)) (Session, error) {
 	switch t.Protocol {
 	case "ssh":
 		return openSSH(t, keys, out, closed)
@@ -70,44 +67,19 @@ func Answers(address string, port int) bool {
 	return true
 }
 
-// HostKeys is the key each SSH target showed first. A target showing another
-// is refused, since that is what somebody in the middle looks like. Beside the
-// credentials, so it lasts; a temporary session has no directory and holds
-// them as long as it runs.
-type HostKeys struct {
-	mu   sync.Mutex
-	path string
-	seen map[string]string
+// HostKeys is where the key each SSH target showed first is kept, by its id.
+// A target showing another is refused, since that is what somebody in the
+// middle looks like.
+type HostKeys interface {
+	// Pin answers the fingerprint held for id, keeping fingerprint as it when
+	// there is none.
+	Pin(id, fingerprint string) string
 }
 
-// OpenHostKeys reads what dir holds.
-func OpenHostKeys(dir string) *HostKeys {
-	k := &HostKeys{seen: map[string]string{}}
-	if dir == "" {
-		return k
-	}
-	k.path = filepath.Join(dir, "routed_hosts.json")
-	if b, err := os.ReadFile(k.path); err == nil {
-		json.Unmarshal(b, &k.seen)
-	}
-	return k
-}
-
-func (k *HostKeys) check(id string, key ssh.PublicKey) error {
-	k.mu.Lock()
-	defer k.mu.Unlock()
+func check(keys HostKeys, id string, key ssh.PublicKey) error {
 	print := ssh.FingerprintSHA256(key)
-	if had, ok := k.seen[id]; ok {
-		if had != print {
-			return wire.ErrHostKeyChanged
-		}
-		return nil
-	}
-	k.seen[id] = print
-	if k.path != "" {
-		if b, err := json.Marshal(k.seen); err == nil {
-			os.WriteFile(k.path, b, 0o600)
-		}
+	if keys.Pin(id, print) != print {
+		return wire.ErrHostKeyChanged
 	}
 	return nil
 }
@@ -122,7 +94,7 @@ type sshSession struct {
 	once    sync.Once
 }
 
-func openSSH(t Target, keys *HostKeys, out func([]byte), closed func(error)) (Session, error) {
+func openSSH(t Target, keys HostKeys, out func([]byte), closed func(error)) (Session, error) {
 	var auth []ssh.AuthMethod
 	if t.Key != "" {
 		signer, err := ssh.ParsePrivateKey([]byte(t.Key))
@@ -145,7 +117,7 @@ func openSSH(t Target, keys *HostKeys, out func([]byte), closed func(error)) (Se
 	config := &ssh.ClientConfig{
 		User: t.User, Auth: auth, Timeout: dialWait,
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
-			keyErr = keys.check(t.ID, key)
+			keyErr = check(keys, t.ID, key)
 			return keyErr
 		},
 	}
