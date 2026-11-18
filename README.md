@@ -41,15 +41,29 @@ Each device keeps its own folder: `/var/lib/viewscale/<id>/` on Linux, `%Program
 
 ## Hardening
 
-Block every path behind your proxy's sign-in, such as a Cloudflare Access application on the whole hostname. Then bypass only the paths for the features you use from outside:
+Every route checks its own credentials: members sign in (password or SSO, then 2FA), devices use their keys, MCP clients use OAuth and guests use their invite link.
 
-| Feature | Bypass |
+### Routes
+
+| Feature | Routes |
 | --- | --- |
-| Devices outside your network | `/daemon/*` |
+| Web app | `/`, `/devices`, `/groups`, `/segments`, `/policy`, `/instructions`, `/team`, `/audit`, `/agents`, `/docs`, `/profile`, `/connect/*`, `/js/*`, `/css/*`, `/api/*` |
+| Sign-in | `/login`, `/api/sign-in*`, `/oauth/callback` (SSO) |
+| Devices | `/daemon/*` |
+| MCP clients | `/mcp/*`, `/.well-known/*` |
+| Guest invites | `/guest/*`, `/api/devices*`, `/js/*`, `/css/*` |
+
+### Harden public routes
+
+Block every route behind your proxy's sign-in, such as a Cloudflare Access application on the whole hostname. Then bypass only the routes of the features used from outside:
+
+| Feature used from outside | Bypass |
+| --- | --- |
+| Devices | `/daemon/*` |
 | Cloud MCP clients (Claude.ai, ChatGPT) | `/mcp/*`, `/.well-known/*` |
 | Guest invites | `/guest/*`, `/api/devices*`, `/js/*`, `/css/*` |
 
-Members sign in to the proxy first, then to ViewScale.
+Members pass the proxy's sign-in, then ViewScale's.
 
 Devices accept any certificate, so anyone on the network path can impersonate the server to them.
 
