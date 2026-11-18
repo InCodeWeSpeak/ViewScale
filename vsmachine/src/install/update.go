@@ -12,7 +12,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -22,8 +21,17 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 )
 
+// buildFiles is the file each platform's build is served as under
+// /daemon/dl, the same table as the app server's common.Builds: the manifest
+// names a build by platform and hash alone.
+var buildFiles = map[string]string{
+	"linux-amd64":   "vsmachine-linux-amd64",
+	"linux-arm64":   "vsmachine-linux-arm64",
+	"windows-amd64": "vsmachine-windows-amd64.exe",
+	"windows-arm64": "vsmachine-windows-arm64.exe",
+}
+
 type build struct {
-	URL    string `json:"url"`
 	SHA256 string `json:"sha256"`
 	// What the manifest calls this release, carried down from the manifest so the
 	// line saying a Device updated can say what it updated to.
@@ -77,11 +85,15 @@ func updateOnce(appServer, serverKey string) (bool, error) {
 		return false, fmt.Errorf("finding the file this is running: %w", err)
 	}
 
-	// The build comes from the app server this Device updates from, by the file
-	// name the manifest gives. The hash, which is what is trusted, is the
-	// signed manifest's.
+	// The build comes from the app server this Device updates from, by its
+	// platform's file name. The hash, which is what is trusted, is the signed
+	// manifest's.
+	name, ok := buildFiles[runtime.GOOS+"-"+runtime.GOARCH]
+	if !ok {
+		return false, errors.New("no build is made for this platform")
+	}
 	temporary := self + ".new"
-	if err := download(appServer+"/daemon/dl/"+path.Base(described.URL), temporary, described.SHA256); err != nil {
+	if err := download(appServer+"/daemon/dl/"+name, temporary, described.SHA256); err != nil {
 		os.Remove(temporary)
 		return false, fmt.Errorf("downloading the new build: %w", err)
 	}

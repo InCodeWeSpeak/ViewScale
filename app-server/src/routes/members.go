@@ -675,7 +675,7 @@ type totpSetup struct {
 
 // beginTOTP is a new secret, kept pending and sealed until a first code
 // confirms it, for Profile and for a sign-in that has to set one up.
-func beginTOTP(ctx context.Context, db *sql.DB, key string, f *data.TwoFactor) (*totpSetup, error) {
+func beginTOTP(ctx context.Context, db *sql.DB, key []byte, f *data.TwoFactor) (*totpSetup, error) {
 	secret := common.TOTPSecret()
 	sealed, err := common.Seal(key, secret)
 	if err != nil {

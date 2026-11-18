@@ -1,14 +1,19 @@
 // Seal: is how what the app server has to read back is kept: the single
-// sign-on client secret and each person's TOTP secret, sealed with its own key
-// before they are written and opened only to be used. The key is made at first
-// start and kept in the data folder.
+// sign-on client secret and each person's TOTP secret, sealed before they are
+// written and opened only to be used. The sealing key is derived from the
+// server key, the one key the app server keeps: it is made at first start in
+// the data folder, and the key the daemon's releases are signed with is
+// derived from it too.
 
 package common
 
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/ed25519"
+	"crypto/hkdf"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -17,42 +22,51 @@ import (
 	"strings"
 )
 
-// sealKeySize is how many bytes the key is: AES-256.
-const sealKeySize = 32
+// serverKeySize is how many random bytes the server key is.
+const serverKeySize = 32
 
-// SealKeyIn is the key in dir's seal.key, base64url, made the first time. A file
-// that is there and holds no key is refused rather than replaced: what was
-// sealed with it would never open again.
-func SealKeyIn(dir string) (string, error) {
-	path := filepath.Join(dir, "seal.key")
+// ServerKeyIn derives the sealing key, for AES-256, and the signing key, an
+// Ed25519 key, from dir's server.key: 32 random bytes in base64url, made the
+// first time. A file that is there and holds no key is refused rather than
+// replaced: what was sealed with it would never open again, and every Device
+// that joined would refuse what a new key signs.
+func ServerKeyIn(dir string) (seal []byte, sign ed25519.PrivateKey, err error) {
+	path := filepath.Join(dir, "server.key")
 	raw, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		key := make([]byte, sealKeySize)
-		rand.Read(key)
-		made := base64.RawURLEncoding.EncodeToString(key)
+	var secret []byte
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		secret = make([]byte, serverKeySize)
+		rand.Read(secret)
 		// Written beside it and moved over it, so a start that dies half way
 		// leaves no half a key.
-		if err := os.WriteFile(path+".part", []byte(made), 0o600); err != nil {
-			return "", err
+		if err := os.WriteFile(path+".part", []byte(base64.RawURLEncoding.EncodeToString(secret)), 0o600); err != nil {
+			return nil, nil, err
 		}
-		return made, os.Rename(path+".part", path)
+		if err := os.Rename(path+".part", path); err != nil {
+			return nil, nil, err
+		}
+	case err != nil:
+		return nil, nil, err
+	default:
+		secret, err = base64.RawURLEncoding.DecodeString(strings.TrimSpace(string(raw)))
+		if err != nil || len(secret) != serverKeySize {
+			return nil, nil, fmt.Errorf("%s: not %d bytes of base64url", path, serverKeySize)
+		}
 	}
+	// Each key has its own label, so neither says anything about the other.
+	if seal, err = hkdf.Key(sha256.New, secret, nil, "viewscale seal", 32); err != nil {
+		return nil, nil, err
+	}
+	seed, err := hkdf.Key(sha256.New, secret, nil, "viewscale sign", ed25519.SeedSize)
 	if err != nil {
-		return "", err
+		return nil, nil, err
 	}
-	key := strings.TrimSpace(string(raw))
-	if decoded, err := base64.RawURLEncoding.DecodeString(key); err != nil || len(decoded) != sealKeySize {
-		return "", fmt.Errorf("%s: not %d bytes of base64url", path, sealKeySize)
-	}
-	return key, nil
+	return seal, ed25519.NewKeyFromSeed(seed), nil
 }
 
-func aead(key string) (cipher.AEAD, error) {
-	raw, err := base64.RawURLEncoding.DecodeString(key)
-	if err != nil {
-		return nil, errors.New("the sealing key is not base64url")
-	}
-	block, err := aes.NewCipher(raw)
+func aead(key []byte) (cipher.AEAD, error) {
+	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
 	}
@@ -60,7 +74,7 @@ func aead(key string) (cipher.AEAD, error) {
 }
 
 // Seal is plain sealed: a random nonce, then the box, base64url.
-func Seal(key, plain string) (string, error) {
+func Seal(key []byte, plain string) (string, error) {
 	g, err := aead(key)
 	if err != nil {
 		return "", err
@@ -71,7 +85,7 @@ func Seal(key, plain string) (string, error) {
 }
 
 // Unseal is what Seal sealed.
-func Unseal(key, sealed string) (string, error) {
+func Unseal(key []byte, sealed string) (string, error) {
 	g, err := aead(key)
 	if err != nil {
 		return "", err

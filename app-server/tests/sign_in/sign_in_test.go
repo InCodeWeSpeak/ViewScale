@@ -98,7 +98,7 @@ func appServerLogging(t *testing.T, log io.Writer, getenv func(string) string, a
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.SealKey, err = common.SealKeyIn(t.TempDir()); err != nil {
+	if cfg.SealKey, _, err = common.ServerKeyIn(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := routes.Bootstrap(ctx, db, cfg.AdminEmail, "a long enough password"); err != nil {

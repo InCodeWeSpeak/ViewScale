@@ -53,8 +53,8 @@ type SettingKey struct {
 var SettingKeys = []SettingKey{
 	// The one way in that opens a Session, a password or single sign-on, and
 	// the installation's own OpenID Connect provider. Its secret is sealed
-	// with the app server's own key, seal.key, before it is written, and never
-	// read back out.
+	// with a key derived from the app server's own, server.key, before it is
+	// written, and never read back out.
 	{Key: "sign_in", Kind: SettingObject, Panel: true, Owner: true,
 		Default: `{"method":"password","sso":{"issuer":"","client_id":""}}`},
 	// What a password sign-in has to get past, the same for everybody.

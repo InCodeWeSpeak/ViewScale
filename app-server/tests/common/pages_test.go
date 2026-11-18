@@ -31,11 +31,13 @@ func testSite(t *testing.T) *common.Site {
 	}
 	// The daemon's builds come from a folder of their own.
 	if err := s.Mount("/daemon/dl", fstest.MapFS{
-		"manifest.json": {Data: []byte("{}")},
+		"manifest.json": {Data: []byte("stale")},
 		"vsmachine":     {Data: []byte("bin")},
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// The manifest is made in memory, over any the folder holds.
+	s.Put("/daemon/dl/manifest.json", []byte("{}"))
 	return s
 }
 
@@ -96,5 +98,16 @@ func TestPage(t *testing.T) {
 	}
 	if err := s.Page(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil), "/missing"); err == nil {
 		t.Fatal("a page that is not there answered")
+	}
+}
+
+// A file held in memory is what is served, not the folder's file of the same
+// name, with the headers its path is given.
+func TestPut(t *testing.T) {
+	s := testSite(t)
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, httptest.NewRequest("GET", "/daemon/dl/manifest.json", nil))
+	if w.Body.String() != "{}" || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("%q %q", w.Body.String(), w.Header().Get("Cache-Control"))
 	}
 }

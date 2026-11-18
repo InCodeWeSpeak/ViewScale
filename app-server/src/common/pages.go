@@ -29,6 +29,9 @@ type file struct {
 	fsys fs.FS
 	name string
 	kind string
+	// body is the file itself when it is held in memory rather than read
+	// from a folder.
+	body []byte
 }
 
 // rule is one block of _headers: the headers for each path pattern matches.
@@ -47,6 +50,12 @@ func NewSite(fsys fs.FS) (*Site, error) {
 // Mount serves what fsys holds under at, such as /daemon/dl.
 func (s *Site) Mount(at string, fsys fs.FS) error {
 	return s.add(fsys, strings.TrimSuffix(at, "/")+"/", false)
+}
+
+// Put serves body at at, such as /daemon/dl/manifest.json, over whatever a
+// folder holds there.
+func (s *Site) Put(at string, body []byte) {
+	s.files[at] = &file{kind: kindOf(at), body: body}
 }
 
 // add reads what fsys holds into the files, under prefix. Only the web app's
@@ -164,6 +173,10 @@ func (s *Site) serve(w http.ResponseWriter, r *http.Request, p string, f *file) 
 				h[k] = v
 			}
 		}
+	}
+	if f.body != nil {
+		http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(f.body))
+		return nil
 	}
 	body, err := f.fsys.Open(f.name)
 	if err != nil {

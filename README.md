@@ -27,10 +27,8 @@ Everything lives in `/data`. Back it up whole.
 | Path | What |
 | --- | --- |
 | `app-server.db` | Database. |
-| `seal.key` | Encrypts SSO and TOTP secrets in the database. |
-| `server.key` | Signs device updates. Lose it and every device must be reinstalled. |
+| `server.key` | Encrypts SSO and TOTP secrets in the database and signs device updates. Lose it and every device must be reinstalled and every TOTP enrolled again. |
 | `tls/` | Self-signed certificate, when you give none. |
-| `release/` | Signed update manifest, rebuilt at each start. |
 
 ## Hardening
 

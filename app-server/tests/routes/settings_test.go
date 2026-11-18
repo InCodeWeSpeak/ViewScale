@@ -41,7 +41,7 @@ func newWorld(t *testing.T, args ...string) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.ServerKey, err = common.ServerKeyIn(t.TempDir()); err != nil {
+	if _, cfg.ServerKey, err = common.ServerKeyIn(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	w := &world{t: t, db: db, h: routes.NewServer(cfg, db, files, noMail{}, slog.New(slog.NewTextHandler(io.Discard, nil))), cookies: map[string]string{},

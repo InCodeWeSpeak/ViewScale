@@ -35,8 +35,8 @@ CREATE TABLE users (
   code_tries           INTEGER NOT NULL DEFAULT 0,
   step_hash            TEXT,
   step_expires_at      INTEGER,
-  -- Two-factor. totp_secret is sealed with the app server's own key, seal.key,
-  -- and NULL for a person without TOTP. totp_pending is a secret being set up,
+  -- Two-factor. totp_secret is sealed with a key derived from the app server's
+  -- own, server.key, and NULL for a person without TOTP. totp_pending is a secret being set up,
   -- sealed the same way, until a first code confirms it. totp_used_step is the
   -- last 30-second step a code was accepted for: nothing at or before it is
   -- accepted again. email_codes is 1 for a person who turned email codes on.
@@ -79,7 +79,8 @@ CREATE TABLE settings (
   -- provider handles it.
   two_factor         TEXT NOT NULL DEFAULT 'off' CHECK (two_factor IN ('off','totp','email','either')),
   -- The installation's own OpenID Connect provider. The secret is sealed with
-  -- the app server's own key, seal.key, and never read back out.
+  -- a key derived from the app server's own, server.key, and never read back
+  -- out.
   sso_issuer         TEXT,
   sso_client_id      TEXT,
   sso_client_secret  TEXT

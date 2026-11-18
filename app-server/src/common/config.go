@@ -33,12 +33,12 @@ type Config struct {
 	// Port is where it listens, on every interface.
 	Port int
 	// Data is the folder of everything it keeps: the SQLite file, the
-	// certificate it makes and the key secrets are sealed with.
+	// certificate it makes and its server key.
 	Data string
 	// Web is the folder of pages it serves.
 	Web string
-	// Downloads is the folder of the daemon's builds, its signed manifest and
-	// the join scripts, served at /daemon/dl.
+	// Downloads is the folder of the daemon's builds and the join scripts,
+	// served at /daemon/dl beside the manifest made from them.
 	Downloads string
 	// DB is the SQLite file, in Data.
 	DB string
@@ -70,12 +70,12 @@ type Config struct {
 	AdminPassword string
 	SMTPPassword  string
 	// SealKey is what the single sign-on client secret and each TOTP secret are
-	// sealed with before they are written. It is no setting: the app server
-	// makes it, and main reads it from Data at every start.
-	SealKey string
-	// ServerKey is what this app server signs its daemon builds' manifest
-	// with. It is no setting either: made at first start, read from Data at
-	// every start. A Device is given its public half as it joins.
+	// sealed with before they are written, and ServerKey what this app server
+	// signs its daemon builds' manifest with; a Device is given its public half
+	// as it joins. Neither is a setting: both are derived from server.key,
+	// which the app server makes in Data at first start and main reads at
+	// every start.
+	SealKey   []byte
 	ServerKey ed25519.PrivateKey
 }
 
