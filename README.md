@@ -55,12 +55,18 @@ Every route checks its own credentials: members sign in (password or SSO, then 2
 
 ### Harden public routes
 
-Block every route behind your proxy's sign-in, such as a Cloudflare Access application on the whole hostname. Then bypass only the routes of the features used from outside:
+Restrict everything behind your proxy's sign-in, such as Cloudflare Access:
 
-| Feature used from outside | Bypass |
+| Feature | Restrict |
+| --- | --- |
+| App Server | `/*` |
+
+Then bypass only the features used from outside:
+
+| Feature | Bypass |
 | --- | --- |
 | Devices | `/daemon/*` |
-| Cloud MCP clients (Claude.ai, ChatGPT) | `/mcp/*`, `/.well-known/*` |
+| MCP clients | `/mcp/*`, `/.well-known/*` |
 | Guest invites | `/guest/*`, `/api/devices*`, `/js/*`, `/css/*` |
 
 Members pass the proxy's sign-in, then ViewScale's.
