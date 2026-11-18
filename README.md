@@ -38,8 +38,9 @@ Expose to the internet only what you use:
 | --- | --- |
 | `/daemon/*` | Devices outside your network. |
 | `/mcp/*`, `/.well-known/*` | Cloud MCP clients (Claude.ai, ChatGPT). |
+| `/guest/*`, `/api/devices*`, `/js/*`, `/css/*` | Guests invited from outside your network. |
 
-Keep the rest (web app, `/api/*`) on your network, a VPN or behind your proxy's sign-in. Guests invited from outside need it too.
+Keep the rest on your network, a VPN or behind your proxy's sign-in.
 
 Devices accept any certificate, so anyone on the network path can impersonate the server to them.
 
