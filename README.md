@@ -47,7 +47,7 @@ Every route checks its own credentials: members sign in (password or SSO, then 2
 
 | Feature | Routes |
 | --- | --- |
-| Web app | `/`, `/devices`, `/groups`, `/segments`, `/policy`, `/instructions`, `/team`, `/audit`, `/agents`, `/docs`, `/profile`, `/connect/*`, `/js/*`, `/css/*`, `/api/*` |
+| App Server | `/*` |
 | Sign-in | `/login`, `/api/sign-in*`, `/oauth/callback` (SSO) |
 | Devices | `/daemon/*` |
 | MCP clients | `/mcp/*`, `/.well-known/*` |
