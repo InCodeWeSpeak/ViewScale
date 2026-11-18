@@ -72,7 +72,7 @@ func testServer(t *testing.T) (*routes.Server, *sql.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := routes.Bootstrap(t.Context(), db, cfg.AdminEmail, "a long enough password"); err != nil {
+	if _, err := routes.Bootstrap(t.Context(), db, cfg.AdminEmail, "a long enough password"); err != nil {
 		t.Fatal(err)
 	}
 	return routes.NewServer(cfg, db, files, noMail{}, slog.New(slog.NewTextHandler(io.Discard, nil))), db

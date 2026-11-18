@@ -47,14 +47,15 @@ func newWorld(t *testing.T, args ...string) *world {
 	w := &world{t: t, db: db, h: routes.NewServer(cfg, db, files, noMail{}, slog.New(slog.NewTextHandler(io.Discard, nil))), cookies: map[string]string{},
 		release: common.ServerPublic(cfg.ServerKey)}
 	now := time.Now().Unix()
-	// The owner's account is made an owner by the first start; the member is
-	// added by them.
-	w.exec("INSERT INTO users (id,email,first_name,created_at,role) VALUES ('usr_owner','owner@example.com','Owner',?,'admin'),('usr_member','member@example.com','Member',?,'operator')", now, now)
-	if _, _, err := routes.Bootstrap(t.Context(), db, cfg.AdminEmail, "a long enough password"); err != nil {
+	// The first start makes the owner; the member is added by them.
+	if _, err := routes.Bootstrap(t.Context(), db, cfg.AdminEmail, "a long enough password"); err != nil {
 		t.Fatal(err)
 	}
-	w.owner, w.member = "usr_owner", "usr_member"
-	w.exec("UPDATE users SET added_by_id='usr_owner' WHERE id=?", w.member)
+	if err := db.QueryRow("UPDATE users SET first_name='Owner' WHERE email=? RETURNING id", cfg.AdminEmail).Scan(&w.owner); err != nil {
+		t.Fatal(err)
+	}
+	w.member = "usr_member"
+	w.exec("INSERT INTO users (id,email,first_name,created_at,role,added_by_id) VALUES (?,'member@example.com','Member',?,'operator',?)", w.member, now, w.owner)
 	if err := data.GiveMember(t.Context(), db, w.member); err != nil {
 		t.Fatal(err)
 	}
@@ -519,7 +520,7 @@ func TestSettings(t *testing.T) {
 	// A second start leaves the settings as they are, one row a key.
 	var before, n int
 	w.db.QueryRow("SELECT COUNT(*) FROM settings").Scan(&before)
-	made, _, err := routes.Bootstrap(t.Context(), w.db, "else@example.com", "")
+	made, err := routes.Bootstrap(t.Context(), w.db, "else@example.com", "")
 	if made || err != nil {
 		t.Fatalf("%v %v", made, err)
 	}
@@ -534,7 +535,7 @@ func TestSettings(t *testing.T) {
 	// gone, the owner is still there, so nothing is made again, and each
 	// setting reads as its default.
 	w.exec("DELETE FROM settings")
-	if made, _, err := routes.Bootstrap(t.Context(), w.db, "else@example.com", ""); made || err != nil {
+	if made, err := routes.Bootstrap(t.Context(), w.db, "else@example.com", ""); made || err != nil {
 		t.Fatalf("with no settings rows: %v %v", made, err)
 	}
 	if got, err := common.LoadSettings(t.Context(), w.db); err != nil || got.SignIn != "password" || got.RetentionDays != common.RetentionFirst || !got.PersonalDevices || got.PersonalLimit != 5 || got.SSOIssuer.Valid || got.TwoFactor != "off" {
@@ -798,7 +799,7 @@ func TestAnyFilter(t *testing.T) {
 		// Alternatives are ORed.
 		"any=role=operator&any=role=power":                "[usr_member usr_power]",
 		"any=role=operator":                               "[usr_member]",
-		"any=role=owner&any=role=operator&any=role=power": "[usr_member usr_owner usr_power]",
+		"any=role=owner&any=role=operator&any=role=power": "[usr_member " + o + " usr_power]",
 		// Within one, ANDed.
 		"any=role=operator,email=member@example.com":                                       "[usr_member]",
 		"any=role=operator,email=owner@example.com":                                        "[]",
@@ -808,10 +809,10 @@ func TestAnyFilter(t *testing.T) {
 		"role=power&any=email=member@example.com&any=email=owner@example.com":    "[]",
 		"any=email=member@example.com&any=email=power@example.com&role=power":    "[usr_power]",
 		// The forms filters take: empty is NULL, a range, and me.
-		"any=disabled_at=":                           "[usr_member usr_owner]",
+		"any=disabled_at=":                           "[usr_member " + o + "]",
 		"any=disabled_at_from=1":                     "[usr_power]",
-		"any=disabled_at=,role=power&any=user_id=me": "[usr_owner]",
-		"any=user_id=" + m + "&any=user_id=me":       "[usr_member usr_owner]",
+		"any=disabled_at=,role=power&any=user_id=me": "[" + o + "]",
+		"any=user_id=" + m + "&any=user_id=me":       "[usr_member " + o + "]",
 	} {
 		if got := fmt.Sprint(ids(query)); got != want {
 			t.Errorf("%s: %s, want %s", query, got, want)
@@ -889,7 +890,7 @@ func TestAPIKeysPassTwoFactor(t *testing.T) {
 
 func TestFirstStart(t *testing.T) {
 	db := testDB(t)
-	made, _, err := routes.Bootstrap(t.Context(), db, "o@example.com", "")
+	made, err := routes.Bootstrap(t.Context(), db, "o@example.com", "a long enough password")
 	if !made || err != nil {
 		t.Fatalf("%v %v", made, err)
 	}
@@ -919,29 +920,15 @@ func storedPassword(t *testing.T, db *sql.DB, address string) string {
 	return stored.String
 }
 
-func TestFirstPasswordGenerated(t *testing.T) {
+func TestFirstPasswordGiven(t *testing.T) {
 	db := testDB(t)
-	made, generated, err := routes.Bootstrap(t.Context(), db, "o@example.com", "")
+	made, err := routes.Bootstrap(t.Context(), db, "o@example.com", "a long enough password")
 	if !made || err != nil {
 		t.Fatalf("%v %v", made, err)
 	}
-	if len(generated) < 32 {
-		t.Fatalf("generated %d characters", len(generated))
-	}
 	stored := storedPassword(t, db, "o@example.com")
-	if stored == generated || !strings.HasPrefix(stored, "$argon2id$") || !common.PasswordMatches(stored, generated) {
+	if !strings.HasPrefix(stored, "$argon2id$") || !common.PasswordMatches(stored, "a long enough password") {
 		t.Fatalf("stored %q", stored)
-	}
-}
-
-func TestFirstPasswordGiven(t *testing.T) {
-	db := testDB(t)
-	made, generated, err := routes.Bootstrap(t.Context(), db, "o@example.com", "a long enough password")
-	if !made || generated != "" || err != nil {
-		t.Fatalf("%v %q %v", made, generated, err)
-	}
-	if !common.PasswordMatches(storedPassword(t, db, "o@example.com"), "a long enough password") {
-		t.Fatal("the password given does not sign in")
 	}
 }
 
@@ -949,15 +936,16 @@ func TestFirstPasswordGiven(t *testing.T) {
 // behind for the next one to trip over.
 func TestFirstStartRefused(t *testing.T) {
 	for _, c := range []struct{ name, email, password, wantErr string }{
-		{"no email", "", "", "-admin-email"},
-		{"a bad email", "Kevin <k@a.example>", "", "-admin-email"},
-		{"a long password", "o@example.com", strings.Repeat("x", common.PasswordLongest+1), "ADMIN_PASSWORD"},
+		{"no email", "", "a long enough password", "ADMIN_EMAIL must be an email address."},
+		{"a bad email", "Kevin <k@a.example>", "a long enough password", "ADMIN_EMAIL must be an email address."},
+		{"no password", "o@example.com", "", "ADMIN_PASSWORD is required."},
+		{"a long password", "o@example.com", strings.Repeat("x", common.PasswordLongest+1), "ADMIN_PASSWORD must be at most"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			db := testDB(t)
-			made, generated, err := routes.Bootstrap(t.Context(), db, c.email, c.password)
-			if made || generated != "" || err == nil || !strings.Contains(err.Error(), c.wantErr) {
-				t.Fatalf("%v %q %v", made, generated, err)
+			made, err := routes.Bootstrap(t.Context(), db, c.email, c.password)
+			if made || err == nil || !strings.Contains(err.Error(), c.wantErr) {
+				t.Fatalf("%v %v", made, err)
 			}
 			var n int
 			db.QueryRow("SELECT (SELECT COUNT(*) FROM settings)+(SELECT COUNT(*) FROM users)").Scan(&n)
@@ -972,20 +960,47 @@ func TestFirstStartRefused(t *testing.T) {
 // nothing.
 func TestLaterStartIgnoresThem(t *testing.T) {
 	db := testDB(t)
-	if _, _, err := routes.Bootstrap(t.Context(), db, "o@example.com", "a long enough password"); err != nil {
+	if _, err := routes.Bootstrap(t.Context(), db, "o@example.com", "a long enough password"); err != nil {
 		t.Fatal(err)
 	}
 	stored := storedPassword(t, db, "o@example.com")
 	for _, c := range [][2]string{{"", ""}, {"else@example.com", "another long password"}, {"not an address", "short"}} {
-		made, generated, err := routes.Bootstrap(t.Context(), db, c[0], c[1])
-		if made || generated != "" || err != nil {
-			t.Fatalf("%q: %v %q %v", c, made, generated, err)
+		made, err := routes.Bootstrap(t.Context(), db, c[0], c[1])
+		if made || err != nil {
+			t.Fatalf("%q: %v %v", c, made, err)
 		}
 	}
 	var n int
 	db.QueryRow("SELECT COUNT(*) FROM users").Scan(&n)
 	if n != 1 || storedPassword(t, db, "o@example.com") != stored {
 		t.Fatalf("%d users, the password changed: %v", n, storedPassword(t, db, "o@example.com") != stored)
+	}
+}
+
+// Deleting every account is how somebody locked out gets back in: the next
+// start makes ADMIN_EMAIL the owner again, with ADMIN_PASSWORD, and makes
+// nothing else a second time.
+func TestOwnerRemade(t *testing.T) {
+	db := testDB(t)
+	if _, err := routes.Bootstrap(t.Context(), db, "o@example.com", "a long enough password"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("DELETE FROM users"); err != nil {
+		t.Fatal(err)
+	}
+	made, err := routes.Bootstrap(t.Context(), db, "new@example.com", "another long password")
+	if !made || err != nil {
+		t.Fatalf("%v %v", made, err)
+	}
+	var role string
+	var users, policies, segments, given int
+	db.QueryRow("SELECT role FROM users WHERE email='new@example.com'").Scan(&role)
+	db.QueryRow("SELECT (SELECT COUNT(*) FROM users),(SELECT COUNT(*) FROM policies),(SELECT COUNT(*) FROM segments),(SELECT COUNT(*) FROM segment_memberships)+(SELECT COUNT(*) FROM policy_memberships)").Scan(&users, &policies, &segments, &given)
+	if role != "owner" || users != 1 || policies != 1 || segments != 1 || given != 2 {
+		t.Fatalf("%q, %d users %d policies %d segments %d given", role, users, policies, segments, given)
+	}
+	if !common.PasswordMatches(storedPassword(t, db, "new@example.com"), "another long password") {
+		t.Fatal("ADMIN_PASSWORD does not sign in")
 	}
 }
 

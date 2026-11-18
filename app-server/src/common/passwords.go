@@ -4,15 +4,10 @@
 package common
 
 import (
-	"bufio"
-	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
-	"errors"
-	"flag"
 	"fmt"
-	"os"
 	"strings"
 	"sync"
 
@@ -76,48 +71,4 @@ func PasswordMatches(stored, password string) bool {
 	}
 	got := argon2.IDKey([]byte(password), salt, passes, memory, threads, uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1 && known
-}
-
-// RunSetPassword is `app-server set-password -db FILE -email ADDRESS`, the
-// password read from standard input so it stays out of the process list: how
-// somebody who lost theirs gets back in on an app server with no mail.
-func RunSetPassword(args []string) error {
-	fs := flag.NewFlagSet("set-password", flag.ContinueOnError)
-	path := fs.String("db", DefaultDB, "the SQLite file")
-	email := fs.String("email", "", "the account's email")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if _, err := os.Stat(*path); err != nil {
-		return err
-	}
-	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	if err != nil && line == "" {
-		return errors.New("give the password on standard input")
-	}
-	password := strings.TrimRight(line, "\r\n")
-	if password == "" {
-		return errors.New("give the password on standard input")
-	}
-	if len(password) > PasswordLongest {
-		return fmt.Errorf("a password is at most %d characters", PasswordLongest)
-	}
-	hash, err := HashPassword(password)
-	if err != nil {
-		return err
-	}
-	ctx := context.Background()
-	db, err := OpenStore(ctx, *path)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	res, err := db.ExecContext(ctx, "UPDATE users SET password_hash=? WHERE email=?", hash, strings.ToLower(strings.TrimSpace(*email)))
-	if err != nil {
-		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return errors.New("no such account")
-	}
-	return nil
 }

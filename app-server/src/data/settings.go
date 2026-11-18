@@ -60,39 +60,47 @@ func SettingsEndSignedOut(ctx context.Context, db *sql.DB, ways string, moved bo
 	return err
 }
 
-// SettingsExist is whether the app server has been started before: whether
-// it has an owner, which first start makes and nothing takes away.
+// SettingsExist is whether the app server has any account. With none, the next
+// start makes the owner from ADMIN_EMAIL.
 func SettingsExist(ctx context.Context, db *sql.DB) (bool, error) {
-	return common.Exists(ctx, db, "SELECT 1 FROM users WHERE role='owner'")
+	return common.Exists(ctx, db, "SELECT 1 FROM users")
 }
 
-// SettingsCreate writes the settings: the account at email
-// and with passwordHash, as a member and the owner, a Policy named Default
-// Policy and a Segment named Default Segment, so the first code has a Segment
-// and a Policy to name, all or none of it. The two are not tied: a code names
-// each. The Policy's hash is worked out before anything can join on it.
+// SettingsCreate adds the account at email, with passwordHash, as the owner
+// and a member, into a users table with nobody in it. On a first start, with no Policy or Segment yet,
+// it also writes a Policy named Default Policy and a Segment named Default
+// Segment, so the first code has a Segment and a Policy to name, and every
+// setting with a default. All or none of it. The Policy's hash is worked out
+// before anything can join on it.
 func SettingsCreate(ctx context.Context, db *sql.DB, email, passwordHash string) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	policyID, segmentID := common.NewID("pol"), common.NewID("seg")
+	ownerID, policyID, segmentID := common.NewID("usr"), common.NewID("pol"), common.NewID("seg")
 	t := common.Now()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO users (id,email,password_hash,created_at,role) VALUES (?,?,?,?,'owner')
-		ON CONFLICT (email) DO UPDATE SET password_hash=excluded.password_hash,role='owner'`, common.NewID("usr"), email, passwordHash, t); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO users (id,email,password_hash,created_at,role) VALUES (?,?,?,?,'owner')`,
+		ownerID, email, passwordHash, t); err != nil {
 		return err
 	}
-	var ownerID string
-	if err := tx.QueryRowContext(ctx, "SELECT id FROM users WHERE email=?", email).Scan(&ownerID); err != nil {
+	started, err := common.Exists(ctx, tx, "SELECT 1 FROM policies UNION ALL SELECT 1 FROM segments")
+	if err != nil {
 		return err
+	}
+	// The owner added themselves.
+	if _, err := tx.ExecContext(ctx, "UPDATE users SET added_by_id=id WHERE id=?", ownerID); err != nil {
+		return err
+	}
+	// Started before, and every account deleted since: the owner is all that
+	// is missing.
+	if started {
+		return finish(ctx, tx, ownerID)
 	}
 	for _, s := range []struct {
 		q    string
 		args []any
 	}{
-		// The first owner added themselves.
-		{"UPDATE users SET added_by_id=id WHERE id=?", []any{ownerID}},
 		// Everything is allowed, for people and agents alike, so a new
 		// install works before anybody has written a Policy; tightening it is
 		// the owner's. Route Appliances is no audience's, and stays off. A
@@ -118,10 +126,15 @@ func SettingsCreate(ctx context.Context, db *sql.DB, email, passwordHash string)
 			return err
 		}
 	}
-	if err := GiveMember(ctx, tx, ownerID); err != nil {
+	if _, err := common.Rehash(ctx, tx, policyID); err != nil {
 		return err
 	}
-	if _, err := common.Rehash(ctx, tx, policyID); err != nil {
+	return finish(ctx, tx, ownerID)
+}
+
+// finish gives the owner what members are given and commits.
+func finish(ctx context.Context, tx *sql.Tx, ownerID string) error {
+	if err := GiveMember(ctx, tx, ownerID); err != nil {
 		return err
 	}
 	return tx.Commit()

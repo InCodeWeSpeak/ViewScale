@@ -24,7 +24,7 @@ const (
 	DataDir      = "/data"
 	WebDir       = "/web"
 	DownloadsDir = "/dl"
-	// DefaultDB is the SQLite file the sql and set-password commands open.
+	// DefaultDB is the SQLite file the sql command opens.
 	DefaultDB = DataDir + "/app-server.db"
 )
 
@@ -46,9 +46,9 @@ type Config struct {
 	// neither, it makes a self-signed one in Data.
 	TLSCert, TLSKey string
 
-	// AdminEmail is the email of the first Owner, and AdminPassword, a secret,
-	// their password. Both are read at first start and at no other, so neither
-	// is checked here: a later start does without them.
+	// AdminEmail is the email of the owner, and AdminPassword, a secret, their
+	// password. Both are read only when there is no account, so neither is
+	// checked here: a start with accounts does without them.
 	AdminEmail string
 
 	// ProxyIPHeader names the header the proxy in front puts the caller's
@@ -97,7 +97,7 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	str(&port, "port", "8080", "the port to listen on, on every interface")
 	str(&c.TLSCert, "tls-cert", "", "the certificate file, with -tls-key; with neither it makes a self-signed one")
 	str(&c.TLSKey, "tls-key", "", "the certificate's key file")
-	str(&c.AdminEmail, "admin-email", "", "the first Owner's email, required at first start and read at no other")
+	str(&c.AdminEmail, "admin-email", "", "the owner's email, required while there is no account and read at no other time")
 	str(&c.ProxyIPHeader, "proxy-ip-header", "", "the header the proxy in front puts the caller's address in, such as CF-Connecting-IP")
 	str(&stun, "stun-urls", "", "the STUN servers, comma separated; none if blank")
 	str(&c.SMTPHost, "smtp-host", "", "the mail server, with SMTP_PASSWORD when it asks for one; blank writes mail to the log")

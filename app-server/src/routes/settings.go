@@ -265,36 +265,32 @@ func originCheck(r *http.Request) error {
 	return nil
 }
 
-// firstPasswordBytes is how much randomness a generated first password holds.
-const firstPasswordBytes = 24
-
-// Bootstrap makes the settings, the first time the app server starts: the account
-// at email as the first Owner, with password, and a Policy and a Segment to
-// fall back to. With no password one is generated and answered, for the caller
-// to show once. Once the settings are there it does nothing, and neither
-// argument is read, so neither is checked before that.
-func Bootstrap(ctx context.Context, db *sql.DB, email, password string) (made bool, generated string, err error) {
+// Bootstrap makes the owner when there is no account at all: at first start,
+// and after every account is deleted to get back in. The account at email
+// becomes the owner with password, and on a first start a Policy and a Segment
+// to fall back to are made beside it. With any account there it does nothing,
+// and neither argument is read, so neither is checked before that.
+func Bootstrap(ctx context.Context, db *sql.DB, email, password string) (made bool, err error) {
 	there, err := data.SettingsExist(ctx, db)
 	if there || err != nil {
-		return false, "", err
+		return false, err
 	}
 	if a, err := mail.ParseAddress(email); err != nil || a.Address != email {
-		return false, "", errors.New("-admin-email: give the first Owner's email")
+		return false, errors.New("ADMIN_EMAIL must be an email address.")
 	}
 	if password == "" {
-		generated = common.Secret(firstPasswordBytes)
-		password = generated
+		return false, errors.New("ADMIN_PASSWORD is required.")
 	}
 	// As a password set in Profile is bound, or it could never be typed.
 	if common.Length(password) > common.PasswordLongest {
-		return false, "", fmt.Errorf("ADMIN_PASSWORD: a password is at most %d characters", common.PasswordLongest)
+		return false, fmt.Errorf("ADMIN_PASSWORD must be at most %d characters.", common.PasswordLongest)
 	}
 	hash, err := common.HashPassword(password)
 	if err != nil {
-		return false, "", err
+		return false, err
 	}
 	if err := data.SettingsCreate(ctx, db, email, hash); err != nil {
-		return false, "", err
+		return false, err
 	}
-	return true, generated, nil
+	return true, nil
 }

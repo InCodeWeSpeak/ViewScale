@@ -101,7 +101,7 @@ func appServerLogging(t *testing.T, log io.Writer, getenv func(string) string, a
 	if cfg.SealKey, err = common.SealKeyIn(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := routes.Bootstrap(ctx, db, cfg.AdminEmail, "a long enough password"); err != nil {
+	if _, err := routes.Bootstrap(ctx, db, cfg.AdminEmail, "a long enough password"); err != nil {
 		t.Fatal(err)
 	}
 	mail := &letters{sent: map[string]string{}}

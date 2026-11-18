@@ -22,7 +22,7 @@ import (
 
 func main() {
 	if len(os.Args) > 1 {
-		command := map[string]func([]string) error{"sql": common.RunSQL, "set-password": common.RunSetPassword}[os.Args[1]]
+		command := map[string]func([]string) error{"sql": common.RunSQL}[os.Args[1]]
 		if command != nil {
 			if err := command(os.Args[2:]); err != nil {
 				fmt.Fprintln(os.Stderr, err)
@@ -70,16 +70,12 @@ func run(ctx context.Context, log *slog.Logger) error {
 		return err
 	}
 
-	made, generated, err := routes.Bootstrap(ctx, db, cfg.AdminEmail, cfg.AdminPassword)
+	made, err := routes.Bootstrap(ctx, db, cfg.AdminEmail, cfg.AdminPassword)
 	if err != nil {
-		return fmt.Errorf("the settings: %w", err)
+		return err
 	}
 	if made {
-		log.Info("settings made", "email", cfg.AdminEmail)
-	}
-	// Written once: from here on it is kept only as a hash.
-	if generated != "" {
-		log.Info("first password", "email", cfg.AdminEmail, "password", generated)
+		log.Info("owner made", "email", cfg.AdminEmail)
 	}
 	var sender common.MailSender = common.MailToLog{Logger: log}
 	if cfg.SMTPHost != "" {
