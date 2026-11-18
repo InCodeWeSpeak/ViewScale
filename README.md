@@ -53,7 +53,7 @@ Every route checks its own credentials: members sign in (password or SSO, then 2
 | MCP clients | `/mcp/*`, `/.well-known/*` |
 | Guest invites | `/guest/*`, `/api/devices*`, `/js/*`, `/css/*` |
 
-### Example: Cloudflare Access
+### Example: Cloudflare Access with Remote Devices
 
 Require a sign-in on the core route, or restrict it to your network or VPN:
 
