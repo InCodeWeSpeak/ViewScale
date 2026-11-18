@@ -275,7 +275,7 @@ func securitySuite(s *session) {
 	})
 
 	check(suite, "manifest.sig verifies against the app server's server key", func() error {
-		pub, err := fetch("/daemon/dl/server.pub")
+		pub, err := fetch("/daemon/downloads/server.pub")
 		if err != nil {
 			return err
 		}
@@ -283,11 +283,11 @@ func securitySuite(s *session) {
 		if err != nil || len(key) != ed25519.PublicKeySize {
 			return errors.New("the server key does not read")
 		}
-		body, err := fetch("/daemon/dl/manifest.json")
+		body, err := fetch("/daemon/downloads/manifest.json")
 		if err != nil {
 			return err
 		}
-		sig, err := fetch("/daemon/dl/manifest.sig")
+		sig, err := fetch("/daemon/downloads/manifest.sig")
 		if err != nil {
 			return err
 		}
@@ -378,8 +378,8 @@ func securitySuite(s *session) {
 			"/connect/" + escaped,
 			"/guest/mch_smokenone00/inv_smokenone00/" + escaped,
 			"/join?code=" + q,
-			"/daemon/dl/join.sh?code=" + q,
-			"/daemon/dl/join.ps1?code=" + q,
+			"/daemon/downloads/join.sh?code=" + q,
+			"/daemon/downloads/join.ps1?code=" + q,
 			"/" + escaped,
 			"/api/" + escaped,
 			"/api/devices?" + q + "=1",

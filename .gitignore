@@ -7,9 +7,9 @@ app-server/compose.yml
 app-server/.env
 # The daemon's builds and their manifest are made by the image build, and
 # each app server signs its own: none of them are kept in git.
-vsmachine/dl/vsmachine-*
-vsmachine/dl/manifest.json
-vsmachine/dl/manifest.sig
+vsmachine/downloads/vsmachine-*
+vsmachine/downloads/manifest.json
+vsmachine/downloads/manifest.sig
 
 # The plan, schema and API docs stay on this machine: never committed.
 /docs/

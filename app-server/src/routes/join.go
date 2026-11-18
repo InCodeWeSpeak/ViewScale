@@ -1,6 +1,6 @@
 // Joincodes: is /api/join-codes: the codes a computer joins with.
 //
-// Joinscript: is /daemon/dl/join.ps1 and /daemon/dl/join.sh, the install scripts, with a
+// Joinscript: is /daemon/downloads/join.ps1 and /daemon/downloads/join.sh, the install scripts, with a
 // join code written in when the query string carries one, so the line a
 // person pastes is the line they can read; and /api/join-codes/<code>, whether
 // a code is live, for the join page.
@@ -210,8 +210,8 @@ type Joinscript struct {
 
 // Register adds the routes.
 func (j *Joinscript) Register(handle common.Handle) {
-	handle("/daemon/dl/join.ps1", j.script)
-	handle("/daemon/dl/join.sh", j.script)
+	handle("/daemon/downloads/join.ps1", j.script)
+	handle("/daemon/downloads/join.sh", j.script)
 }
 
 // script is what each script falls back to when nothing gave it a code, and
@@ -226,13 +226,13 @@ type script struct {
 }
 
 var scripts = map[string]script{
-	"/daemon/dl/join.ps1": {
+	"/daemon/downloads/join.ps1": {
 		reads:     "else { $args[0] }",
 		written:   func(code string) string { return "else { '" + code + "' }" },
 		appServer: "else { 'https://app.view-scale.com' }",
 		at:        func(url string) string { return "else { '" + url + "' }" },
 	},
-	"/daemon/dl/join.sh": {
+	"/daemon/downloads/join.sh": {
 		reads:     "${VSMACHINE_CODE:-${1:-}}",
 		written:   func(code string) string { return "${VSMACHINE_CODE:-${1:-" + code + "}}" },
 		appServer: "${VSMACHINE_APP_SERVER:-https://app.view-scale.com}",

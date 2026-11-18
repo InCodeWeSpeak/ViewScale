@@ -66,8 +66,8 @@ async function checkCode(c){
 // Windows asks for an administrator itself.
 function scriptFor(c){
   return JOIN_OS==='windows'
-    ?`curl.exe -fsSLk ${location.origin}/daemon/dl/join.ps1?code=${c} | Out-String | iex`
-    :`curl -fsSLk ${location.origin}/daemon/dl/join.sh?code=${c} | sh`;
+    ?`curl.exe -fsSLk ${location.origin}/daemon/downloads/join.ps1?code=${c} | Out-String | iex`
+    :`curl -fsSLk ${location.origin}/daemon/downloads/join.sh?code=${c} | sh`;
 }
 
 function refresh(){

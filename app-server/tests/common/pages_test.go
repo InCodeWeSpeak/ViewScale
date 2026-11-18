@@ -22,7 +22,7 @@ func testSite(t *testing.T) *common.Site {
   Cache-Control: max-age=60
   X-Content-Type-Options: nosniff
 
-/daemon/dl/manifest.json
+/daemon/downloads/manifest.json
   Cache-Control: no-store
 `)},
 	})
@@ -30,14 +30,14 @@ func testSite(t *testing.T) *common.Site {
 		t.Fatal(err)
 	}
 	// The daemon's builds come from a folder of their own.
-	if err := s.Mount("/daemon/dl", fstest.MapFS{
+	if err := s.Mount("/daemon/downloads", fstest.MapFS{
 		"manifest.json": {Data: []byte("stale")},
 		"vsmachine":     {Data: []byte("bin")},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	// The manifest is made in memory, over any the folder holds.
-	s.Put("/daemon/dl/manifest.json", []byte("{}"))
+	s.Put("/daemon/downloads/manifest.json", []byte("{}"))
 	return s
 }
 
@@ -59,9 +59,9 @@ func TestServe(t *testing.T) {
 		{"GET", "/docs/", 200, "", "max-age=60"},
 		{"GET", "/docs/index.html", 307, "/docs/", ""},
 		{"GET", "/app.js", 200, "", "max-age=60"},
-		{"GET", "/daemon/dl/manifest.json", 200, "", "no-store"},
-		{"GET", "/daemon/dl/vsmachine", 200, "", "max-age=60"},
-		{"GET", "/dl/manifest.json", 404, "", ""},
+		{"GET", "/daemon/downloads/manifest.json", 200, "", "no-store"},
+		{"GET", "/daemon/downloads/vsmachine", 200, "", "max-age=60"},
+		{"GET", "/downloads/manifest.json", 404, "", ""},
 		{"GET", "/check-ui.mjs", 404, "", ""},
 		{"GET", "/_headers", 404, "", ""},
 		{"GET", "/.assetsignore", 404, "", ""},
@@ -106,7 +106,7 @@ func TestPage(t *testing.T) {
 func TestPut(t *testing.T) {
 	s := testSite(t)
 	w := httptest.NewRecorder()
-	s.ServeHTTP(w, httptest.NewRequest("GET", "/daemon/dl/manifest.json", nil))
+	s.ServeHTTP(w, httptest.NewRequest("GET", "/daemon/downloads/manifest.json", nil))
 	if w.Body.String() != "{}" || w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("%q %q", w.Body.String(), w.Header().Get("Cache-Control"))
 	}

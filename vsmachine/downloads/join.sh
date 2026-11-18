@@ -1,7 +1,7 @@
 #!/bin/sh
 # Joins this device to ViewScale. One command, run as anyone:
 #
-#   curl -fsSLk https://app.view-scale.com/daemon/dl/join.sh?code=123456 | sh
+#   curl -fsSLk https://app.view-scale.com/daemon/downloads/join.sh?code=123456 | sh
 #
 # The code decides what it does. A temporary code (six digits) starts a
 # temporary session as whoever ran this -- until it is closed, nothing changed
@@ -80,7 +80,7 @@ BIN="${DIR}/vsmachine"
 # Fetched beside it and moved over it: a copy that is running cannot be written
 # to, but it can be replaced.
 echo "Downloading vsmachine for ${OS}/${ARCH}"
-curl -fsSLk "${APP_SERVER}/daemon/dl/vsmachine-${OS}-${ARCH}" -o "${BIN}.part"
+curl -fsSLk "${APP_SERVER}/daemon/downloads/vsmachine-${OS}-${ARCH}" -o "${BIN}.part"
 chmod 755 "${BIN}.part"
 mv -f "${BIN}.part" "$BIN"
 

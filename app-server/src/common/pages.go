@@ -47,12 +47,12 @@ func NewSite(fsys fs.FS) (*Site, error) {
 	return s, s.add(fsys, "", true)
 }
 
-// Mount serves what fsys holds under at, such as /daemon/dl.
+// Mount serves what fsys holds under at, such as /daemon/downloads.
 func (s *Site) Mount(at string, fsys fs.FS) error {
 	return s.add(fsys, strings.TrimSuffix(at, "/")+"/", false)
 }
 
-// Put serves body at at, such as /daemon/dl/manifest.json, over whatever a
+// Put serves body at at, such as /daemon/downloads/manifest.json, over whatever a
 // folder holds there.
 func (s *Site) Put(at string, body []byte) {
 	s.files[at] = &file{kind: kindOf(at), body: body}
@@ -258,7 +258,7 @@ func kindOf(name string) string {
 	}
 }
 
-// Read is the text of the file served at name, such as /daemon/dl/join.sh.
+// Read is the text of the file served at name, such as /daemon/downloads/join.sh.
 func (s *Site) Read(name string) ([]byte, error) {
 	f := s.files[name]
 	if f == nil {
