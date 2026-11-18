@@ -471,7 +471,7 @@ func (c *Caller) Reachable(table string, invites bool) Expr {
 // whether it holds its Policy, and whether it is a session rather than an
 // install. A subquery has no name of its own, so it takes the table's, and
 // the same rules read either one.
-const DeviceFrom = "(SELECT devices.*, (devices.protocol IS NOT NULL OR COALESCE(devices.policy_hash = policies.hash, 0)) AS compliant, (devices.installed = 0 AND devices.protocol IS NULL) AS session, (devices.installed = 1 AND devices.protocol IS NULL AND COALESCE(policies.route, 'off') <> 'off') AS routes FROM devices LEFT JOIN policies ON policies.id = devices.policy_id) AS devices"
+const DeviceFrom = "(SELECT devices.*, COALESCE(devices.policy_hash = policies.hash, 0) AS compliant, (devices.installed = 0 AND devices.protocol IS NULL) AS session, (devices.installed = 1 AND devices.protocol IS NULL AND COALESCE(policies.route, 'off') <> 'off') AS routes FROM devices LEFT JOIN policies ON policies.id = devices.policy_id) AS devices"
 
 // DeviceCols are a Device's columns as its routes answer them.
 const DeviceCols = "id,name,hostname,route_id,address,port,protocol,os,os_version,arch,vsmachine_version,public_key,installed,run_as,policy_id,compliant,owner_id,segment_id,group_id,person_notes,agent_notes,public_ip,local_ips,online_since,offline_since,last_accessed_at,created_at,archived_at"

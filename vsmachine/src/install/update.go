@@ -47,14 +47,14 @@ type manifest struct {
 // says as it takes the Device's connect: only when that differs from this
 // build is the manifest asked for, and it answers true once the new build is
 // in place of this one, for the process to end and run it. The manifest's
-// signature, with serverKey -- the key of the app server this Device joined
+// signature, with serverPublicKey -- the key of the app server this Device joined
 // -- and the build's hash are both checked, since the app server's
 // certificate is not.
-func UpdateTo(appServer, version, serverKey string) bool {
+func UpdateTo(appServer, version, serverPublicKey string) bool {
 	if version == "" || version == BuildVersion {
 		return false
 	}
-	updated, err := updateOnce(appServer, serverKey)
+	updated, err := updateOnce(appServer, serverPublicKey)
 	if err == nil {
 		updateFailed = ""
 		return updated
@@ -72,8 +72,8 @@ var updateFailed string
 
 // updateOnce takes the build the signed manifest names, unless the manifest
 // names this build's own version.
-func updateOnce(appServer, serverKey string) (bool, error) {
-	described, err := describedBuild(appServer, serverKey)
+func updateOnce(appServer, serverPublicKey string) (bool, error) {
+	described, err := describedBuild(appServer, serverPublicKey)
 	if err != nil {
 		return false, fmt.Errorf("asking the app server what the release is: %w", err)
 	}
@@ -134,7 +134,7 @@ func swapBinary(self, temporary string) error {
 }
 
 // describedBuild refuses any manifest it cannot show to be genuine.
-func describedBuild(appServer, serverKey string) (build, error) {
+func describedBuild(appServer, serverPublicKey string) (build, error) {
 	var none build
 	body, err := fetch(appServer + "/daemon/dl/manifest.json")
 	if err != nil {
@@ -147,7 +147,7 @@ func describedBuild(appServer, serverKey string) (build, error) {
 	// Verified before it is parsed, and on the bytes themselves rather than on a
 	// re-encoding of them: everything after this acts on what the manifest says,
 	// so whether it is ours is settled first.
-	if err := verifyManifest(serverKey, body, signature); err != nil {
+	if err := verifyManifest(serverPublicKey, body, signature); err != nil {
 		return none, err
 	}
 
@@ -168,11 +168,11 @@ var errUnsigned = errors.New("that manifest is not signed by the server key")
 
 // verifyManifest checks the signature covering the manifest's exact bytes,
 // with the key of the app server this Device joined.
-func verifyManifest(serverKey string, body, signature []byte) error {
-	if serverKey == "" {
+func verifyManifest(serverPublicKey string, body, signature []byte) error {
+	if serverPublicKey == "" {
 		return fmt.Errorf("%w: this Device holds no server key", errUnsigned)
 	}
-	key, err := base64.StdEncoding.DecodeString(serverKey)
+	key, err := base64.StdEncoding.DecodeString(serverPublicKey)
 	if err != nil || len(key) != ed25519.PublicKeySize {
 		return fmt.Errorf("%w: the server key this Device holds is unreadable", errUnsigned)
 	}

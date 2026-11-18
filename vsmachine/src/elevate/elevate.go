@@ -26,7 +26,7 @@ import (
 type Config struct {
 	Role       role.Role
 	Services   install.Services
-	Held       host.Credentials
+	Held       host.Config
 	Seed       []byte
 	Level      func(wire.Audience, wire.Kind) wire.Level
 	Session    func() bool

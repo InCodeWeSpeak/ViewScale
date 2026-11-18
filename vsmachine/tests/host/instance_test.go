@@ -31,7 +31,7 @@ func TestInstalledDevices(t *testing.T) {
 	for _, id := range []string{"mch_one", "mch_two"} {
 		dir := filepath.Join(system, "ViewScale", id)
 		os.MkdirAll(dir, 0o700)
-		os.WriteFile(filepath.Join(dir, "credentials.json"), []byte(`{"name":"One"}`), 0o600)
+		os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"name":"One"}`), 0o600)
 	}
 	os.MkdirAll(filepath.Join(system, "ViewScale", "desktop"), 0o700)
 

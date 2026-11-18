@@ -138,11 +138,11 @@ var (
 // what it speaks: a notification carries a method and params; a request an
 // id as well, answered with that id and a result or an error.
 type msg struct {
-	ID      *int64          `json:"id,omitempty"`
-	Method  string          `json:"method,omitempty"`
-	Params  json.RawMessage `json:"params,omitempty"`
-	Result  json.RawMessage `json:"result,omitempty"`
-	Error   *struct {
+	ID     *int64          `json:"id,omitempty"`
+	Method string          `json:"method,omitempty"`
+	Params json.RawMessage `json:"params,omitempty"`
+	Result json.RawMessage `json:"result,omitempty"`
+	Error  *struct {
 		Message string `json:"message"`
 		Reason  string `json:"reason"`
 	} `json:"error,omitempty"`
@@ -836,13 +836,15 @@ func (m *Device) settle(ctx context.Context) {
 		m.gone(ctx, d)
 		return
 	}
+	// Its Appliances first: a Device that pressed Get Policy takes theirs
+	// until it takes its own, which this offer may be.
+	if err := m.hub.sendRouted(ctx, d, m.id, false); err != nil {
+		m.hub.log.Error("routed not sent", "device", m.id, "err", err)
+	}
 	if o, err := m.hub.assigned(ctx, m.id); err != nil {
 		m.hub.log.Error("policy not offered", "device", m.id, "err", err)
 	} else if o != nil && !d.wasOffered(*o.Hash) {
 		m.send(d, *o)
-	}
-	if err := m.hub.sendRouted(ctx, d, m.id); err != nil {
-		m.hub.log.Error("routed not sent", "device", m.id, "err", err)
 	}
 	if err := m.recheck(ctx, nil, "Disconnected."); err != nil {
 		m.hub.log.Error("channels not checked", "device", m.id, "err", err)
@@ -1276,6 +1278,9 @@ func (m *Device) heard(ctx context.Context, d *daemon, msg *msg) error {
 	// it, so it lands here.
 	case msg.Method == "" && len(msg.Result) > 0:
 		if accepts, ok := p["accepts_updates"].(bool); ok {
+			if err := m.appliancesHeld(ctx, p); err != nil {
+				return err
+			}
 			return m.reported(ctx, d, str(p["hash"]), accepts, false)
 		}
 	case msg.Method == "device.ending":
@@ -1294,8 +1299,16 @@ func (m *Device) heard(ctx context.Context, d *daemon, msg *msg) error {
 	case msg.Method == "routed.state":
 		return m.routedState(ctx, p)
 	case msg.Method == "policy.state":
+		if err := m.appliancesHeld(ctx, p); err != nil {
+			return err
+		}
 		return m.reported(ctx, d, str(p["hash"]), p["accepts_updates"] == true, true)
 	case msg.Method == "policy.get":
+		// Get Policy: its Appliances' Policies again, then its own, which the
+		// Device takes them up to.
+		if err := m.hub.sendRouted(ctx, d, m.id, true); err != nil {
+			return err
+		}
 		return m.requested(ctx, d)
 	case msg.Method == "channel.waiting":
 		m.waiting(d, p, msg)

@@ -11,12 +11,13 @@ import (
 
 // An elevated copy may run as a different administrator than the person who
 // asked, so it cannot read that person's own store. The identity is handed to
-// it in a short-lived file instead: the seed in the clear, written where only
-// administrators can read it (ProtectAdopt) and deleted the moment it is read.
+// it in a short-lived file instead: the private key in the clear, written
+// where only administrators can read it (ProtectAdopt) and deleted the moment
+// it is read.
 type AdoptData struct {
-	Held    host.Credentials `json:"held"`
-	Seed    string           `json:"seed"`
-	Session bool             `json:"session"`
+	Held             host.Config `json:"held"`
+	DevicePrivateKey string      `json:"device_private_key"`
+	Session          bool        `json:"session"`
 	// Who asked to elevate, as the log names them, so the elevated session's
 	// own log says who raised it.
 	By string `json:"by,omitempty"`
@@ -24,12 +25,12 @@ type AdoptData struct {
 
 // WriteAdopt puts a Device's identity in a hand-off file for the elevated
 // copy, and returns its path.
-func WriteAdopt(held host.Credentials, seed []byte, session bool, by string) (string, error) {
-	held.Seed = ""
+func WriteAdopt(held host.Config, seed []byte, session bool, by string) (string, error) {
+	held.DevicePrivateKey = ""
 	if session {
 		held.SessionID, held.ElevatedAt = currentSessionID(), time.Now().Unix()
 	}
-	raw, err := json.Marshal(AdoptData{Held: held, Seed: wire.B64.EncodeToString(seed), Session: session, By: by})
+	raw, err := json.Marshal(AdoptData{Held: held, DevicePrivateKey: wire.B64.EncodeToString(seed), Session: session, By: by})
 	if err != nil {
 		return "", err
 	}
@@ -51,8 +52,8 @@ func WriteAdopt(held host.Credentials, seed []byte, session bool, by string) (st
 	return path, nil
 }
 
-// ReadAdopt reads a hand-off file and removes it, whatever happens: the seed is
-// in the clear in it, so it does not outlive this one read.
+// ReadAdopt reads a hand-off file and removes it, whatever happens: the
+// private key is in the clear in it, so it does not outlive this one read.
 func ReadAdopt(path string) (*AdoptData, []byte, error) {
 	defer os.Remove(path)
 	raw, err := os.ReadFile(path)
@@ -62,7 +63,7 @@ func ReadAdopt(path string) (*AdoptData, []byte, error) {
 	return ParseAdopt(raw)
 }
 
-// ParseAdopt is a hand-off's identity and the seed it carries, however it
+// ParseAdopt is a hand-off's identity and the private key it carries, however it
 // arrived: in a file, or on a Linux session's own copy's standard input
 // (detach_linux.go).
 func ParseAdopt(raw []byte) (*AdoptData, []byte, error) {
@@ -70,7 +71,7 @@ func ParseAdopt(raw []byte) (*AdoptData, []byte, error) {
 	if err := json.Unmarshal(raw, &data); err != nil {
 		return nil, nil, err
 	}
-	seed, err := wire.B64.DecodeString(data.Seed)
+	seed, err := wire.B64.DecodeString(data.DevicePrivateKey)
 	if err != nil {
 		return nil, nil, err
 	}

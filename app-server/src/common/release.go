@@ -32,15 +32,15 @@ var Builds = map[string]string{
 	"windows-arm64": "vsmachine-windows-arm64.exe",
 }
 
-// ServerPublic is the key's public half as a Device keeps it: standard
-// base64.
-func ServerPublic(key ed25519.PrivateKey) string {
+// ServerPublicKey is the public half of the server's private key as a Device
+// keeps it: standard base64.
+func ServerPublicKey(key ed25519.PrivateKey) string {
 	return base64.StdEncoding.EncodeToString(key.Public().(ed25519.PublicKey))
 }
 
 // MakeRelease describes the builds in downloads as release version and signs
 // the description with key. It answers the files a Device fetches, by name:
-// manifest.json, manifest.sig and server.pub, the key's public half, which is
+// manifest.json, manifest.sig and server_public_key.pub, the key's public half, which is
 // no secret. They are made at every start and held in memory, never written.
 // With no builds it answers none.
 func MakeRelease(downloads, version string, key ed25519.PrivateKey) (map[string][]byte, error) {
@@ -72,9 +72,9 @@ func MakeRelease(downloads, version string, key ed25519.PrivateKey) (map[string]
 	}
 	body = append(body, '\n')
 	return map[string][]byte{
-		"manifest.json": body,
-		"manifest.sig":  []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(key, body)) + "\n"),
-		"server.pub":    []byte(ServerPublic(key) + "\n"),
+		"manifest.json":         body,
+		"manifest.sig":          []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(key, body)) + "\n"),
+		"server_public_key.pub": []byte(ServerPublicKey(key) + "\n"),
 	}, nil
 }
 

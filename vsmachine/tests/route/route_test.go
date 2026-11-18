@@ -12,8 +12,21 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/route"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/routes"
 	"golang.org/x/crypto/ssh"
 )
+
+// carrying is the Appliances kept in dir, carrying ids: what an SSH login
+// keeps its host key in.
+func carrying(dir string, ids ...string) *routes.Routes {
+	r := routes.New(dir, func() bool { return false }, func(wire.RoutedStateParams) {})
+	var held []wire.RoutedDevice
+	for _, id := range ids {
+		held = append(held, wire.RoutedDevice{ID: id, Protocol: "ssh", Address: "127.0.0.1", Port: 22})
+	}
+	r.Set(held, true)
+	return r
+}
 
 // collected is what a session handed back, waited on.
 type collected struct {
@@ -107,7 +120,7 @@ func serveSSH(conn net.Conn, config *ssh.ServerConfig) {
 
 func TestSSHSignsInAndCarries(t *testing.T) {
 	port := sshServer(t, "right")
-	keys := route.OpenHostKeys(t.TempDir())
+	keys := carrying(t.TempDir(), "mch_a")
 	target := route.Target{ID: "mch_a", Protocol: "ssh", Address: "127.0.0.1", Port: port, User: "u", Password: "wrong"}
 	if _, err := route.Open(target, keys, func([]byte) {}, func(error) {}); err == nil || err.Error() != "SSH refused: authentication failed." {
 		t.Fatalf("a wrong password answered %v", err)
@@ -126,17 +139,18 @@ func TestSSHSignsInAndCarries(t *testing.T) {
 
 func TestSSHRefusesAChangedHostKey(t *testing.T) {
 	dir := t.TempDir()
-	keys := route.OpenHostKeys(dir)
+	keys := carrying(dir, "mch_b")
 	first := route.Target{ID: "mch_b", Protocol: "ssh", Address: "127.0.0.1", Port: sshServer(t, "p"), User: "u", Password: "p"}
 	s, err := route.Open(first, keys, func([]byte) {}, func(error) {})
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.Close()
-	// Same Device, another key: read back from the file, so it outlasts a restart.
+	// Same Device, another key: read back from its config.json, so it
+	// outlasts a restart.
 	second := first
 	second.Port = sshServer(t, "p")
-	if _, err := route.Open(second, route.OpenHostKeys(dir), func([]byte) {}, func(error) {}); wire.CodeOf(err) != wire.CodeOf(wire.ErrHostKeyChanged) {
+	if _, err := route.Open(second, routes.New(dir, func() bool { return false }, func(wire.RoutedStateParams) {}), func([]byte) {}, func(error) {}); wire.CodeOf(err) != wire.CodeOf(wire.ErrHostKeyChanged) {
 		t.Fatalf("a changed key answered %v", err)
 	}
 }

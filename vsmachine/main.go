@@ -303,7 +303,7 @@ func uninstallMode(appServer string) {
 			if err := s.Forget(); err != nil {
 				stop("Could not remove " + s.Dir + ": " + err.Error())
 			}
-			fmt.Println("Removed unreadable credentials in " + s.Dir + ".")
+			fmt.Println("Removed unreadable " + host.ConfigFile + " in " + s.Dir + ".")
 		}
 		fmt.Println("Uninstalled.")
 		return
@@ -341,7 +341,7 @@ func runMode(appServer string) {
 // serve runs this Device, on the app server it joined unless told otherwise. ending is what the app server is told
 // when this process stops, and is empty for an installed Device. It answers
 // the code the process ends with.
-func serve(keys host.Store, held *host.Credentials, seed []byte, appServer string, installed bool, ending string) int {
+func serve(keys host.Store, held *host.Config, seed []byte, appServer string, installed bool, ending string) int {
 	if appServer == appServerDefault && held.AppServer != "" {
 		appServer = held.AppServer
 	}
@@ -352,7 +352,7 @@ func serve(keys host.Store, held *host.Credentials, seed []byte, appServer strin
 // ---- joining ----
 
 // joinSession enrols with nothing on disk: the key lasts as long as the window.
-func joinSession(appServer, code string) (*host.Credentials, []byte) {
+func joinSession(appServer, code string) (*host.Config, []byte) {
 	held, seed, err := enrol(host.Store{}, appServer, code, false)
 	if err != nil {
 		// A session started from a download has no console to print to: closing
@@ -365,7 +365,7 @@ func joinSession(appServer, code string) (*host.Credentials, []byte) {
 
 // enrol turns a join code into a Device, and this copy into that Device's
 // install. installed says it will run as the computer's service.
-func enrol(keys host.Store, appServer, code string, installed bool) (*host.Credentials, []byte, error) {
+func enrol(keys host.Store, appServer, code string, installed bool) (*host.Config, []byte, error) {
 	if held, seed, err := keys.Load(); err == nil {
 		// A code given on the command line is an instruction to join, not a
 		// suggestion: adopting the old identity instead would report success for a
@@ -376,10 +376,10 @@ func enrol(keys host.Store, appServer, code string, installed bool) (*host.Crede
 		}
 		return held, seed, nil
 	}
-	// Credentials that are there but unreadable are worse than none: this account
-	// cannot use them and cannot replace them either.
+	// A config.json that is there but unreadable is worse than none: this
+	// account cannot use it and cannot replace it either.
 	if keys.Installed() {
-		return nil, nil, errors.New("credentials in " + keys.Dir +
+		return nil, nil, errors.New(host.ConfigFile + " in " + keys.Dir +
 			" cannot be read by this account; run 'vsmachine uninstall' as an administrator first")
 	}
 	if code == "" {
@@ -438,7 +438,7 @@ func enrol(keys host.Store, appServer, code string, installed bool) (*host.Crede
 	defer response.Body.Close()
 	var joined struct {
 		DeviceID   string `json:"deviceId"`
-		ServerKey string `json:"serverKey"`
+		ServerPublicKey string `json:"serverPublicKey"`
 		Error      string `json:"error"`
 	}
 	json.NewDecoder(response.Body).Decode(&joined)
@@ -452,7 +452,7 @@ func enrol(keys host.Store, appServer, code string, installed bool) (*host.Crede
 		return nil, nil, errors.New("the app server answered the join without a Device")
 	}
 	host.SetInstance(joined.DeviceID)
-	return &host.Credentials{DeviceID: joined.DeviceID, AppServer: appServer, ServerKey: joined.ServerKey}, seed, nil
+	return &host.Config{DeviceID: joined.DeviceID, AppServer: appServer, ServerPublicKey: joined.ServerPublicKey}, seed, nil
 }
 
 // The download link names the file after the code.

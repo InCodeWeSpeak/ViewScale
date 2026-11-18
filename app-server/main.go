@@ -50,7 +50,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 	if err := os.MkdirAll(cfg.Data, 0o700); err != nil {
 		return err
 	}
-	if cfg.SealKey, cfg.ServerKey, err = common.ServerKeyIn(cfg.Data); err != nil {
+	if cfg.SealKey, cfg.ServerPrivateKey, err = common.ServerKeyIn(cfg.Data); err != nil {
 		return err
 	}
 	db, err := common.OpenStore(ctx, cfg.DB)
@@ -92,7 +92,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 	// as they connect.
 	if common.Version == "" {
 		log.Warn("no release version: Devices are not told to update")
-	} else if release, err := common.MakeRelease(cfg.Downloads, common.Version, cfg.ServerKey); err != nil {
+	} else if release, err := common.MakeRelease(cfg.Downloads, common.Version, cfg.ServerPrivateKey); err != nil {
 		return fmt.Errorf("release: %w", err)
 	} else if release == nil {
 		log.Warn("no daemon builds: Devices are not told to update", "folder", cfg.Downloads)

@@ -40,10 +40,10 @@ func TestMakeRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(string(files["server.pub"])) != common.ServerPublic(key) {
-		t.Fatalf("server.pub %q", files["server.pub"])
+	if strings.TrimSpace(string(files["server_public_key.pub"])) != common.ServerPublicKey(key) {
+		t.Fatalf("server_public_key.pub %q", files["server_public_key.pub"])
 	}
-	public, _ := base64.StdEncoding.DecodeString(common.ServerPublic(key))
+	public, _ := base64.StdEncoding.DecodeString(common.ServerPublicKey(key))
 	if !ed25519.Verify(public, body, raw) {
 		t.Fatal("manifest.sig does not verify with the server key")
 	}

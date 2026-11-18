@@ -94,14 +94,13 @@ func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
 	if err := openToBrowser(dir); err != nil {
 		return fail(notStarted("profile directory not opened to the browser"))
 	}
-	profile := filepath.Join(dir, "profile")
-	EndLeftovers(profile)
+	EndLeftovers(dir)
 	s.cmd = exec.Command(browser,
 		"--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
 		"--disable-sync", "--disable-extensions", "--disable-background-networking",
 		"--disable-component-update", "--ignore-certificate-errors",
 		"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE "+t.Address,
-		"--user-data-dir="+profile, "--remote-debugging-port=0", "about:blank")
+		"--user-data-dir="+dir, "--remote-debugging-port=0", "about:blank")
 	if err := lowerRights(s.cmd, dir); err != nil {
 		return fail(err)
 	}
@@ -143,7 +142,7 @@ func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
 // pageSocket waits for the browser to say where it listens, and answers the
 // address of its one page.
 func (s *webSession) pageSocket() (string, error) {
-	file := filepath.Join(s.dir, "profile", "DevToolsActivePort")
+	file := filepath.Join(s.dir, "DevToolsActivePort")
 	for deadline := time.Now().Add(browserWait); time.Now().Before(deadline); time.Sleep(100 * time.Millisecond) {
 		if s.ending.Load() {
 			break

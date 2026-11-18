@@ -28,7 +28,6 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lifecycle"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/route"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/routes"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/window"
 )
@@ -52,10 +51,9 @@ type Daemon struct {
 	ident     *host.Identity
 	seed      []byte
 	policy    *policy.Store
-	// The Appliances this Device carries, and the host keys their SSH
-	// logins have shown.
+	// The Appliances this Device carries, each with the Policy it holds for
+	// it, the host key its SSH login showed and its page's profile.
 	routes   *routes.Routes
-	hostKeys *route.HostKeys
 	chatLog  *chat.Log
 	talk     *talk.Talk
 	terminal *terminal.Terminal
@@ -87,10 +85,10 @@ type Daemon struct {
 	endedAlone atomic.Bool
 	// An update is being fetched, so a connect while it runs starts no other.
 	updating atomic.Bool
-	// serverKey is the key of the app server this Device joined, which an
+	// serverPublicKey is the key of the app server this Device joined, which an
 	// update's manifest must be signed with: given at joining, kept with the
 	// key, and learned on connecting only by a Device that holds none.
-	serverKey atomic.Pointer[string]
+	serverPublicKey atomic.Pointer[string]
 	// Get Policy has been asked of the app server on this connection; asked again
 	// on the next if no Policy came back first.
 	policyAsked atomic.Bool
@@ -337,7 +335,7 @@ func (d *Daemon) connect(ctx context.Context) (ended error) {
 		}
 		return &dialError{err}
 	}
-	d.learnServerKey(response.Header.Get("X-ViewScale-Server-Key"))
+	d.learnServerPublicKey(response.Header.Get("X-ViewScale-Server-Public-Key"))
 	d.updateTo(response.Header.Get("X-ViewScale-Version"))
 	// The app server answers the ping sent every minute, so three minutes with
 	// nothing heard is a link that died without saying so, and redialling is
@@ -617,12 +615,13 @@ func (d *Daemon) policyState() wire.PolicyStateParams {
 	return state
 }
 
-// tell is the Policy state this Device holds, counted as told to the app
-// server, and whether it differs from what it was last told on this
-// connection.
+// tell is the Policy state this Device holds, its Appliances' with it,
+// counted as told to the app server, and whether it differs from what it was
+// last told on this connection.
 func (d *Daemon) tell() (wire.PolicyStateParams, bool) {
 	held := d.policy.Get()
-	state := wire.PolicyStateParams{Hash: held.HeldHash(), AcceptsUpdates: held.AcceptsUpdates, Compliant: held.Compliant()}
+	state := wire.PolicyStateParams{Hash: held.HeldHash(), AcceptsUpdates: held.AcceptsUpdates, Compliant: held.Compliant(),
+		Appliances: d.routes.Hashes()}
 	said, _ := json.Marshal(state)
 	d.told.mu.Lock()
 	defer d.told.mu.Unlock()
@@ -708,34 +707,34 @@ func (d *Daemon) updateTo(version string) {
 	}
 	go func() {
 		defer d.updating.Store(false)
-		if d.services.UpdateTo(d.appServer, version, d.ServerKey()) {
+		if d.services.UpdateTo(d.appServer, version, d.ServerPublicKey()) {
 			d.life.End(lifecycle.Updating)
 		}
 	}()
 }
 
-// ServerKey is the key this Device takes updates signed with, empty when it
+// ServerPublicKey is the key this Device takes updates signed with, empty when it
 // holds none yet.
-func (d *Daemon) ServerKey() string {
-	if k := d.serverKey.Load(); k != nil {
+func (d *Daemon) ServerPublicKey() string {
+	if k := d.serverPublicKey.Load(); k != nil {
 		return *k
 	}
 	return ""
 }
 
-// learnServerKey is the key the app server said as it took the connect,
+// learnServerPublicKey is the key the app server said as it took the connect,
 // taken only by a Device that holds none: one that joined before keys were
 // given at joining. A Device that holds one keeps it, whatever is said, so an
 // app server it did not join cannot sign its updates. An install writes it
 // beside its key.
-func (d *Daemon) learnServerKey(key string) {
-	if key == "" || d.ServerKey() != "" {
+func (d *Daemon) learnServerPublicKey(key string) {
+	if key == "" || d.ServerPublicKey() != "" {
 		return
 	}
-	d.serverKey.Store(&key)
+	d.serverPublicKey.Store(&key)
 	if d.installed && !d.isSession() {
 		if err := d.store.Save(d.held(), d.seed); err != nil {
-			audit.System("Error: Could not keep the server key: " + audit.OneLine(err.Error(), 200) + ".")
+			audit.System("Error: Could not keep the server public key: " + audit.OneLine(err.Error(), 200) + ".")
 		}
 	}
 }
@@ -766,8 +765,8 @@ func (d *Daemon) SetSwitch(change func(*policy.File)) {
 func (d *Daemon) AppServer() string { return d.appServer }
 
 // held is what this Device keeps on disk once installed.
-func (d *Daemon) held() host.Credentials {
-	return host.Credentials{DeviceID: d.deviceID, AppServer: d.appServer, ServerKey: d.ServerKey()}
+func (d *Daemon) held() host.Config {
+	return host.Config{DeviceID: d.deviceID, AppServer: d.appServer, ServerPublicKey: d.ServerPublicKey()}
 }
 
 // installAsked is Install, pressed on this session's Connect page once the

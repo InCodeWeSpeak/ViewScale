@@ -3,6 +3,7 @@ package routes_test
 import (
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestRoutedDevice(t *testing.T) {
@@ -92,7 +93,6 @@ func TestRoutedPushed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.next("policy.set")
 	carried := func() []any {
 		t.Helper()
 		return d.next("routed.set").Params["devices"].([]any)
@@ -100,6 +100,7 @@ func TestRoutedPushed(t *testing.T) {
 	if n := len(carried()); n != 0 {
 		t.Fatalf("carries %d on connect", n)
 	}
+	d.next("policy.set")
 	var policy string
 	w.db.QueryRow("SELECT policy_id FROM devices WHERE id=?", route).Scan(&policy)
 	w.want(204, "", o, "PATCH", w.path("/policies/"+policy), map[string]any{"route": "prompt"})
@@ -119,4 +120,76 @@ func TestRoutedPushed(t *testing.T) {
 	if n := len(carried()); n != 0 {
 		t.Fatalf("carries %d once archived", n)
 	}
+}
+
+// An Appliance's Policy is offered under its hash, and the Appliance reads as
+// holding it only once its Routing Device says it does: a Device not taking
+// updates keeps the one it holds, and the Appliance reads as stale. Get Policy
+// has its Appliances sent again before its own Policy.
+func TestApplianceHoldsWhatItsRouteSays(t *testing.T) {
+	w := newWorld(t)
+	o := w.owner
+	srv := httptest.NewServer(w.h)
+	defer srv.Close()
+	route, key := w.joined(srv)
+	d, _, err := connectDaemon(t, srv, route, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.next("routed.set")
+	d.next("policy.set")
+	var policy string
+	w.db.QueryRow("SELECT policy_id FROM devices WHERE id=?", route).Scan(&policy)
+	w.want(204, "", o, "PATCH", w.path("/policies/"+policy), map[string]any{"route": "allow"})
+	d.next("policy.set")
+	other := w.want(201, "", o, "POST", w.path("/policies"), map[string]any{"name": "appliances"})["id"].(string)
+	id := w.want(201, "", o, "POST", w.path("/devices"), map[string]any{"name": "switch", "route_id": route, "address": "10.0.0.5", "protocol": "ssh", "policy_id": other})["id"].(string)
+	list := d.next("routed.set").Params["devices"].([]any)
+	first, _ := list[0].(map[string]any)["hash"].(string)
+	var want string
+	w.db.QueryRow("SELECT hash FROM policies WHERE id=?", other).Scan(&want)
+	if first == "" || first != want {
+		t.Fatalf("offered under %q, its Policy is %q", first, want)
+	}
+	compliant := func() any {
+		t.Helper()
+		for _, x := range w.want(200, "", o, "GET", w.path("/devices"), nil)["devices"].([]any) {
+			if r := x.(map[string]any); r["id"] == id {
+				return r["compliant"]
+			}
+		}
+		return nil
+	}
+	settled := func(want float64) {
+		t.Helper()
+		for i := 0; i < 100 && compliant() != want; i++ {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if got := compliant(); got != want {
+			t.Fatalf("compliant %v, wanted %v", got, want)
+		}
+	}
+	// Nothing said yet: nothing held.
+	settled(0)
+	say := func(hash string) {
+		d.say(map[string]any{"jsonrpc": "2.0", "method": "policy.state", "params": map[string]any{
+			"hash": nil, "accepts_updates": false, "compliant": false, "appliances": map[string]any{id: hash}}})
+	}
+	say(first)
+	settled(1)
+
+	// Edited while its route takes no updates: offered, kept, stale.
+	w.want(204, "", o, "PATCH", w.path("/policies/"+other), map[string]any{"person_commands": "off"})
+	if hash := d.next("routed.set").Params["devices"].([]any)[0].(map[string]any)["hash"]; hash == first {
+		t.Fatal("offered under the same hash once edited")
+	}
+	say(first)
+	settled(0)
+
+	// Get Policy: the Appliances again, then the Device's own.
+	d.say(map[string]any{"jsonrpc": "2.0", "method": "policy.get", "params": map[string]any{}})
+	again := d.next("routed.set").Params["devices"].([]any)[0].(map[string]any)["hash"].(string)
+	d.next("policy.set")
+	say(again)
+	settled(1)
 }

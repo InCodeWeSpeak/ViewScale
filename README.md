@@ -30,6 +30,15 @@ Everything lives in `/data`. Back it up whole.
 | `server.key` | Encrypts SSO and TOTP secrets in the database and signs device updates. Lose it and every device must be reinstalled and every TOTP enrolled again. |
 | `tls/` | Self-signed certificate, when you give none. |
 
+Each device keeps its own folder: `/var/lib/viewscale/<id>/` on Linux, `%ProgramData%\ViewScale\<id>\` on Windows.
+
+| Path | What |
+| --- | --- |
+| `config.json` | The device: app server, ID, its private key, the server's public key, its Policy and the Policy updates switch. |
+| `appliances/<id>/config.json` | Each appliance it routes: address, port, protocol, its Policy and its SSH host key. Policy updates off keeps these Policies too. |
+| `appliances/<id>/profile/` | A web appliance's browser profile, its sign-ins in it. |
+| `audit.log` | What was done on the device. Uninstalling removes the rest and keeps this. |
+
 ## Hardening
 
 Block every path behind your proxy's sign-in, such as a Cloudflare Access application on the whole hostname. Then bypass only the paths for the features you use from outside:

@@ -93,8 +93,8 @@ func DaemonDeviceCreate(ctx context.Context, db *sql.DB, m DaemonDeviceNew) erro
 // DaemonDevice is a Device as its socket reads it.
 type DaemonDevice struct {
 	ID, PublicKey string
-	PolicyID          sql.NullString
-	Archived          sql.NullInt64
+	PolicyID      sql.NullString
+	Archived      sql.NullInt64
 }
 
 // DaemonDeviceOf is the Device id, or nil.

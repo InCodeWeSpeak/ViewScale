@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 )
 
-// systemRoot holds the installs' credentials, Policy and log, one folder a
+// systemRoot holds the installs' config.json, Appliances and log, one folder a
 // Device; their copies of this program are under ProgramRoot.
 func systemRoot() string { return "/var/lib/viewscale" }
 

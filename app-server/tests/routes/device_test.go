@@ -1,13 +1,13 @@
 package routes_test
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/app-server/src/common"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/app-server/src/common"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -170,6 +170,12 @@ func TestADeviceFromJoinToGone(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Told what it carries, which is nothing, before its own Policy: a Device
+	// that pressed Get Policy takes its Appliances' until it takes its own.
+	if routed := d.next("routed.set"); len(routed.Params["devices"].([]any)) != 0 {
+		t.Fatalf("routed.set said %v", routed.Params)
+	}
+
 	// Offered its Policy; its answer is what it holds, and it then reads as
 	// compliant.
 	offer := d.next("policy.set")
@@ -188,11 +194,6 @@ func TestADeviceFromJoinToGone(t *testing.T) {
 	}
 	if !compliant() {
 		t.Fatal("the Device does not read as holding its Policy")
-	}
-
-	// Told what it carries, which is nothing.
-	if routed := d.next("routed.set"); len(routed.Params["devices"].([]any)) != 0 {
-		t.Fatalf("routed.set said %v", routed.Params)
 	}
 
 	// A ping is answered.
@@ -311,7 +312,7 @@ func TestConnectSaysTheRelease(t *testing.T) {
 
 // A Device is given the app server's server key as it joins, and again as
 // it connects, for one that joined before keys were given.
-func TestDeviceIsGivenTheServerKey(t *testing.T) {
+func TestDeviceIsGivenTheServerPublicKey(t *testing.T) {
 	w := newWorld(t)
 	srv := httptest.NewServer(w.h)
 	defer srv.Close()
@@ -320,16 +321,16 @@ func TestDeviceIsGivenTheServerKey(t *testing.T) {
 	out := w.want(200, "", "", "POST", "/daemon", map[string]any{
 		"code": code, "installed": true, "hostname": "desk", "os": "linux", "arch": "amd64", "publicKey": b64.EncodeToString(pub),
 	})
-	if out["serverKey"] != w.release || w.release == "" {
-		t.Fatalf("joined with server key %v, wanted %q", out["serverKey"], w.release)
+	if out["serverPublicKey"] != w.release || w.release == "" {
+		t.Fatalf("joined with server key %v, wanted %q", out["serverPublicKey"], w.release)
 	}
 	d, res, err := connectDaemon(t, srv, out["deviceId"].(string), priv)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.c.Close(websocket.StatusNormalClosure, "")
-	if got := res.Header.Get("X-ViewScale-Server-Key"); got != w.release {
-		t.Fatalf("X-ViewScale-Server-Key %q, wanted %q", got, w.release)
+	if got := res.Header.Get("X-ViewScale-Server-Public-Key"); got != w.release {
+		t.Fatalf("X-ViewScale-Server-Public-Key %q, wanted %q", got, w.release)
 	}
 }
 

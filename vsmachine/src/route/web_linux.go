@@ -104,9 +104,12 @@ func nobody() (uint32, uint32, error) {
 	return uint32(uid), uint32(gid), nil
 }
 
-// openToBrowser gives dir to the account the browser runs as. The folder it
-// sits in is root's, made 0700 with it, so nobody is let through it to reach
-// dir, without being able to list what else is there.
+// openToBrowser gives dir to the account the browser runs as. Every folder
+// above it that only root may pass through -- the Appliance's own, the
+// appliances folder and the Device's, which are made 0700 -- is opened to
+// passing through (0711) and nothing more: nobody can reach dir without being
+// able to list what else is there, and every file beside it is root's, 0600.
+// The first folder up that anybody may pass through already ends it.
 func openToBrowser(dir string) error {
 	if os.Geteuid() != 0 {
 		return nil
@@ -115,8 +118,17 @@ func openToBrowser(dir string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Chmod(filepath.Dir(dir), 0o711); err != nil {
-		return err
+	for up := filepath.Dir(dir); up != filepath.Dir(up); up = filepath.Dir(up) {
+		info, err := os.Stat(up)
+		if err != nil {
+			return err
+		}
+		if info.Mode().Perm()&0o001 != 0 {
+			break
+		}
+		if err := os.Chmod(up, info.Mode().Perm()|0o011); err != nil {
+			return err
+		}
 	}
 	return os.Chown(dir, int(uid), int(gid))
 }

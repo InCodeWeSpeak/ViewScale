@@ -11,7 +11,7 @@ import (
 // ---- which install this is ----
 //
 // A computer holds any number of Devices, each installed apart from the others: its own copy of this program, its own
-// service, and its own directory of credentials, Policy and log, all named
+// service, and its own directory of config.json, Appliances and log, all named
 // after its Device's ID, which never changes. Which one a copy is comes from
 // the folder it runs from -- <root>/<device>/ -- or from --device, which an
 // install passes to what it starts; a copy that is not installed yet learns it
@@ -56,7 +56,7 @@ func SystemDir() string {
 }
 
 // InstalledDevices is every Device installed on this computer, by its
-// service or the credentials kept for it.
+// service or the config.json kept for it.
 // InstalledServices is serviceInstalls, held where a test can stand in for it.
 var InstalledServices = serviceInstalls
 
@@ -77,7 +77,7 @@ func InstalledDevices() []string {
 			if !entry.IsDir() || seen[entry.Name()] {
 				continue
 			}
-			if _, err := os.Stat(filepath.Join(root, entry.Name(), "credentials.json")); err == nil {
+			if _, err := os.Stat(filepath.Join(root, entry.Name(), ConfigFile)); err == nil {
 				seen[entry.Name()] = true
 				devices = append(devices, entry.Name())
 			}

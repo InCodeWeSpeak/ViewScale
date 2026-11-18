@@ -41,11 +41,11 @@ func newWorld(t *testing.T, args ...string) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, cfg.ServerKey, err = common.ServerKeyIn(t.TempDir()); err != nil {
+	if _, cfg.ServerPrivateKey, err = common.ServerKeyIn(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	w := &world{t: t, db: db, h: routes.NewServer(cfg, db, files, noMail{}, slog.New(slog.NewTextHandler(io.Discard, nil))), cookies: map[string]string{},
-		release: common.ServerPublic(cfg.ServerKey)}
+		release: common.ServerPublicKey(cfg.ServerPrivateKey)}
 	now := time.Now().Unix()
 	// The first start makes the owner; the member is added by them.
 	if _, err := routes.Bootstrap(t.Context(), db, cfg.AdminEmail, "a long enough password"); err != nil {

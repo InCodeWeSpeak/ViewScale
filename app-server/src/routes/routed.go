@@ -156,6 +156,11 @@ func (m *Devices) changeRouted(ctx context.Context, c *common.Caller, row *commo
 		return err
 	}
 	p.Put("route_id", t.route)
+	// What the Policy held for it is, is the carrying Device's to say: one
+	// carried by another holds nothing yet.
+	if t.route != had.route {
+		p.Put("policy_hash", nil)
+	}
 	p.Put("address", t.address)
 	p.Put("hostname", t.address)
 	p.Put("port", t.port)
