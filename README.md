@@ -55,7 +55,7 @@ Every route checks its own credentials: members sign in (password or SSO, then 2
 
 ### Example: Cloudflare Access
 
-Require a sign-in on the core route:
+Require a sign-in on the core route, or restrict it to your network or VPN:
 
 | Feature | Restrict |
 | --- | --- |
