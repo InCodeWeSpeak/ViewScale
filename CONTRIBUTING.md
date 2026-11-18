@@ -9,3 +9,12 @@ first pull request: post the comment it gives, and that signature covers
 every pull request after. The
 agreement lets InCodeWeSpeak publish your contribution under the AGPL and in
 a commercial edition of ViewScale, while you keep your copyright.
+
+## Develop
+
+```bash
+cd app-server
+ADMIN_PASSWORD=change-me go run . -data ../.tmp/data -web ../web -dl ../vsmachine/dl -admin-email you@example.com
+```
+
+Bump `VERSION` with every change to the daemon or app server.

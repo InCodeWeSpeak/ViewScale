@@ -20,18 +20,30 @@ Open `https://localhost:8080`.
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Mail for 2FA codes. |
 | `STUN_URLS` | STUN servers for direct connections. |
 
-## Back up
+## Data
 
-`/data`. Losing `server.key` means every device must be reinstalled.
+Everything lives in `/data`. Back it up whole.
 
-## Develop
+| Path | What |
+| --- | --- |
+| `app-server.db` | Database. |
+| `seal.key` | Encrypts SSO and TOTP secrets in the database. |
+| `server.key` | Signs device updates. Lose it and every device must be reinstalled. |
+| `tls/` | Self-signed certificate, when you give none. |
+| `release/` | Signed update manifest, rebuilt at each start. |
 
-```bash
-cd app-server
-go run . -data ../.tmp/data -web ../web -dl ../vsmachine/dl -admin-email you@example.com
-```
+## Hardening
 
-Set `ADMIN_PASSWORD` first. Bump `VERSION` with every change to the daemon or app server.
+Expose to the internet only what you use:
+
+| Path | Needed by |
+| --- | --- |
+| `/daemon/*` | Devices outside your network. |
+| `/mcp/*`, `/.well-known/*` | Cloud MCP clients (Claude.ai, ChatGPT). |
+
+Keep the rest (web app, `/api/*`) on your network, a VPN or behind your proxy's sign-in. Guests invited from outside need it too.
+
+Devices accept any certificate, so anyone on the network path can impersonate the server to them.
 
 ## License
 
