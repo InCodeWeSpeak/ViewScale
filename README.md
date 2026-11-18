@@ -53,9 +53,7 @@ Every route checks its own credentials: members sign in (password or SSO, then 2
 | MCP clients | `/mcp/*`, `/.well-known/*` |
 | Guest invites | `/guest/*`, `/api/devices*`, `/js/*`, `/css/*` |
 
-### Harden public routes
-
-Restrict everything behind your proxy's sign-in, such as Cloudflare Access:
+### Example: Cloudflare Access
 
 | Feature | Restrict |
 | --- | --- |
@@ -68,10 +66,6 @@ Then bypass only the features used from outside:
 | Devices | `/daemon/*` |
 | MCP clients | `/mcp/*`, `/.well-known/*` |
 | Guest invites | `/guest/*`, `/api/devices*`, `/js/*`, `/css/*` |
-
-Members pass the proxy's sign-in, then ViewScale's.
-
-Devices accept any certificate, so anyone on the network path can impersonate the server to them.
 
 ## License
 
