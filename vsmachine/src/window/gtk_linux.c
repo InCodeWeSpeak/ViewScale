@@ -10,7 +10,7 @@
 //
 // The window is laid out as on Windows: who is connected across the top, the
 // question card under it, the conversation, the allowed-for-the-session bar and the
-// message box, with the list of everybody and the closing sheet over the top.
+// message box, with the list of everybody over the top.
 // How it looks is a style sheet chat_linux.go hands over, in a light and a
 // dark version; which one is in force follows the desktop.
 //
@@ -33,7 +33,7 @@
 // What happens in the window, and the parts Go puts the keyboard on, by the
 // numbers chat_linux.go uses.
 enum {
-	VS_SEND = 1, VS_DENY, VS_ALLOW, VS_SESSION, VS_PEOPLE, VS_STOP, VS_KEEP, VS_END, VS_SAY,
+	VS_SEND = 1, VS_DENY, VS_ALLOW, VS_SESSION, VS_PEOPLE, VS_STOP, VS_SAY,
 	VS_CLOSED = 100, VS_IDLE, VS_TICK, VS_THEME
 };
 
@@ -168,7 +168,6 @@ static void *card, *card_icon, *card_title, *card_chip, *card_who, *card_command
 static void *chat_stack, *chat_scroll, *chat_list;
 static void *allowed;
 static void *entry, *send_button;
-static void *sheet, *sheet_keep;
 // Whether the conversation is kept at its newest line: it is until somebody
 // scrolls up, and again when they scroll back down.
 static int pinned = 1;
@@ -309,7 +308,7 @@ static int on_delete(void *widget, void *event, void *data) {
 	(void)event;
 	(void)data;
 	goGtkEvent(VS_CLOSED);
-	// The window stays: Go hides it, or opens the sheet.
+	// The window stays: Go hides it.
 	return 1;
 }
 
@@ -452,7 +451,7 @@ static void on_list_scrolled(void *adjustment, void *data) {
 }
 
 // vsgtk_build makes the window, hidden, with the card, the list of everybody,
-// the allowed-for-the-session bar and the sheet hidden in it. Its words are put in
+// the allowed-for-the-session bar hidden in it. Its words are put in
 // from Go.
 void vsgtk_build(const char *title, const char *css) {
 	void *provider = p_gtk_css_provider_new();
@@ -596,28 +595,10 @@ void vsgtk_build(const char *title, const char *css) {
 	p_gtk_container_add(people, people_rows);
 	p_gtk_overlay_add_overlay(overlay, people);
 
-	// "End the session?" over everything, the window dimmed behind it.
-	sheet = box(VERTICAL, 0, "dim");
-	void *panel = box(VERTICAL, 12, "sheet");
-	p_gtk_widget_set_valign(panel, ALIGN_END);
-	p_gtk_widget_set_vexpand(panel, 1);
-	void *question = label("sheet-title", 0);
-	p_gtk_label_set_text(question, "End the session?");
-	p_gtk_box_pack_start(panel, question, 0, 1, 0);
-	void *choices = box(HORIZONTAL, 8, NULL);
-	p_gtk_box_set_homogeneous(choices, 1);
-	sheet_keep = button("Keep open", "b", VS_KEEP);
-	p_gtk_box_pack_start(choices, sheet_keep, 1, 1, 0);
-	p_gtk_box_pack_start(choices, button("End session", "b danger", VS_END), 1, 1, 0);
-	p_gtk_box_pack_start(panel, choices, 0, 1, 0);
-	p_gtk_box_pack_start(sheet, panel, 1, 1, 0);
-	p_gtk_overlay_add_overlay(overlay, sheet);
-
 	p_gtk_widget_show_all(overlay);
 	p_gtk_widget_hide(card);
 	p_gtk_widget_hide(allowed);
 	p_gtk_widget_hide(people);
-	p_gtk_widget_hide(sheet);
 	p_gtk_widget_hide(strip_more);
 	p_gtk_widget_hide(strip_badge);
 	// The card's countdown, five times a second so its bar drains smoothly.
@@ -846,17 +827,8 @@ void vsgtk_allowed(int shown) {
 
 void vsgtk_send(int enabled) { p_gtk_widget_set_sensitive(send_button, enabled); }
 
-void vsgtk_sheet(int shown) {
-	if (shown) {
-		p_gtk_widget_show(sheet);
-		p_gtk_widget_grab_focus(sheet_keep);
-	} else {
-		p_gtk_widget_hide(sheet);
-	}
-}
-
 void vsgtk_focus(int which) {
-	void *to = which == VS_DENY ? card_deny : which == VS_KEEP ? sheet_keep : entry;
+	void *to = which == VS_DENY ? card_deny : entry;
 	p_gtk_widget_grab_focus(to);
 	// Deny's ring shows whether the window was last used with the keyboard or
 	// the mouse.

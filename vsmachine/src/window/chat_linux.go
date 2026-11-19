@@ -4,8 +4,8 @@ package window
 
 import (
 	"context"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"html"
 	"runtime"
 	"strings"
@@ -38,9 +38,7 @@ const (
 	gtkSession = 4
 	gtkPeople  = 5
 	gtkStop    = 6
-	gtkKeep    = 7
-	gtkEnd     = 8
-	gtkSay     = 9
+	gtkSay     = 7
 	gtkClosed  = 100
 	gtkIdle    = 101
 	gtkTick    = 102
@@ -76,7 +74,6 @@ type chatWindow struct {
 	drawn   string
 	cardFor string
 	popUp   bool
-	sheetUp bool
 }
 
 var TheChatWindow = &chatWindow{}
@@ -186,15 +183,6 @@ func (w *chatWindow) event(what int) {
 				w.took(reply)
 			}
 		}()
-	case gtkKeep:
-		w.sheetUp = false
-		gtkSheet(false)
-		w.focus()
-	case gtkEnd:
-		theBar.Closed(w.ask)
-		w.sheetUp = false
-		gtkSheet(false)
-		go theUI.ctl.End()
 	case gtkClosed:
 		w.close()
 	}
@@ -385,12 +373,10 @@ func (w *chatWindow) countdownTo(a *BarAsk, deadline time.Time) {
 	gtkTimer(left(a, deadline), time.Until(deadline) <= barLow, Remaining(deadline))
 }
 
-// focus gives the keyboard to Keep open while the sheet is up, to Deny while
-// a question is, and to the box somebody types in otherwise.
+// focus gives the keyboard to Deny while a question is up, and to the box
+// somebody types in otherwise.
 func (w *chatWindow) focus() {
 	switch {
-	case w.sheetUp:
-		gtkFocus(gtkKeep)
 	case w.ask != nil:
 		gtkFocus(gtkDeny)
 	default:
@@ -421,7 +407,7 @@ func (w *chatWindow) close() {
 	if w.session {
 		theBar.Closed(w.ask)
 		gtkHide()
-		go theUI.ctl.End()
+		go endSession()
 		return
 	}
 	theBar.Closed(w.ask)

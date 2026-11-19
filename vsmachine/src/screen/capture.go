@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"image"
 	"slices"
+	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
 // grabber is where raw desktop pixels come from.
@@ -33,7 +35,16 @@ type ScreenCapturer struct {
 	// role is what this process is: the computer's service grabs the seat from
 	// outside it.
 	role role.Role
+	// failing is when grabs began to fail, and retry when the next is tried
+	// after wait: a source that will not come back is tried less and less
+	// often, and given up on after GrabGiveUp.
+	failing, retry time.Time
+	wait           time.Duration
 }
+
+// GrabGiveUp is how long the screen may go without a grab before the capture
+// fails and its viewers are told. A sign-out's gap is seconds.
+const GrabGiveUp = 30 * time.Second
 
 // NewLocalCapturer is this process's own capture of the screen: its session's,
 // or, for the computer's service on Linux, the seat's over X.
@@ -121,10 +132,15 @@ func (c *ScreenCapturer) rebuild() error {
 // computer's Device reopens across that gap rather than failing, so a viewer
 // keeps the session and watches the login screen appear instead of having to
 // reconnect. A reopen that cannot find a screen yet is nothing changed, and
-// tried again at the next grab.
+// tried again later, until GrabGiveUp.
 func (c *ScreenCapturer) Next() ([]int, bool, error) {
-	if c.source == nil && c.rebuild() != nil {
-		return nil, false, nil
+	if c.source == nil {
+		if time.Now().Before(c.retry) {
+			return nil, false, nil
+		}
+		if err := c.rebuild(); err != nil {
+			return c.failed(err)
+		}
 	}
 	pixels, err := c.source.Grab()
 	if err != nil {
@@ -133,8 +149,9 @@ func (c *ScreenCapturer) Next() ([]int, bool, error) {
 		// channel watching this screen.
 		c.source.Release()
 		c.source = nil
-		return nil, false, nil
+		return c.failed(err)
 	}
+	c.failing, c.wait = time.Time{}, 0
 	if c.held == nil {
 		c.prime(pixels)
 	}
@@ -144,6 +161,23 @@ func (c *ScreenCapturer) Next() ([]int, bool, error) {
 		return nil, true, nil
 	}
 	return changed, false, nil
+}
+
+// failed is a grab that did not happen: nothing changed, the next tried after
+// a wait twice the last, up to two seconds, and the capture failed once grabs
+// have failed for GrabGiveUp.
+func (c *ScreenCapturer) failed(err error) ([]int, bool, error) {
+	now := time.Now()
+	if c.failing.IsZero() {
+		c.failing = now
+	}
+	if now.Sub(c.failing) >= GrabGiveUp {
+		c.failing, c.wait = time.Time{}, 0
+		return nil, false, wire.Failed("screen_failed", "Screen capture", err.Error())
+	}
+	c.wait = min(max(2*c.wait, 100*time.Millisecond), 2*time.Second)
+	c.retry = now.Add(c.wait)
+	return nil, false, nil
 }
 
 // Picture is these tiles of the newest grab, or the whole of it, encoded: one

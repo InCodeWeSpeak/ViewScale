@@ -73,6 +73,9 @@ static int g_w, g_h;
 static unsigned char *g_buf;
 static int g_buflen;
 static int g_have;
+// g_dead is the stream ended or failed: the compositor's session went, so the
+// last frame is no longer the screen.
+static int g_dead;
 
 // The negotiated format arrives here; ask for shared-memory buffers so
 // MAP_BUFFERS gives a CPU pointer rather than a GPU handle nothing here can read.
@@ -112,8 +115,12 @@ static void on_process(void *data) {
 	pw_stream_queue_buffer(g_stream, pb);
 }
 
+static void on_state_changed(void *data, enum pw_stream_state old, enum pw_stream_state state, const char *error) {
+	if (state == PW_STREAM_STATE_ERROR || (state == PW_STREAM_STATE_UNCONNECTED && old != PW_STREAM_STATE_UNCONNECTED)) g_dead = 1;
+}
+
 static const struct pw_stream_events stream_events = {
-	PW_VERSION_STREAM_EVENTS, .param_changed = on_param_changed, .process = on_process,
+	PW_VERSION_STREAM_EVENTS, .state_changed = on_state_changed, .param_changed = on_param_changed, .process = on_process,
 };
 
 static int vs_pw_start(uint32_t node_id) {
@@ -151,6 +158,7 @@ static int vs_pw_start(uint32_t node_id) {
 static int vs_pw_w() { return g_w; }
 static int vs_pw_h() { return g_h; }
 static int vs_pw_have() { return g_have; }
+static int vs_pw_dead() { return g_dead; }
 
 // vs_pw_grab copies the newest frame out under the loop lock, so a frame being
 // written on the PipeWire thread is never read half-updated.
@@ -172,7 +180,7 @@ static void vs_pw_stop() {
 	if (g_core) { pw_core_disconnect(g_core); g_core = NULL; }
 	if (g_ctx) { pw_context_destroy(g_ctx); g_ctx = NULL; }
 	if (g_loop) { pw_thread_loop_destroy(g_loop); g_loop = NULL; }
-	free(g_buf); g_buf = NULL; g_buflen = 0; g_w = g_h = g_have = 0;
+	free(g_buf); g_buf = NULL; g_buflen = 0; g_w = g_h = g_have = g_dead = 0;
 }
 */
 import "C"
@@ -216,7 +224,9 @@ func (g *pipewireGrabber) Origin() (int, int, int, int) { return 0, 0, g.w, g.h 
 func (g *pipewireGrabber) Grab() ([]byte, error) {
 	// A resized desktop renegotiates the format; a changed size reads as access
 	// lost so the capture rebuilds at the new size.
-	if int(C.vs_pw_w()) != g.w || int(C.vs_pw_h()) != g.h {
+	// A stream that ended reads the same, so a session gone is not shown
+	// as its last frame.
+	if C.vs_pw_dead() != 0 || int(C.vs_pw_w()) != g.w || int(C.vs_pw_h()) != g.h {
 		return nil, bridge.ErrAccessLost
 	}
 	n := int(C.vs_pw_grab((*C.uchar)(unsafe.Pointer(&g.buf[0])), C.int(len(g.buf))))

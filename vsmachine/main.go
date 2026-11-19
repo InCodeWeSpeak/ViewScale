@@ -2,14 +2,14 @@
 package main
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/direct"
 	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/direct"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -19,8 +19,8 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/children"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/device"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
@@ -86,6 +86,7 @@ func main() {
 	switch command {
 	case "":
 		if *detached {
+			go endEarly()
 			os.Exit(install.RunDetached(serve))
 		} else {
 			windowMode(*appServer, *code)
@@ -126,6 +127,14 @@ var kids = children.New()
 
 // stop says why nothing more can be done, and ends the process. Only main
 // ends the process.
+// endEarly stops the process when its window closes before the session joined:
+// there is no Device to end.
+func endEarly() {
+	if why, ok := <-window.EndedEarly(); ok {
+		stop(why)
+	}
+}
+
 func stop(why string) {
 	fmt.Fprintln(os.Stderr, why)
 	os.Exit(1)
@@ -165,12 +174,7 @@ func windowMode(appServer, code string) {
 		installFromWindow(appServer, code)
 		return
 	}
-	// The window closed before the session joined: there is no Device to end.
-	go func() {
-		if why, ok := <-window.EndedEarly(); ok {
-			stop(why)
-		}
-	}()
+	go endEarly()
 	if !window.Consent() {
 		stop("Nothing was allowed, so nothing is running.")
 	}
@@ -437,9 +441,9 @@ func enrol(keys host.Store, appServer, code string, installed bool) (*host.Confi
 	}
 	defer response.Body.Close()
 	var joined struct {
-		DeviceID   string `json:"deviceId"`
+		DeviceID        string `json:"deviceId"`
 		ServerPublicKey string `json:"serverPublicKey"`
-		Error      string `json:"error"`
+		Error           string `json:"error"`
 	}
 	json.NewDecoder(response.Body).Decode(&joined)
 	if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusCreated {

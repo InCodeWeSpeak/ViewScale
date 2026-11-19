@@ -2,6 +2,7 @@ package install
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -24,8 +25,10 @@ import (
 // install is running in. A computer with no desktop at all -- a server run from a
 // shell -- has no console to set up, so only its sleep is turned off.
 func configureConsole() {
+	var changed consoleChanges
+	defer changed.save()
 	if !host.HasDesktop() {
-		maskSleep()
+		changed.maskSleep()
 		fmt.Println("No desktop: commands and files only.")
 		return
 	}
@@ -34,25 +37,118 @@ func configureConsole() {
 	}
 	onXorg := false
 	if conf := gdmConf(); conf != "" {
-		if err := setINIKey(conf, "daemon", "WaylandEnable", "false"); err == nil {
+		if changed.setKey(conf, "daemon", "WaylandEnable", "false") == nil {
 			onXorg = true
 		}
 	}
 	if u := consoleUser(); u != "" {
 		path := "/var/lib/AccountsService/users/" + u
-		setINIKey(path, "User", "Session", "gnome-xorg")
-		setINIKey(path, "User", "XSession", "gnome-xorg")
+		changed.setKey(path, "User", "Session", "gnome-xorg")
+		changed.setKey(path, "User", "XSession", "gnome-xorg")
 	}
-	maskSleep()
+	changed.maskSleep()
 	if onXorg {
 		// It also does not lock its screen on idle. A locked screen blocks the
 		// desktop, and an auto-logged-in user with no password could never unlock it.
-		disableScreenLock()
+		changed.disableScreenLock()
 		switched = true
 		fmt.Println("Console access set up (Xorg). Reboot to apply.")
 	} else {
 		fmt.Println("No GDM found; console access needs an Xorg login.")
 	}
+}
+
+// consoleChanges is what console setup changed on the computer, kept so
+// uninstall puts back exactly that: only what was not so already. It is the
+// computer's, not one install's, so it is put back when the last install goes.
+type consoleChanges struct {
+	// Masked is the sleep targets this masked.
+	Masked []string `json:"masked,omitempty"`
+	// Keys is each INI key set, with the line it replaced ("" for none).
+	Keys []keyChange `json:"keys,omitempty"`
+	// Profile is the dconf profile line added, and whether the file was made.
+	Profile, ProfileMade bool `json:",omitempty"`
+	// Dconf is the screen lock default written, and whether its folder was made.
+	Dconf, DconfDirMade bool `json:",omitempty"`
+}
+
+type keyChange struct {
+	Path, Section, Key, Was string
+	Made                    bool `json:",omitempty"`
+}
+
+// consoleRecord is where consoleChanges is kept.
+func consoleRecord() string { return filepath.Join(host.SystemRoot(), "console.json") }
+
+// save adds what this install changed to what earlier ones did.
+func (c consoleChanges) save() {
+	if len(c.Masked) == 0 && len(c.Keys) == 0 && !c.Profile && !c.Dconf {
+		return
+	}
+	var all consoleChanges
+	if data, err := os.ReadFile(consoleRecord()); err == nil {
+		json.Unmarshal(data, &all)
+	}
+	all.Masked = append(all.Masked, c.Masked...)
+	all.Keys = append(all.Keys, c.Keys...)
+	all.Profile, all.ProfileMade = all.Profile || c.Profile, all.ProfileMade || c.ProfileMade
+	all.Dconf, all.DconfDirMade = all.Dconf || c.Dconf, all.DconfDirMade || c.DconfDirMade
+	data, _ := json.Marshal(all)
+	os.MkdirAll(filepath.Dir(consoleRecord()), 0o755)
+	os.WriteFile(consoleRecord(), data, 0o644)
+}
+
+// restoreConsole puts back what console setup changed, once no install is
+// left that relies on it, in the reverse order it was changed.
+func restoreConsole() {
+	if len(host.InstalledServices()) > 0 {
+		return
+	}
+	data, err := os.ReadFile(consoleRecord())
+	if err != nil {
+		return
+	}
+	var c consoleChanges
+	json.Unmarshal(data, &c)
+	if c.Dconf {
+		os.Remove(dconfDefault)
+		if c.DconfDirMade {
+			os.Remove(filepath.Dir(dconfDefault))
+			os.Remove("/etc/dconf/db/local")
+		}
+	}
+	if c.ProfileMade {
+		os.Remove(dconfProfile)
+	} else if c.Profile {
+		if data, err := os.ReadFile(dconfProfile); err == nil {
+			os.WriteFile(dconfProfile, []byte(strings.Replace(string(data), dconfLocal+"\n", "", 1)), 0o644)
+		}
+	}
+	if c.Dconf || c.Profile {
+		exec.Command("dconf", "update").Run()
+	}
+	if len(c.Masked) > 0 {
+		exec.Command("systemctl", append([]string{"unmask"}, c.Masked...)...).Run()
+	}
+	for i := len(c.Keys) - 1; i >= 0; i-- {
+		k := c.Keys[i]
+		if k.Made {
+			os.Remove(k.Path)
+		} else {
+			editINIKey(k.Path, k.Section, k.Key, k.Was)
+		}
+	}
+	os.Remove(consoleRecord())
+}
+
+// setKey is setINIKey, noted.
+func (c *consoleChanges) setKey(path, section, key, value string) error {
+	set := key + "=" + value
+	was, made, err := editINIKey(path, section, key, set)
+	if err == nil && was != set {
+		c.Keys = append(c.Keys, keyChange{Path: path, Section: section, Key: key, Was: was, Made: made})
+	}
+	return err
 }
 
 // hasX11 is a desktop that can run an Xorg session at all. GNOME 50 -- Ubuntu
@@ -66,8 +162,15 @@ func hasX11() bool {
 }
 
 // maskSleep keeps an unattended computer reachable: it does not suspend itself.
-func maskSleep() {
-	exec.Command("systemctl", "mask", "sleep.target", "suspend.target", "hibernate.target", "hybrid-sleep.target").Run()
+func (c *consoleChanges) maskSleep() {
+	for _, target := range []string{"sleep.target", "suspend.target", "hibernate.target", "hybrid-sleep.target"} {
+		if out, _ := exec.Command("systemctl", "is-enabled", target).Output(); strings.TrimSpace(string(out)) == "masked" {
+			continue
+		}
+		if exec.Command("systemctl", "mask", target).Run() == nil {
+			c.Masked = append(c.Masked, target)
+		}
+	}
 }
 
 // disableScreenLock turns the GNOME screen lock and idle blanking off for every
@@ -75,25 +178,39 @@ func maskSleep() {
 // reachable and an auto-logged-in user with no password is never stranded at a
 // lock it cannot clear. A dconf default, not a per-user setting, because the
 // install may run before anyone has signed in; a person can still override it.
-func disableScreenLock() {
-	const profile = "/etc/dconf/profile/user"
-	if data, _ := os.ReadFile(profile); !strings.Contains(string(data), "system-db:local") {
+func (c *consoleChanges) disableScreenLock() {
+	data, err := os.ReadFile(dconfProfile)
+	if !strings.Contains(string(data), dconfLocal) {
 		s := string(data)
 		if s == "" {
 			s = "user-db:user\n"
 		} else if !strings.HasSuffix(s, "\n") {
 			s += "\n"
 		}
-		s += "system-db:local\n"
-		os.MkdirAll(filepath.Dir(profile), 0o755)
-		os.WriteFile(profile, []byte(s), 0o644)
+		s += dconfLocal + "\n"
+		os.MkdirAll(filepath.Dir(dconfProfile), 0o755)
+		if os.WriteFile(dconfProfile, []byte(s), 0o644) == nil {
+			c.Profile, c.ProfileMade = true, err != nil
+		}
 	}
-	os.MkdirAll("/etc/dconf/db/local.d", 0o755)
-	os.WriteFile("/etc/dconf/db/local.d/00-viewscale-console", []byte(
-		"[org/gnome/desktop/screensaver]\nlock-enabled=false\nidle-activation-enabled=false\n\n"+
-			"[org/gnome/desktop/session]\nidle-delay=uint32 0\n"), 0o644)
+	if _, err := os.Stat(dconfDefault); err != nil {
+		_, dirErr := os.Stat(filepath.Dir(dconfDefault))
+		os.MkdirAll(filepath.Dir(dconfDefault), 0o755)
+		if os.WriteFile(dconfDefault, []byte(
+			"[org/gnome/desktop/screensaver]\nlock-enabled=false\nidle-activation-enabled=false\n\n"+
+				"[org/gnome/desktop/session]\nidle-delay=uint32 0\n"), 0o644) == nil {
+			c.Dconf, c.DconfDirMade = true, dirErr != nil
+		}
+	}
 	exec.Command("dconf", "update").Run()
 }
+
+// The dconf files the screen lock default is in.
+const (
+	dconfProfile = "/etc/dconf/profile/user"
+	dconfLocal   = "system-db:local"
+	dconfDefault = "/etc/dconf/db/local.d/00-viewscale-console"
+)
 
 // gdmConfs are the files a GDM build reads its settings from: Debian's gdm3 reads
 // daemon.conf, Ubuntu's gdm3 custom.conf, in the same folder, and the others
@@ -137,50 +254,59 @@ func consoleUser() string {
 	return ""
 }
 
-// setINIKey ensures section/key=value in an INI-style file: it replaces the key
-// where it is already under that section (even commented out), adds it under the
-// section when it is missing, and creates the section or the file as needed. Only
-// that one key is touched; everything else stays as written.
-func setINIKey(path, section, key, value string) error {
+// editINIKey puts line in place of section/key in an INI-style file: it
+// replaces the key where it is already under that section (even commented
+// out), adds it under the section when it is missing, and creates the section
+// or the file as needed. An empty line takes the key out. Only that one key is
+// touched; everything else stays as written. It answers the line it replaced,
+// "" for none, and whether it made the file.
+func editINIKey(path, section, key, line string) (was string, made bool, err error) {
 	var lines []string
-	if data, err := os.ReadFile(path); err == nil && len(data) > 0 {
+	data, readErr := os.ReadFile(path)
+	if readErr == nil && len(data) > 0 {
 		lines = strings.Split(strings.TrimRight(string(data), "\n"), "\n")
 	}
 	header := "[" + section + "]"
 	want := strings.ToLower(key)
-	set := key + "=" + value
 	inSection, found, headerAt := false, false, -1
-	for i, raw := range lines {
+	kept := lines[:0:0]
+	for _, raw := range lines {
 		t := strings.TrimSpace(raw)
 		if strings.HasPrefix(t, "[") && strings.HasSuffix(t, "]") {
 			inSection = t == header
 			if inSection {
-				headerAt = i
+				headerAt = len(kept)
 			}
-			continue
-		}
-		if !inSection {
+			kept = append(kept, raw)
 			continue
 		}
 		body := strings.TrimSpace(strings.TrimLeft(t, "#"))
-		if eq := strings.Index(body, "="); eq >= 0 && strings.ToLower(strings.TrimSpace(body[:eq])) == want {
-			lines[i] = set
+		if eq := strings.Index(body, "="); inSection && eq >= 0 && strings.ToLower(strings.TrimSpace(body[:eq])) == want {
+			if !found {
+				was = raw
+			}
 			found = true
+			if line != "" {
+				kept = append(kept, line)
+			}
+			continue
 		}
+		kept = append(kept, raw)
 	}
-	if !found {
+	lines = kept
+	if !found && line != "" {
 		if headerAt >= 0 {
-			rest := append([]string{set}, lines[headerAt+1:]...)
+			rest := append([]string{line}, lines[headerAt+1:]...)
 			lines = append(lines[:headerAt+1:headerAt+1], rest...)
 		} else {
 			if len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) != "" {
 				lines = append(lines, "")
 			}
-			lines = append(lines, header, set)
+			lines = append(lines, header, line)
 		}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
+		return "", false, err
 	}
-	return os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+	return was, os.IsNotExist(readErr), os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 }

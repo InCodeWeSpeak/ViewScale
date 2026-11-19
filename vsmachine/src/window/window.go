@@ -643,7 +643,6 @@ const (
 	noMessages     = "No messages."
 	messageHint    = "Message"
 	temporaryBadge = "Temporary session"
-	endTitle       = "End the session?"
 	consentTitle   = "Allow remote control?"
 	consentFine    = "Closing the window ends it."
 )

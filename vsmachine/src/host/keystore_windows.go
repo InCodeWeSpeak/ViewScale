@@ -12,7 +12,7 @@ import (
 
 // systemRoot holds the installs' config.json, Appliances and log, one folder a
 // Device; their copies of this program are under ProgramRoot.
-func systemRoot() string {
+func SystemRoot() string {
 	data := os.Getenv("ProgramData")
 	if data == "" {
 		return ""

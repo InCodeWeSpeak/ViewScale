@@ -29,11 +29,16 @@ type Controls interface {
 	End()
 	Switches() policy.File
 	SetSwitch(change func(*policy.File))
-	// AppServer is the host the status line names.
-	AppServer() string
 	// WindowChat is the daemon as its chat window reaches it.
 	WindowChat() bridge.Chat
 }
+
+// endedEarly is a session closed before it joined: there is no Device to end,
+// so main ends the process with this line.
+var endedEarly = make(chan string, 1)
+
+// EndedEarly is said once a session's window is closed before it joined.
+func EndedEarly() <-chan string { return endedEarly }
 
 // asker names who is asking, as a question opens.
 func asker(q wire.Question) string {

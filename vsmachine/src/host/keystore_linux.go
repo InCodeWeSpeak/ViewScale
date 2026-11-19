@@ -8,7 +8,7 @@ import (
 
 // systemRoot holds the installs' config.json, Appliances and log, one folder a
 // Device; their copies of this program are under ProgramRoot.
-func systemRoot() string { return "/var/lib/viewscale" }
+func SystemRoot() string { return "/var/lib/viewscale" }
 
 // sessionRoot holds the temporary sessions' logs, one folder a Device, in the
 // home of the account the session runs as, read from the account rather than

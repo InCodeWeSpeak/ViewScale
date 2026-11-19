@@ -1,8 +1,8 @@
 package install
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"errors"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"runtime"
 	"strings"
 	"unsafe"
@@ -137,13 +137,19 @@ func runAsAdminWithCredentials(words, user, pass string) error {
 	defer windows.CloseHandle(pi.Process)
 	// Waited for, so a failure installing the service is reported rather than
 	// swallowed; the install says what it did over the socket, not in a console.
-	windows.WaitForSingleObject(pi.Process, 60000)
-	var code uint32
-	windows.GetExitCodeProcess(pi.Process, &code)
-	if code != 0 {
+	if !succeeded(pi.Process) {
 		return wire.Failed("elevation_failed", "Elevation", "service install failed")
 	}
 	return nil
+}
+
+// succeeded waits for the elevated copy to end and answers whether it ended
+// well. The wait has no limit: the prompt is answered by then, and a copy still
+// installing has not failed.
+func succeeded(process windows.Handle) bool {
+	windows.WaitForSingleObject(process, windows.INFINITE)
+	var code uint32
+	return windows.GetExitCodeProcess(process, &code) == nil && code == 0
 }
 
 var procShellExecuteExW = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW")
@@ -228,10 +234,7 @@ func runAsAdmin(words string) error {
 		return nil
 	}
 	defer windows.CloseHandle(info.process)
-	windows.WaitForSingleObject(info.process, 60000)
-	var code uint32
-	windows.GetExitCodeProcess(info.process, &code)
-	if code != 0 {
+	if !succeeded(info.process) {
 		return errAdminCopyFailed
 	}
 	return nil

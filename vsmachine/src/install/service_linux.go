@@ -1,8 +1,8 @@
 package install
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"errors"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -86,8 +86,10 @@ func Uninstall() error {
 	systemctl("disable", "--now", serviceName())
 	os.Remove(unitPath())
 	os.RemoveAll(filepath.Dir(systemBinary()))
-	// The folder of copies goes with the last install in it.
+	// The folder of copies goes with the last install in it, and what console
+	// setup changed is put back.
 	os.Remove(host.ProgramRoot())
+	restoreConsole()
 	return systemctl("daemon-reload")
 }
 

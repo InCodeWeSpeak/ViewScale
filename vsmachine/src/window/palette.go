@@ -31,7 +31,6 @@ type palette struct {
 	accent, accentInk, accentSoft     color
 	attn, attnSoft, ok, no            color
 	faces                             [4]struct{ bg, fg color }
-	dim                               color
 }
 
 var lightPalette = palette{
@@ -41,7 +40,6 @@ var lightPalette = palette{
 	faces: [4]struct{ bg, fg color }{
 		{0xE3ECFC, 0x2563D9}, {0xE5F3EA, 0x1F7A45}, {0xF6E6F3, 0x9A2F84}, {0xE9E6FB, 0x5140B8},
 	},
-	dim: 0x000000,
 }
 
 var darkPalette = palette{
@@ -51,5 +49,4 @@ var darkPalette = palette{
 	faces: [4]struct{ bg, fg color }{
 		{0x1F2C45, 0x8DB2F5}, {0x1D3427, 0x7FD1A8}, {0x3A2137, 0xE7A1D8}, {0x2A2545, 0xB8ADF5},
 	},
-	dim: 0x000000,
 }

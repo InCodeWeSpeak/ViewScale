@@ -1,9 +1,9 @@
 package window
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"bufio"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
 	"strings"
 	"sync"
@@ -20,9 +20,14 @@ import (
 // on stdin, and so is approval for a Device with nobody's desktop to draw on.
 // A window there is (chat_linux.go) asks in its bar instead.
 type terminalUI struct {
-	mu     sync.Mutex
 	reader *bufio.Reader
-	ctl    Controls
+	// lines is what is typed at the terminal, read by one goroutine for every
+	// question, so a question that timed out leaves no reader behind to take
+	// the next one's answer.
+	lines     chan string
+	readsOnce sync.Once
+	mu        sync.Mutex
+	ctl       Controls
 	// session is a temporary session, whose window ends it when closed.
 	session bool
 	// connected is whether the session has reached the app server.
@@ -35,13 +40,27 @@ var theUI = &terminalUI{reader: bufio.NewReader(os.Stdin)}
 
 func NewUI(ctl Controls) UI {
 	drawFor(ctl.WindowChat())
+	theUI.mu.Lock()
 	theUI.ctl, theUI.session = ctl, theUI.role.Kind == role.Session
+	theUI.mu.Unlock()
 	return theUI
 }
 
-// EndedEarly is a Windows concern: a Linux session closed before it joined is
-// its terminal's.
-func EndedEarly() <-chan string { return nil }
+// endSession ends the session its window belongs to, or, closed before there
+// is a Device, the process, which main ends.
+func endSession() {
+	theUI.mu.Lock()
+	ctl := theUI.ctl
+	theUI.mu.Unlock()
+	if ctl == nil {
+		select {
+		case endedEarly <- "Ended before it started.":
+		default:
+		}
+		return
+	}
+	ctl.End()
+}
 
 // Interactive is a person at this process's terminal.
 func Interactive() bool { return interactive() }
@@ -74,20 +93,29 @@ func Consent() bool {
 }
 
 // ask reads a line, in lower case, and whether anything was answered before the
-// wait ran out or the question was put away.
+// wait ran out or the question was put away. A line typed before the question
+// is not its answer.
 func (u *terminalUI) ask(wait time.Duration, gone <-chan struct{}) (said string, answered bool) {
-	reply := make(chan string, 1)
-	go func() {
-		u.mu.Lock()
-		defer u.mu.Unlock()
-		line, err := u.reader.ReadString('\n')
-		if err != nil {
-			line = ""
-		}
-		reply <- strings.ToLower(strings.TrimSpace(line))
-	}()
+	u.readsOnce.Do(func() {
+		u.lines = make(chan string, 1)
+		go func() {
+			for {
+				line, err := u.reader.ReadString('\n')
+				if err != nil {
+					close(u.lines)
+					return
+				}
+				u.lines <- strings.ToLower(strings.TrimSpace(line))
+			}
+		}()
+	})
 	select {
-	case said := <-reply:
+	case <-u.lines:
+	default:
+	}
+	select {
+	case said := <-u.lines:
+		// A terminal that has gone answers nothing, which denies.
 		return said, true
 	case <-time.After(wait):
 	case <-gone:

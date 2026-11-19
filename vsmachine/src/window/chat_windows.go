@@ -55,10 +55,7 @@ const (
 	idChatStop    = 32
 	idChatQuit    = 33
 	idChatConsent = 34
-	idChatKeep    = 35
-	idChatEnd     = 36
 	idChatPop     = 37
-	idChatSheet   = 38
 
 	wsOverlappedWindow = 0x00CF0000
 	wsClipChildren     = 0x02000000
@@ -110,7 +107,6 @@ type look int
 const (
 	lookPlain   look = iota // a bordered box
 	lookPrimary             // filled with the accent
-	lookDanger              // filled with the refusal colour
 	lookLink                // words in the accent alone
 	lookSend                // the pill beside the message box
 )
@@ -150,20 +146,20 @@ type chatWindow struct {
 	consentSaid chan bool
 
 	// Only the window's thread touches the rest.
-	list, say, command, pop, sheet uintptr
-	buttons                        map[uintptr]*button
-	ask                            *BarAsk
-	deadline                       time.Time
-	behind                         int
-	pal                            palette
-	dark                           bool
-	dpi                            int
-	font                           fonts
-	brushRaised, brushSurface      uintptr
-	mark                           uintptr
-	popUp, sheetUp, topmost        bool
-	hover                          uintptr
-	at                             parts
+	list, say, command, pop   uintptr
+	buttons                   map[uintptr]*button
+	ask                       *BarAsk
+	deadline                  time.Time
+	behind                    int
+	pal                       palette
+	dark                      bool
+	dpi                       int
+	font                      fonts
+	brushRaised, brushSurface uintptr
+	mark                      uintptr
+	popUp, topmost            bool
+	hover                     uintptr
+	at                        parts
 	// The conversation laid out at one width and version, how tall it all is,
 	// how far it is scrolled, and whether it is kept at the newest line.
 	rows    []row
@@ -322,11 +318,9 @@ func (w *chatWindow) run() {
 	registerClass("ViewScaleChat", w.wndProc, true, true)
 	registerClass("ViewScaleChatList", w.listProc, true, false)
 	registerClass("ViewScaleChatPeople", w.popProc, true, false)
-	registerClass("ViewScaleChatSheet", w.sheetProc, true, false)
 	w.build()
 	close(w.ready)
 	w.pump()
-	w.tear()
 }
 
 // pump is the message loop.
@@ -350,9 +344,6 @@ func (w *chatWindow) pump() {
 			case msg.wparam == vkReturn && w.buttonOf(msg.hwnd) != nil:
 				procSendMessage.Call(msg.hwnd, bmClick, 0, 0)
 				return true, false
-			case msg.wparam == vkEscape && w.sheetUp:
-				w.closeSheet()
-				return true, false
 			case msg.wparam == vkEscape && w.popUp:
 				w.togglePeople()
 				return true, false
@@ -371,17 +362,6 @@ func (w *chatWindow) pump() {
 func ctrlDown() bool {
 	state, _, _ := procGetKeyState.Call(platform.VkControl)
 	return int16(state) < 0
-}
-
-func (w *chatWindow) tear() {
-	if w.hwnd == 0 {
-		return
-	}
-	w.mu.Lock()
-	hwnd := w.hwnd
-	w.hwnd = 0
-	w.mu.Unlock()
-	procDestroyWindow.Call(hwnd)
 }
 
 // px is a length at 100% at the window's scale now.
@@ -442,16 +422,10 @@ func (w *chatWindow) build() {
 	w.addButton(w.hwnd, idChatQuit, "Quit", lookPlain, onSurface)
 	w.addButton(w.hwnd, idChatConsent, "Allow", lookPrimary, onSurface)
 
-	// The list of everybody, and the sheet the close box opens, are windows of
-	// their own over the rest, each holding its own buttons.
+	// The list of everybody is a window of its own over the rest.
 	w.pop = w.childEx(w.hwnd, wsExControlParent, "ViewScaleChatPeople", "", 0, idChatPop)
-	w.sheet = w.childEx(w.hwnd, wsExControlParent, "ViewScaleChatSheet", "", 0, idChatSheet)
-	w.addButton(w.sheet, idChatKeep, "Keep open", lookPlain, onRaised)
-	w.addButton(w.sheet, idChatEnd, "End session", lookDanger, onRaised)
-	for _, over := range []uintptr{w.pop, w.sheet} {
-		procShowWindow.Call(over, 0)                                                // SW_HIDE
-		procSetWindowPos.Call(over, 0, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActive) // HWND_TOP
-	}
+	procShowWindow.Call(w.pop, 0)                                                // SW_HIDE
+	procSetWindowPos.Call(w.pop, 0, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActive) // HWND_TOP
 
 	w.retheme()
 	w.refont()
@@ -563,7 +537,7 @@ func (w *chatWindow) refont() {
 }
 
 func (w *chatWindow) invalidateAll() {
-	for _, hwnd := range []uintptr{w.hwnd, w.list, w.pop, w.sheet} {
+	for _, hwnd := range []uintptr{w.hwnd, w.list, w.pop} {
 		procInvalidateRect.Call(hwnd, 0, 0)
 	}
 	for _, b := range w.buttons {
@@ -694,12 +668,6 @@ func (w *chatWindow) clicked(id uintptr) {
 		w.answerConsent(false)
 	case idChatConsent:
 		w.answerConsent(true)
-	case idChatKeep:
-		w.closeSheet()
-	case idChatEnd:
-		theBar.Closed(w.ask)
-		w.closeSheet()
-		go endSession()
 	}
 }
 
@@ -740,15 +708,12 @@ func (w *chatWindow) closeBox() {
 	}
 }
 
-// focus gives the keyboard to Deny while a question is up, to the sheet's Keep
-// open while it is open, to Allow while consent is asked, and to the box
-// somebody types in otherwise.
+// focus gives the keyboard to Deny while a question is up, to Allow while
+// consent is asked, and to the box somebody types in otherwise.
 func (w *chatWindow) focus() {
 	switch {
 	case w.consenting:
 		procSetFocus.Call(w.buttons[idChatConsent].hwnd)
-	case w.sheetUp:
-		procSetFocus.Call(w.buttons[idChatKeep].hwnd)
 	case w.ask != nil:
 		procSetFocus.Call(w.buttons[idChatDeny].hwnd)
 	default:
@@ -917,9 +882,6 @@ func (w *chatWindow) layout() {
 		rows := min(len(people), 8)
 		place[idChatPop] = box{w.px(12), w.at.strip.bottom() + w.px(4), width - w.px(24), rows*w.px(42) + w.px(16)}
 	}
-	if w.sheetUp {
-		place = map[uintptr]box{idChatSheet: {0, 0, width, height}}
-	}
 	w.arrange(place)
 	w.relist()
 	procEnableWindow.Call(w.buttons[idChatSend].hwnd, boolArg(len(people) > 0))
@@ -941,8 +903,7 @@ func (w *chatWindow) layoutCard(y, width int, place map[uintptr]box) int {
 	at := inner.y
 	w.at.head = box{inner.x, at, inner.w, w.px(22)}
 	at += w.px(22) + w.px(8)
-	_, whoH := measure(w.measureDC(), cardAsker(q)+cardWants(q), w.fontOf(13, regular), inner.w, true)
-	w.release()
+	_, whoH := w.measure(cardAsker(q)+cardWants(q), w.fontOf(13, regular), inner.w, true)
 	w.at.who = box{inner.x, at, inner.w, whoH}
 	at += whoH
 	w.at.cmd = box{}
@@ -952,12 +913,11 @@ func (w *chatWindow) layoutCard(y, width int, place map[uintptr]box) int {
 		dc := w.measureDC()
 		_, oneH := measure(dc, "Ag", w.monoOf(13, regular), textW, false)
 		_, allH := measure(dc, q.Command, w.monoOf(13, regular), textW, true)
-		w.release()
+		w.release(dc)
 		lines := max(1, (allH+oneH-1)/max(oneH, 1))
 		scrolls := lines > 5
 		if scrolls {
-			_, allH = measure(w.measureDC(), q.Command, w.monoOf(13, regular), textW-w.px(17), true)
-			w.release()
+			_, allH = w.measure(q.Command, w.monoOf(13, regular), textW-w.px(17), true)
 			lines = 5
 		}
 		textH := lines*oneH + w.px(2)
@@ -1002,7 +962,7 @@ func (w *chatWindow) layoutConsent(width, height int, place map[uintptr]box) {
 	_, titleH := measure(dc, consentTitle, w.fontOf(20, semibold), inner, true)
 	_, bodyH := measure(dc, consentBody(), w.fontOf(14, regular), inner, true)
 	_, fineH := measure(dc, consentFine, w.fontOf(12, regular), inner, true)
-	w.release()
+	w.release(dc)
 	total := w.px(48) + w.px(16) + titleH + w.px(8) + bodyH + w.px(8) + fineH + w.px(22) + w.px(34)
 	top := max((height-total)/2, w.px(28))
 	buttonsY := top + total - w.px(34)
@@ -1015,11 +975,9 @@ func (w *chatWindow) layoutConsent(width, height int, place map[uintptr]box) {
 
 // arrange moves every control to where layout put it, and hides the rest.
 func (w *chatWindow) arrange(place map[uintptr]box) {
-	controls := map[uintptr]uintptr{idChatList: w.list, idChatSay: w.say, idChatCommand: w.command, idChatPop: w.pop, idChatSheet: w.sheet}
+	controls := map[uintptr]uintptr{idChatList: w.list, idChatSay: w.say, idChatCommand: w.command, idChatPop: w.pop}
 	for id, b := range w.buttons {
-		if id != idChatKeep && id != idChatEnd {
-			controls[id] = b.hwnd
-		}
+		controls[id] = b.hwnd
 	}
 	for id, hwnd := range controls {
 		b, shown := place[id]
@@ -1030,31 +988,31 @@ func (w *chatWindow) arrange(place map[uintptr]box) {
 		procMoveWindow.Call(hwnd, uintptr(b.x), uintptr(b.y), uintptr(b.w), uintptr(b.h), 1)
 		procShowWindow.Call(hwnd, 8) // SW_SHOWNA
 	}
-	if w.sheetUp {
-		w.layoutSheet()
-	}
 	procInvalidateRect.Call(w.hwnd, 0, 0)
 }
 
-// measureDC is a DC to measure text with; release lets it go.
-var measuring uintptr
-
+// measureDC is a DC to measure text with; release lets it go. Each caller
+// holds its own, so a measure inside another's arguments leaks none.
 func (w *chatWindow) measureDC() uintptr {
-	measuring, _, _ = platform.GetDC.Call(w.hwnd)
-	return measuring
+	dc, _, _ := platform.GetDC.Call(w.hwnd)
+	return dc
 }
 
-func (w *chatWindow) release() {
-	if measuring != 0 {
-		platform.ReleaseDC.Call(w.hwnd, measuring)
-		measuring = 0
+func (w *chatWindow) release(dc uintptr) {
+	if dc != 0 {
+		platform.ReleaseDC.Call(w.hwnd, dc)
 	}
 }
 
+// measure measures one piece of text on a DC of its own.
+func (w *chatWindow) measure(words string, font uintptr, width int, wrap bool) (int, int) {
+	dc := w.measureDC()
+	defer w.release(dc)
+	return measure(dc, words, font, width, wrap)
+}
+
 func (w *chatWindow) textSize(words string, font uintptr) (int, int) {
-	width, height := measure(w.measureDC(), words, font, 1<<15, false)
-	w.release()
-	return width, height
+	return w.measure(words, font, 1<<15, false)
 }
 
 // ---- painting the window ----
@@ -1154,8 +1112,7 @@ func (w *chatWindow) nobodyText(width int, people []wire.PresentOn) (string, int
 		return "", 0
 	}
 	text := nobodyLine(temporarySession())
-	_, height := measure(w.measureDC(), text, w.fontOf(12, regular), w.stripRight(width, people)-w.px(58), true)
-	w.release()
+	_, height := w.measure(text, w.fontOf(12, regular), w.stripRight(width, people)-w.px(58), true)
 	return text, height
 }
 
@@ -1320,7 +1277,7 @@ func (w *chatWindow) paintConsent(c *canvas) {
 	_, titleH := measure(dc, consentTitle, w.fontOf(20, semibold), k.w, true)
 	_, bodyH := measure(dc, consentBody(), w.fontOf(14, regular), k.w, true)
 	_, fineH := measure(dc, consentFine, w.fontOf(12, regular), k.w, true)
-	w.release()
+	w.release(dc)
 	c.text(consentTitle, w.fontOf(20, semibold), p.ink, k.x, y, k.w, titleH, dtWordBreak)
 	y += titleH + w.px(8)
 	c.text(consentBody(), w.fontOf(14, regular), p.ink, k.x, y, k.w, bodyH, dtWordBreak|dtEditCtl)
@@ -1382,8 +1339,6 @@ func (w *chatWindow) drawButton(lparam uintptr) {
 	switch b.look {
 	case lookPrimary:
 		body, edge, ink = p.accent, p.accent, p.accentInk
-	case lookDanger:
-		body, edge, ink = p.no, p.no, p.raised
 	case lookSend:
 		body, edge, ink = p.accent, p.accent, p.accentInk
 		radius = even(bh / 2)
@@ -1443,7 +1398,7 @@ func hoverWndProc(hwnd uintptr, message uint32, wparam, lparam uintptr) uintptr 
 	return answer
 }
 
-// ---- the people list and the sheet ----
+// ---- the people list ----
 
 func (w *chatWindow) togglePeople() {
 	w.popUp = !w.popUp
@@ -1504,76 +1459,6 @@ func (w *chatWindow) paintPeople(c *canvas) {
 	}
 }
 
-func (w *chatWindow) closeSheet() {
-	w.sheetUp = false
-	w.layout()
-	w.focus()
-}
-
-// layoutSheet puts the sheet's buttons along its foot.
-func (w *chatWindow) layoutSheet() {
-	width, height := w.client(w.hwnd)
-	ring := w.px(4)
-	inner := width - w.px(32)
-	half := (inner - w.px(8)) / 2
-	y := height - w.px(16) - w.px(32)
-	procMoveWindow.Call(w.buttons[idChatKeep].hwnd, uintptr(w.px(16)-ring), uintptr(y-ring), uintptr(half+2*ring), uintptr(w.px(32)+2*ring), 1)
-	procMoveWindow.Call(w.buttons[idChatEnd].hwnd, uintptr(w.px(16)+half+w.px(8)-ring), uintptr(y-ring), uintptr(half+2*ring), uintptr(w.px(32)+2*ring), 1)
-}
-
-func (w *chatWindow) sheetProc(hwnd uintptr, message uint32, wparam, lparam uintptr) uintptr {
-	switch message {
-	case wmPaint:
-		w.paintWith(hwnd, w.paintSheet)
-		return 0
-	case wmEraseBkgnd:
-		return 1
-	case wmDrawItem:
-		w.drawButton(lparam)
-		return 1
-	case wmCommand:
-		if lparam != 0 && wparam>>16 == 0 {
-			w.clicked(wparam & 0xffff)
-		}
-		return 0
-	}
-	answer, _, _ := procDefWindowProc.Call(hwnd, uintptr(message), wparam, lparam)
-	return answer
-}
-
-// paintSheet is the window as it is, dimmed, with "End the session?" rising
-// from its foot over it.
-func (w *chatWindow) paintSheet(c *canvas) {
-	p := &w.pal
-	// The controls under the sheet are put away while it is up, so what they
-	// show is drawn here instead.
-	w.paintMain(c)
-	if l := w.at.list; l.w > 0 && l.h > 0 {
-		if list := newCanvas(c.dc, l.w, l.h); list != nil {
-			w.paintList(list, l.w, l.h)
-			procGdiFlush.Call()
-			procBitBlt.Call(c.dc, uintptr(l.x), uintptr(l.y), uintptr(l.w), uintptr(l.h), list.dc, 0, 0, 0x00CC0020)
-			list.free()
-		}
-	}
-	f := w.at.field
-	if text := windowText(w.say); text != "" {
-		_, lineH := w.textSize("Ag", w.fontOf(14, regular))
-		c.text(text, w.fontOf(14, regular), p.ink, f.x+w.px(14), f.y+(f.h-lineH)/2, f.w-w.px(28), lineH, dtSingleLine|dtEndEllipsis)
-	}
-	if b := w.at.cmd; w.ask != nil && b.h > 0 {
-		c.text(w.ask.q.Command, w.monoOf(13, regular), p.ink, b.x+w.px(10), b.y+w.px(8), b.w-w.px(20), b.h-w.px(16), dtWordBreak|dtEditCtl)
-	}
-	procGdiFlush.Call()
-	for i, px := range c.pix {
-		c.pix[i] = uint32(mix(p.dim, color(px&0xffffff), 0.4))
-	}
-	height := w.px(16) + w.px(20) + w.px(12) + w.px(32) + w.px(16)
-	top := c.h - height
-	c.round(0, float64(top), float64(c.w), float64(height)+w.pxf(14), corners{w.pxf(14), w.pxf(14), 0, 0}, p.raised)
-	c.text(endTitle, w.fontOf(15, semibold), p.ink, w.px(16), top+w.px(16), c.w-w.px(32), w.px(20), dtSingleLine|dtVCenter)
-}
-
 func windowText(hwnd uintptr) string {
 	var buf [chat.MaxText + 1]uint16
 	length, _, _ := procGetWindowText.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
@@ -1629,7 +1514,7 @@ type scrollInfo struct {
 // across; the person's own on the right; ViewScale's centred.
 func (w *chatWindow) layoutRows(lines []chatLine, width int) ([]row, int) {
 	dc := w.measureDC()
-	defer w.release()
+	defer w.release(dc)
 	inner := width - w.px(32)
 	most := min(w.px(290), inner*82/100)
 	y := w.px(12)

@@ -1,8 +1,8 @@
 package window
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/platform"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
 	"runtime"
 	"strings"
@@ -58,12 +58,12 @@ var (
 )
 
 const (
-	wsChild    = 0x40000000
-	wsVisible  = 0x10000000
-	wsTabStop  = 0x00010000
-	wsVScroll  = 0x00200000
-	wsCaption  = 0x00C00000
-	wsSysMenu  = 0x00080000
+	wsChild   = 0x40000000
+	wsVisible = 0x10000000
+	wsTabStop = 0x00010000
+	wsVScroll = 0x00200000
+	wsCaption = 0x00C00000
+	wsSysMenu = 0x00080000
 
 	wmDestroy  = 0x0002
 	wmClose    = 0x0010
@@ -209,13 +209,6 @@ func temporarySession() bool {
 	defer theUI.mu.Unlock()
 	return theUI.session && theUI.ctl != nil || theUI.ctl == nil && consented.Load()
 }
-
-// endedEarly is a session closed before it joined: there is no Device to end,
-// so main ends the process with this line.
-var endedEarly = make(chan string, 1)
-
-// EndedEarly is said once a session's window is closed before it joined.
-func EndedEarly() <-chan string { return endedEarly }
 
 // consented is consent given in the window, before the session it starts.
 var consented atomic.Bool

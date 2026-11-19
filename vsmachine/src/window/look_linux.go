@@ -72,9 +72,6 @@ const layoutStyle = `
 	text-shadow: none; outline-color: transparent; }
 .vs button.send label { font-weight: 600; }
 .vs button.send:disabled { opacity: 0.45; }
-.vs .dim { background-color: rgba(0, 0, 0, 0.4); }
-.vs .sheet { border-radius: 14px 14px 0 0; padding: 16px; }
-.vs .sheet-title { font-size: 15px; font-weight: 600; }
 `
 
 // colourStyle is every colour in the window, for one palette, under scope.
@@ -92,7 +89,7 @@ func colourStyle(scope string, p palette) string {
 	return strings.NewReplacer(words...).Replace(`
 window.SCOPE, SCOPE .page { background-color: SURFACE; color: INK; }
 SCOPE .strip { background-color: RAISED; border-bottom: 1px solid LINE; }
-SCOPE .name, SCOPE .ask-title, SCOPE .sheet-title { color: INK; }
+SCOPE .name, SCOPE .ask-title { color: INK; }
 SCOPE .under, SCOPE .ask-who, SCOPE .secs, SCOPE .time, SCOPE .sys, SCOPE .empty, SCOPE .who { color: MUTED; }
 SCOPE .under.connected { color: OKAY; }
 SCOPE .badge { color: ATTN; background-color: ATTNSOFT; }
@@ -117,8 +114,6 @@ SCOPE progressbar.low progress { background-color: ATTN; }
 SCOPE button.b { background-color: SURFACE; border-color: LINE; }
 SCOPE button.b label { color: INK; }
 SCOPE button.b:focus { box-shadow: 0 0 0 2px RAISED, 0 0 0 4px ACCENT; }
-SCOPE button.danger { background-color: REFUSED; border-color: REFUSED; }
-SCOPE button.danger label { color: RAISED; }
 SCOPE .bubble { background-color: RAISED; border-color: LINE; color: INK; }
 SCOPE .bubble.me { background-color: ACCENT; border-color: ACCENT; color: ACCENTINK; }
 SCOPE .outcome { background-color: RAISED; border-color: LINE; color: INK; }
@@ -129,7 +124,6 @@ SCOPE .composer { border-top: 1px solid LINE; }
 SCOPE entry.field { background-color: RAISED; border-color: LINE; color: INK; }
 SCOPE button.send { background-color: ACCENT; }
 SCOPE button.send label { color: ACCENTINK; }
-SCOPE .sheet { background-color: RAISED; }
 `)
 }
 

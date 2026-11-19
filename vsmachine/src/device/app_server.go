@@ -1,17 +1,17 @@
 package device
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lanes"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/elevate"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lanes"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/talk"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/terminal"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/viewing"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
 	"math/rand/v2"
 	"net/http"
 	"strconv"
@@ -761,8 +761,6 @@ func (d *Daemon) SetSwitch(change func(*policy.File)) {
 	d.reportPolicy()
 	d.askForPolicy()
 }
-
-func (d *Daemon) AppServer() string { return d.appServer }
 
 // held is what this Device keeps on disk once installed.
 func (d *Daemon) held() host.Config {

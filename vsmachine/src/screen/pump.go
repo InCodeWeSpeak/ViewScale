@@ -1,10 +1,10 @@
 package screen
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"maps"
 	"slices"
 	"sync"
@@ -31,12 +31,11 @@ type Capturer interface {
 // each sent it at its own pace: two viewers taking turns at one capturer would
 // get half a picture each.
 type Screens struct {
-	mu            sync.Mutex
-	Capturer      Capturer
-	Watchers      map[string]*Viewer
-	stop          context.CancelFunc
-	Quality, Fps  int
-	width, height int
+	mu           sync.Mutex
+	Capturer     Capturer
+	Watchers     map[string]*Viewer
+	stop         context.CancelFunc
+	Quality, Fps int
 	// secure is a UAC prompt or the lock screen in front of a capture that
 	// cannot see it, said to everybody watching as it changes.
 	secure bool
@@ -141,7 +140,6 @@ func (s *Screens) Watch(v *Viewer, quality, fps int, started func(width, height 
 		}
 		return err
 	}
-	s.width, s.height = width, height
 	s.Watchers[v.client.ID()] = v
 	// A viewer starts with everything marked and one picture asked for, so the
 	// first goes as soon as it can rather than a round trip after this.
@@ -155,7 +153,7 @@ func (s *Screens) Watch(v *Viewer, quality, fps int, started func(width, height 
 	if first {
 		audit.Line(v.client.Who(), "Started viewing the screen.")
 	}
-	// The pump hands pictures out under this lock, so nothing reaches this
+	// The pump takes its viewers under this lock, so nothing reaches this
 	// viewer before this has been said, and nothing taken from an ask before it.
 	// What started says goes at once, never waiting on the channel.
 	started(width, height, drawn)
@@ -211,7 +209,10 @@ func (s *Screens) End(v *Viewer, why error, final bool) {
 // changed for every viewer, and sends a picture to each that has asked for one.
 // A tick in which no viewer has asked grabs nothing: the next grab is compared
 // against the last, so what changed meanwhile is marked then. It never waits
-// on a viewer: one whose channel has no room is skipped for the tick.
+// on a viewer: one whose channel has no room is skipped for the tick. The lock
+// is held only to read and write the capture's state, never across a grab or
+// an encoding, so a viewer joining or leaving never waits behind one; the
+// capture takes its calls one at a time itself.
 func (s *Screens) Pump(ctx context.Context) {
 	for ctx.Err() == nil {
 		began := time.Now()
@@ -222,37 +223,53 @@ func (s *Screens) Pump(ctx context.Context) {
 			s.mu.Unlock()
 			return
 		}
-		capturer, interval := s.Capturer, time.Second/time.Duration(max(1, s.Fps))
+		capturer, interval, quality := s.Capturer, time.Second/time.Duration(max(1, s.Fps)), s.Quality
 		watchers := slices.Collect(maps.Values(s.Watchers))
+		s.mu.Unlock()
 		var err error
-		turned, secure := false, s.secure
+		turned, secure := false, false
 		if capturer == nil {
 			err = bridge.ErrAccessLost
 		} else if asked(watchers) {
 			var changed []int
 			var whole bool
 			changed, whole, err = capturer.Next()
+			var fresh Capturer
 			if errors.Is(err, ErrGrabStuck) {
 				// A capture that stopped answering is dropped, not waited on, and a
 				// fresh one takes its place; with none to be had, the capture has
 				// failed. The stuck one closes once its grab comes back, if it ever
 				// does, never alongside it.
 				go capturer.Close()
-				if fresh := freshCapture(s.desktop, s.Quality); fresh != nil {
-					s.Capturer = fresh
-					s.mu.Unlock()
-					continue
-				}
-				s.Capturer = nil
+				fresh = freshCapture(s.desktop, quality)
 			}
-			secure = secureDesktopUp(s.role)
-			turned, s.secure = secure != s.secure, secure
+			if fresh == nil {
+				secure = secureDesktopUp(s.role)
+			}
+			s.mu.Lock()
+			if ctx.Err() != nil {
+				// The last viewer left during the grab, and closed the capture.
+				s.mu.Unlock()
+				if fresh != nil {
+					fresh.Close()
+				}
+				return
+			}
+			if errors.Is(err, ErrGrabStuck) {
+				s.Capturer = fresh
+			}
+			if fresh == nil {
+				turned, s.secure = secure != s.secure, secure
+			}
+			s.mu.Unlock()
+			if fresh != nil {
+				continue
+			}
 			if err == nil {
 				Mark(watchers, changed, whole)
 				SendPictures(capturer, watchers)
 			}
 		}
-		s.mu.Unlock()
 		if turned {
 			for _, v := range watchers {
 				v.client.Safely(func() { v.client.SayNow("screen.secure", wire.ScreenSecureParams{Secure: secure}) })
@@ -477,7 +494,7 @@ func Mark(watchers []*Viewer, changed []int, whole bool) {
 // something marked: the marked tiles of the newest grab, encoded now, for one
 // ask, and the marks cleared. Viewers marked alike share one encoding. A
 // viewer whose channel has no room for it now keeps its ask and its marks for
-// the next grab. Under s.mu, which nothing here waits under.
+// the next grab.
 func SendPictures(capturer Capturer, watchers []*Viewer) {
 	made := map[string][]byte{}
 	for _, v := range watchers {
@@ -594,7 +611,6 @@ func (s *Screens) restart() {
 		return
 	}
 	s.Capturer = capturer
-	s.width, s.height = width, height
 	// Told the same way a client is told when the screen starts, so a viewer
 	// resizes its canvas instead of drawing the new screen into the old shape;
 	// under the lock, so ahead of the whole picture that follows.

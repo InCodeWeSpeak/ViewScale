@@ -124,7 +124,7 @@ func (inj *x11Injector) refresh() error {
 	if !inj.Stale() {
 		return nil
 	}
-	inj.Close()
+	inj.X11Link.Close()
 	return inj.connect()
 }
 
@@ -368,7 +368,7 @@ func (inj *x11Injector) Close() {
 		inj.held.LetGo(func(events []wire.InputEvent) error { return drive(events, x11Sink{inj}) })
 		inj.Conn.Sync()
 	}
-	inj.Close()
+	inj.X11Link.Close()
 }
 
 // clampF holds a fraction to 0..1 before it becomes a pixel.

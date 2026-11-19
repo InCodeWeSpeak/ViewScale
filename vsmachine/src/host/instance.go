@@ -49,10 +49,10 @@ func InstanceFromSelf() string {
 
 // SystemDir is this install's directory.
 func SystemDir() string {
-	if Instance == "" || systemRoot() == "" {
+	if Instance == "" || SystemRoot() == "" {
 		return ""
 	}
-	return filepath.Join(systemRoot(), Instance)
+	return filepath.Join(SystemRoot(), Instance)
 }
 
 // InstalledDevices is every Device installed on this computer, by its
@@ -71,7 +71,7 @@ func InstalledDevices() []string {
 			devices = append(devices, id)
 		}
 	}
-	if root := systemRoot(); root != "" {
+	if root := SystemRoot(); root != "" {
 		entries, _ := os.ReadDir(root)
 		for _, entry := range entries {
 			if !entry.IsDir() || seen[entry.Name()] {

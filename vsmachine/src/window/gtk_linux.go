@@ -30,7 +30,6 @@ void vsgtk_list_done(int empty);
 void vsgtk_pin(void);
 void vsgtk_allowed(int shown);
 void vsgtk_send(int enabled);
-void vsgtk_sheet(int shown);
 void vsgtk_focus(int which);
 void vsgtk_show(int focus, int urgent);
 void vsgtk_hide(void);
@@ -157,8 +156,6 @@ func gtkPin() { C.vsgtk_pin() }
 func gtkAllowed(shown bool) { C.vsgtk_allowed(cBool(shown)) }
 
 func gtkSendable(enabled bool) { C.vsgtk_send(cBool(enabled)) }
-
-func gtkSheet(shown bool) { C.vsgtk_sheet(cBool(shown)) }
 
 func gtkFocus(which int) { C.vsgtk_focus(C.int(which)) }
 
