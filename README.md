@@ -53,9 +53,9 @@ Require a sign-in on the App Server, or restrict it to your network or VPN:
 | --- | --- |
 | App Server | `/*` |
 
-Then bypass only the features used from outside:
+Then make public only the features used from outside:
 
-| Feature | Bypass |
+| Feature | Make Public |
 | --- | --- |
 | Device daemon | `/api/daemon/*` |
 | MCP clients | `/api/mcp/*`, `/.well-known/*` |
