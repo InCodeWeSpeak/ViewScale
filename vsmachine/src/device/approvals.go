@@ -56,14 +56,14 @@ func (d *Daemon) Approval(c *Channel, k wire.Kind, waiting func()) error {
 	return d.gate.Check(c.caller(), k, waiting)
 }
 
-// approvalNow is approval for an agent's ask of feature, which waits for the
-// answer in the call: the app server is told it waits, so it waits for the
-// call that long. It answers the refusal, or nil. Every ask reaches this
-// computer, so one on an Appliance's channel is refused before anybody here
-// is asked anything.
-func (d *Daemon) approvalNow(c *Channel, k wire.Kind, feature string) error {
+// approvalNow is approval for an agent's ask, which waits for the answer in
+// the call: the app server is told it waits, so it waits for the call that
+// long. It answers the refusal, or nil. Every ask reaches this computer, so
+// one on an Appliance's channel is refused before anybody here is asked
+// anything.
+func (d *Daemon) approvalNow(c *Channel, k wire.Kind) error {
 	if c.Routed != nil {
-		return wire.RefusedBy(wire.FeatureUnavailable("on_appliance", feature, "channel is to an Appliance"))
+		return wire.RefusedBy(wire.FeatureUnavailable("on_appliance", feature[k], "channel is to an Appliance"))
 	}
 	why := d.Approval(c, k, func() {
 		d.send(wire.Notify("ask.waiting", wire.AskWaitingParams{ChannelID: c.ChannelID, Kind: k}))
@@ -74,6 +74,9 @@ func (d *Daemon) approvalNow(c *Channel, k wire.Kind, feature string) error {
 	return nil
 }
 
+// feature names what a setting is for, in a refusal.
+var feature = map[wire.Kind]string{wire.KindScreenView: "Screen", wire.KindScreenControl: "Screen", wire.KindCommands: "Terminal", wire.KindFiles: "Files"}
+
 // ---- asking on a person's channel ----
 //
 // A channel's one worker is never held up by a question: a message that needs
@@ -81,29 +84,6 @@ func (d *Daemon) approvalNow(c *Channel, k wire.Kind, feature string) error {
 // in the channel's queue once it is allowed, to be handled in its turn like
 // anything else. Messages that need the same answer while it is asked wait
 // for it together, so a page asking for the screen twice raises one card.
-
-// gated is handle, a call held until kind is allowed for this channel's
-// audience, and refused with the reason when it is not.
-func gated(k wire.Kind, handle func(*Daemon, *Channel, wire.ChannelMessage)) func(*Daemon, *Channel, wire.ChannelMessage) {
-	return func(d *Daemon, c *Channel, m wire.ChannelMessage) {
-		if d.allowedOn(c, m, k) {
-			handle(d, c, m)
-		}
-	}
-}
-
-// gatedHere is gated for a channel on this Device. One for an Appliance is
-// held to the Appliance's own level where it is used instead.
-func gatedHere(k wire.Kind, handle func(*Daemon, *Channel, wire.ChannelMessage)) func(*Daemon, *Channel, wire.ChannelMessage) {
-	held := gated(k, handle)
-	return func(d *Daemon, c *Channel, m wire.ChannelMessage) {
-		if c.Routed != nil {
-			handle(d, c, m)
-			return
-		}
-		held(d, c, m)
-	}
-}
 
 // refuse answers a call held for a setting with the reason it was not allowed.
 func (d *Daemon) refuse(c *Channel, m wire.ChannelMessage, why error) {

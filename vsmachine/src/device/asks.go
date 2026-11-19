@@ -24,11 +24,20 @@ func (d *Daemon) AgentAsk(p wire.AgentAskParams) (any, error) {
 		return nil, wire.RefusedBy(wire.NotFound(wire.CodeNoSuchChannel, "Channel"))
 	}
 	c.touch()
-	ask := methods()[p.Method].ask
-	if ask == nil {
+	method := methods()[p.Method]
+	if method.ask == nil {
 		return nil, wire.RefusedBy(wire.Unknown("no_such_ask", "method", p.Method))
 	}
-	return ask(d, c, p.Params)
+	// What does not read is refused before anybody is asked anything.
+	if len(p.Params) > 0 && !json.Valid(p.Params) {
+		return nil, wire.Refused("unreadable_ask", wire.TextBadParams)
+	}
+	if k := method.needs(p.Params); k != "" {
+		if err := d.approvalNow(c, k); err != nil {
+			return nil, err
+		}
+	}
+	return method.ask(d, c, p.Params)
 }
 
 // askMethod is what one of an agent's asks does, and what it answers.

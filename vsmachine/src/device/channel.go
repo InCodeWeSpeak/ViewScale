@@ -756,12 +756,19 @@ var channelFault = wire.Failed("device_error", "Channel", "internal error")
 // errUnsealed is a frame that did not open with the channel's keys.
 var errUnsealed = wire.Failed("unsealed", "Frame decryption", "")
 
-// channelSaid is a message from a client, taken from its queue. One left over
-// from a channel that has closed is dropped.
+// channelSaid is a message from a client, taken from its queue, once the
+// setting it needs allows it. One left over from a channel that has closed is
+// dropped. A channel for an Appliance is held to the Appliance's own Policy
+// where it is used instead.
 func (d *Daemon) channelSaid(c *Channel, m wire.ChannelMessage) {
-	if method := channelMethod(c, m.Method); method != nil && c.Ctx.Err() == nil {
-		method.channel(d, c, m)
+	method := channelMethod(c, m.Method)
+	if method == nil || c.Ctx.Err() != nil {
+		return
 	}
+	if k := method.needs(m.Params); k != "" && c.Routed == nil && !d.allowedOn(c, m, k) {
+		return
+	}
+	method.channel(d, c, m)
 }
 
 // elevateCaller is the channel as elevating asks about it.
