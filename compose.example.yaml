@@ -1,13 +1,3 @@
-# The app server in Docker, its settings in one place. Copy this to
-# compose.yaml, which git ignores so its secrets stay here, fill it in, then:
-#
-#   docker compose up -d
-#
-# To update, docker compose pull and the same command again; after changing a
-# setting, the same command replaces the container. The database, the
-# certificate it makes and its keys stay on the viewscale volume. To run what
-# you built from this repository instead, docker build -t viewscale . and set
-# image to viewscale.
 name: viewscale
 services:
   app-server:
@@ -15,20 +5,18 @@ services:
     ports:
       - "8080:8080"
     environment:
-      # The owner, made whenever there is no account. Both required.
-      ADMIN_EMAIL: you@example.com
-      ADMIN_PASSWORD: change-me
+      # Owner Credentials: Required for first setup, creates the owner when there are no existing users.
+      OWNER_EMAIL: you@example.com
+      OWNER_PASSWORD: change-me
 
-      # TLS: a certificate of your own, as paths in the container. With none,
-      # it makes a self-signed one.
+      # TLS Cert: Optional, set a custom TLS certificate here. If not provided, a self signed cert will be generated.
       TLS_CERT: ""
       TLS_KEY: ""
 
-      # Proxy: the header the proxy in front puts the caller's address in. The
-      # proxy connects over https and passes the Host it was asked for.
+      # Proxy IP header: Optional, only if using a proxy like NGINX or Cloudflare
       PROXY_IP_HEADER: ""
 
-      # Direct connections across the internet. Blank is no STUN.
+      # STUN URL: Optional, only if using this across the internet
       STUN_URLS: stun:stun.cloudflare.com:3478
     volumes:
       - viewscale:/data

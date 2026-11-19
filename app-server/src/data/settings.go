@@ -68,7 +68,7 @@ func SettingsEndSignedOut(ctx context.Context, db *sql.DB, ways string, moved bo
 }
 
 // SettingsExist is whether the app server has any account. With none, the next
-// start makes the owner from ADMIN_EMAIL.
+// start makes the owner from OWNER_EMAIL.
 func SettingsExist(ctx context.Context, db *sql.DB) (bool, error) {
 	return common.Exists(ctx, db, "SELECT 1 FROM users")
 }

@@ -67,12 +67,12 @@ func run(ctx context.Context, log *slog.Logger) error {
 		return err
 	}
 
-	made, err := routes.Bootstrap(ctx, db, cfg.AdminEmail, cfg.AdminPassword)
+	made, err := routes.Bootstrap(ctx, db, cfg.OwnerEmail, cfg.OwnerPassword)
 	if err != nil {
 		return err
 	}
 	if made {
-		log.Info("owner made", "email", cfg.AdminEmail)
+		log.Info("owner made", "email", cfg.OwnerEmail)
 	}
 
 	files, err := common.NewSite(os.DirFS(cfg.Web))

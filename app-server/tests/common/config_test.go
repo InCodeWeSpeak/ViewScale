@@ -11,9 +11,9 @@ import (
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 
 func TestLoad(t *testing.T) {
-	const admin = "it@acme.example"
+	const owner = "it@acme.example"
 	both := func(extra map[string]string) map[string]string {
-		m := map[string]string{"ADMIN_EMAIL": admin}
+		m := map[string]string{"OWNER_EMAIL": owner}
 		for k, v := range extra {
 			m[k] = v
 		}
@@ -27,7 +27,7 @@ func TestLoad(t *testing.T) {
 		check   func(common.Config) bool
 	}{
 		{name: "from the environment", env: both(map[string]string{"PORT": "9"}),
-			check: func(c common.Config) bool { return c.AdminEmail == admin && c.Port == 9 }},
+			check: func(c common.Config) bool { return c.OwnerEmail == owner && c.Port == 9 }},
 		{name: "a flag over the environment", args: []string{"-port", "1"}, env: both(map[string]string{"PORT": "9"}),
 			check: func(c common.Config) bool { return c.Port == 1 }},
 		{name: "the default port", check: func(c common.Config) bool { return c.Port == 8080 }},
@@ -45,11 +45,11 @@ func TestLoad(t *testing.T) {
 			check: func(c common.Config) bool { return c.Data == "/data" && c.Web == "/web" }},
 
 		// Read at first start, so checked there and not here.
-		{name: "no admin", check: func(c common.Config) bool { return c.AdminEmail == "" }},
-		{name: "a bad admin", args: []string{"-admin-email", "Kevin <k@a.example>"}, check: func(c common.Config) bool { return c.AdminEmail != "" }},
-		{name: "the admin password", env: both(map[string]string{"ADMIN_PASSWORD": " a long enough password "}),
-			check: func(c common.Config) bool { return c.AdminPassword == "a long enough password" }},
-		{name: "the admin password is no flag", args: []string{"-admin-password", "p"}, wantErr: "admin-password"},
+		{name: "no owner", check: func(c common.Config) bool { return c.OwnerEmail == "" }},
+		{name: "a bad owner", args: []string{"-owner-email", "Kevin <k@a.example>"}, check: func(c common.Config) bool { return c.OwnerEmail != "" }},
+		{name: "the owner password", env: both(map[string]string{"OWNER_PASSWORD": " a long enough password "}),
+			check: func(c common.Config) bool { return c.OwnerPassword == "a long enough password" }},
+		{name: "the owner password is no flag", args: []string{"-owner-password", "p"}, wantErr: "owner-password"},
 
 		{name: "a certificate with no key", args: []string{"-tls-cert", "c"}, wantErr: "-tls-key"},
 

@@ -70,11 +70,11 @@ func testServer(t *testing.T) (*routes.Server, *sql.DB) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := common.LoadConfig([]string{"-admin-email", "first@b.example"}, func(string) string { return "" })
+	cfg, err := common.LoadConfig([]string{"-owner-email", "first@b.example"}, func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := routes.Bootstrap(t.Context(), db, cfg.AdminEmail, "a long enough password"); err != nil {
+	if _, err := routes.Bootstrap(t.Context(), db, cfg.OwnerEmail, "a long enough password"); err != nil {
 		t.Fatal(err)
 	}
 	return routes.NewServer(cfg, db, files, noMail{}, slog.New(slog.NewTextHandler(io.Discard, nil))), db

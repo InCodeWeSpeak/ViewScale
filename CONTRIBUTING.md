@@ -14,7 +14,7 @@ a commercial edition of ViewScale, while you keep your copyright.
 
 ```bash
 cd app-server
-ADMIN_PASSWORD=change-me go run . -data ../.tmp/data -web ../web -downloads ../vsmachine/downloads -admin-email you@example.com
+OWNER_PASSWORD=change-me go run . -data ../.tmp/data -web ../web -downloads ../vsmachine/downloads -owner-email you@example.com
 ```
 
 Bump `VERSION` with every change to the daemon or app server.

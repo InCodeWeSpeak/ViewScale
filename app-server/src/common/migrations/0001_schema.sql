@@ -90,7 +90,7 @@ CREATE TABLE settings (
    a member points at a user from its first moment and the role is theirs from
    its first moment -- there is nothing to accept and nothing to expire. Whether
    they have ever signed in is users.last_login_at. The first owner comes from
-   the ADMIN_EMAIL setting at first start; ownership moves between members. */
+   the OWNER_EMAIL setting at first start; ownership moves between members. */
 CREATE TABLE members (
   user_id     TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   role        TEXT NOT NULL CHECK (role IN ('owner','admin','power','operator','limited')),

@@ -94,14 +94,14 @@ func appServerLogging(t *testing.T, log io.Writer, getenv func(string) string, a
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, err := common.LoadConfig(append([]string{"-admin-email", "owner@example.com"}, args...), getenv)
+	cfg, err := common.LoadConfig(append([]string{"-owner-email", "owner@example.com"}, args...), getenv)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.SealKey, _, err = common.ServerKeyIn(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := routes.Bootstrap(ctx, db, cfg.AdminEmail, "a long enough password"); err != nil {
+	if _, err := routes.Bootstrap(ctx, db, cfg.OwnerEmail, "a long enough password"); err != nil {
 		t.Fatal(err)
 	}
 	mail := &letters{sent: map[string]string{}}
@@ -371,10 +371,10 @@ func TestOriginCheck(t *testing.T) {
 	}
 }
 
-func TestAdminEmailInCapitals(t *testing.T) {
-	cfg, err := common.LoadConfig([]string{"-admin-email", "Kevin@Example.com"}, func(string) string { return "" })
-	if err != nil || cfg.AdminEmail != "kevin@example.com" {
-		t.Fatalf("%q, %v", cfg.AdminEmail, err)
+func TestOwnerEmailInCapitals(t *testing.T) {
+	cfg, err := common.LoadConfig([]string{"-owner-email", "Kevin@Example.com"}, func(string) string { return "" })
+	if err != nil || cfg.OwnerEmail != "kevin@example.com" {
+		t.Fatalf("%q, %v", cfg.OwnerEmail, err)
 	}
 }
 

@@ -376,14 +376,14 @@ func Bootstrap(ctx context.Context, db *sql.DB, email, password string) (made bo
 		return false, err
 	}
 	if a, err := mail.ParseAddress(email); err != nil || a.Address != email {
-		return false, errors.New("ADMIN_EMAIL must be an email address.")
+		return false, errors.New("OWNER_EMAIL must be an email address.")
 	}
 	if password == "" {
-		return false, errors.New("ADMIN_PASSWORD is required.")
+		return false, errors.New("OWNER_PASSWORD is required.")
 	}
 	// As a password set in Profile is bound, or it could never be typed.
 	if common.Length(password) > common.PasswordLongest {
-		return false, fmt.Errorf("ADMIN_PASSWORD must be at most %d characters.", common.PasswordLongest)
+		return false, fmt.Errorf("OWNER_PASSWORD must be at most %d characters.", common.PasswordLongest)
 	}
 	hash, err := common.HashPassword(password)
 	if err != nil {

@@ -4,20 +4,41 @@ Self-hosted remote access to your Windows and Linux devices, for people and AI a
 
 ## Run
 
-```bash
-docker run -d -p 8080:8080 -e ADMIN_EMAIL=you@example.com -e ADMIN_PASSWORD=change-me -v viewscale:/data ghcr.io/incodewespeak/viewscale:latest
+Save this as `compose.yaml`, set your email and password, then run `docker compose up -d`.
+
+```yaml
+name: viewscale
+services:
+  app-server:
+    image: ghcr.io/incodewespeak/viewscale:latest
+    ports:
+      - "8080:8080"
+    environment:
+      # Owner Credentials: Required for first setup, creates the owner when there are no existing users.
+      OWNER_EMAIL: you@example.com
+      OWNER_PASSWORD: change-me
+
+      # TLS Cert: Optional, set a custom TLS certificate here. If not provided, a self signed cert will be generated.
+      TLS_CERT: ""
+      TLS_KEY: ""
+
+      # Proxy IP header: Optional, only if using a proxy like NGINX or Cloudflare
+      PROXY_IP_HEADER: ""
+
+      # STUN URL: Optional, only if using this across the internet
+      STUN_URLS: stun:stun.cloudflare.com:3478
+    volumes:
+      - viewscale:/data
+    restart: unless-stopped
+
+volumes:
+  viewscale:
+    name: viewscale
 ```
 
-Open `https://localhost:8080`.
+Open `https://localhost:8080`. To update, run `docker compose pull` and `docker compose up -d` again.
 
 ## Settings
-
-| Variable | Purpose |
-| --- | --- |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Owner account, made when there are no accounts. |
-| `TLS_CERT`, `TLS_KEY` | Your certificate. Default: self-signed. |
-| `PROXY_IP_HEADER` | Header holding the caller's address behind a proxy. |
-| `STUN_URLS` | STUN servers for direct connections. |
 
 Mail for 2FA codes is set in the web app, under Team → Settings.
 

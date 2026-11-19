@@ -1,6 +1,6 @@
 // Config: is how the app server is told where it runs and what it serves:
 // flags, each defaulting to the environment variable of the same name
-// (-admin-email and ADMIN_EMAIL), and secrets, which come from the environment
+// (-owner-email and OWNER_EMAIL), and secrets, which come from the environment
 // only, so they never show in a process list. Where its files live is fixed:
 // -data and -web move them, for running from source, and are flags alone.
 
@@ -46,10 +46,10 @@ type Config struct {
 	// neither, it makes a self-signed one in Data.
 	TLSCert, TLSKey string
 
-	// AdminEmail is the email of the owner, and AdminPassword, a secret, their
+	// OwnerEmail is the email of the owner, and OwnerPassword, a secret, their
 	// password. Both are read only when there is no account, so neither is
 	// checked here: a start with accounts does without them.
-	AdminEmail string
+	OwnerEmail string
 
 	// ProxyIPHeader names the header the proxy in front puts the caller's
 	// address in. Empty, the address is the connection's own: a header anybody
@@ -61,7 +61,7 @@ type Config struct {
 	STUNURLs []string
 
 	// Secrets.
-	AdminPassword string
+	OwnerPassword string
 	// SealKey is what the single sign-on client secret, the mail password and
 	// each TOTP secret are sealed with before they are written, and ServerPrivateKey what this app server
 	// signs its daemon builds' manifest with; a Device is given its public half
@@ -90,16 +90,16 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	str(&port, "port", "8080", "the port to listen on, on every interface")
 	str(&c.TLSCert, "tls-cert", "", "the certificate file, with -tls-key; with neither it makes a self-signed one")
 	str(&c.TLSKey, "tls-key", "", "the certificate's key file")
-	str(&c.AdminEmail, "admin-email", "", "the owner's email, required while there is no account and read at no other time")
+	str(&c.OwnerEmail, "owner-email", "", "the owner's email, required while there is no account and read at no other time")
 	str(&c.ProxyIPHeader, "proxy-ip-header", "", "the header the proxy in front puts the caller's address in, such as CF-Connecting-IP")
 	str(&stun, "stun-urls", "", "the STUN servers, comma separated; none if blank")
 	if err := fs.Parse(args); err != nil {
 		return c, err
 	}
 	// Addresses are kept in lower case, as sign-in reads them.
-	c.AdminEmail = strings.ToLower(strings.TrimSpace(c.AdminEmail))
+	c.OwnerEmail = strings.ToLower(strings.TrimSpace(c.OwnerEmail))
 	// Trimmed, as what is typed at sign-in is.
-	c.AdminPassword = strings.TrimSpace(getenv("ADMIN_PASSWORD"))
+	c.OwnerPassword = strings.TrimSpace(getenv("OWNER_PASSWORD"))
 	c.STUNURLs = list(stun)
 	c.DB = filepath.Join(c.Data, "app-server.db")
 
@@ -114,7 +114,7 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	return c, errors.Join(errs...)
 }
 
-// envName is a flag's environment variable: admin-email is ADMIN_EMAIL.
+// envName is a flag's environment variable: owner-email is OWNER_EMAIL.
 func envName(flag string) string { return strings.ToUpper(strings.ReplaceAll(flag, "-", "_")) }
 
 // reachedHost is a Host a browser could have sent. Go lets characters such as

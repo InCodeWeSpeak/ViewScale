@@ -73,7 +73,7 @@ func startScratch() (*scratch, error) {
 		"-downloads", filepath.Join(root, "vsmachine", "downloads"), "-port", fmt.Sprint(port))
 	// The owner's password is a secret, so it goes in the environment, never
 	// on the command line.
-	s.cmd.Env = append(os.Environ(), "ADMIN_EMAIL="+s.email, "ADMIN_PASSWORD="+s.password)
+	s.cmd.Env = append(os.Environ(), "OWNER_EMAIL="+s.email, "OWNER_PASSWORD="+s.password)
 	s.cmd.Stdout, s.cmd.Stderr = &s.log, &s.log
 	if err := s.cmd.Start(); err != nil {
 		s.stop()

@@ -68,7 +68,7 @@ func newWorld(t *testing.T, args ...string) *world {
 	t.Helper()
 	db := testDB(t)
 	files, _ := common.NewSite(fstest.MapFS{"index.html": {Data: []byte("x")}})
-	cfg, err := common.LoadConfig(append([]string{"-admin-email", "owner@example.com"}, args...), func(string) string { return "" })
+	cfg, err := common.LoadConfig(append([]string{"-owner-email", "owner@example.com"}, args...), func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,10 +80,10 @@ func newWorld(t *testing.T, args ...string) *world {
 		release: common.ServerPublicKey(cfg.ServerPrivateKey), seal: cfg.SealKey, mail: mail}
 	now := time.Now().Unix()
 	// The first start makes the owner; the member is added by them.
-	if _, err := routes.Bootstrap(t.Context(), db, cfg.AdminEmail, "a long enough password"); err != nil {
+	if _, err := routes.Bootstrap(t.Context(), db, cfg.OwnerEmail, "a long enough password"); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRow("UPDATE users SET first_name='Owner' WHERE email=? RETURNING id", cfg.AdminEmail).Scan(&w.owner); err != nil {
+	if err := db.QueryRow("UPDATE users SET first_name='Owner' WHERE email=? RETURNING id", cfg.OwnerEmail).Scan(&w.owner); err != nil {
 		t.Fatal(err)
 	}
 	w.member = "usr_member"
@@ -1076,10 +1076,10 @@ func TestFirstPasswordGiven(t *testing.T) {
 // behind for the next one to trip over.
 func TestFirstStartRefused(t *testing.T) {
 	for _, c := range []struct{ name, email, password, wantErr string }{
-		{"no email", "", "a long enough password", "ADMIN_EMAIL must be an email address."},
-		{"a bad email", "Kevin <k@a.example>", "a long enough password", "ADMIN_EMAIL must be an email address."},
-		{"no password", "o@example.com", "", "ADMIN_PASSWORD is required."},
-		{"a long password", "o@example.com", strings.Repeat("x", common.PasswordLongest+1), "ADMIN_PASSWORD must be at most"},
+		{"no email", "", "a long enough password", "OWNER_EMAIL must be an email address."},
+		{"a bad email", "Kevin <k@a.example>", "a long enough password", "OWNER_EMAIL must be an email address."},
+		{"no password", "o@example.com", "", "OWNER_PASSWORD is required."},
+		{"a long password", "o@example.com", strings.Repeat("x", common.PasswordLongest+1), "OWNER_PASSWORD must be at most"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			db := testDB(t)
@@ -1118,7 +1118,7 @@ func TestLaterStartIgnoresThem(t *testing.T) {
 }
 
 // Deleting every account is how somebody locked out gets back in: the next
-// start makes ADMIN_EMAIL the owner again, with ADMIN_PASSWORD, and makes
+// start makes OWNER_EMAIL the owner again, with OWNER_PASSWORD, and makes
 // nothing else a second time.
 func TestOwnerRemade(t *testing.T) {
 	db := testDB(t)
@@ -1140,7 +1140,7 @@ func TestOwnerRemade(t *testing.T) {
 		t.Fatalf("%q, %d users %d policies %d segments %d given", role, users, policies, segments, given)
 	}
 	if !common.PasswordMatches(storedPassword(t, db, "new@example.com"), "another long password") {
-		t.Fatal("ADMIN_PASSWORD does not sign in")
+		t.Fatal("OWNER_PASSWORD does not sign in")
 	}
 }
 
