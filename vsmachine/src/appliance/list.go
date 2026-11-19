@@ -22,7 +22,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/configfile"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
@@ -61,11 +61,11 @@ func NewList(dir string, carries func() bool, said func(wire.RoutedStateParams))
 	if dir == "" {
 		return r
 	}
-	r.dir = filepath.Join(dir, configfile.AppliancesFolder)
+	r.dir = filepath.Join(dir, store.AppliancesFolder)
 	entries, _ := os.ReadDir(r.dir)
 	for _, entry := range entries {
 		var a appliance
-		if !entry.IsDir() || configfile.Read(filepath.Join(r.dir, entry.Name(), configfile.Name), &a) != nil || a.ID != entry.Name() {
+		if !entry.IsDir() || store.ReadJSON(filepath.Join(r.dir, entry.Name(), store.ConfigFile), &a) != nil || a.ID != entry.Name() {
 			continue
 		}
 		r.devices[a.ID] = &a
@@ -146,7 +146,7 @@ func (r *List) write(a *appliance) {
 		return
 	}
 	if raw, err := json.MarshalIndent(a, "", "  "); err == nil {
-		configfile.Replace(filepath.Join(r.dir, a.ID, configfile.Name), raw)
+		store.Replace(filepath.Join(r.dir, a.ID, store.ConfigFile), raw)
 	}
 }
 

@@ -2,6 +2,7 @@ package install
 
 import (
 	"errors"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
 	"os/exec"
@@ -13,11 +14,11 @@ import (
 
 // Each install's names are its Device's: a computer holds any number of
 // Devices side by side, and none of them may reach or remove another's.
-func serviceName() string { return "vsmachine-" + host.Instance }
+func serviceName() string { return "vsmachine-" + store.Instance }
 
 // systemBinary is where an install keeps its copy: the file a download landed
 // in belongs to one person's home.
-func systemBinary() string { return filepath.Join(host.ProgramRoot(), host.Instance, "vsmachine") }
+func systemBinary() string { return filepath.Join(store.ProgramRoot(), store.Instance, "vsmachine") }
 
 // unitPath is the install's systemd unit.
 func unitPath() string { return "/etc/systemd/system/" + serviceName() + ".service" }
@@ -47,7 +48,7 @@ func Install(console bool) error {
 	if err != nil {
 		return err
 	}
-	if host.Instance == "" {
+	if store.Instance == "" {
 		return wire.Coded("join_first", "Join first: an install is the Device it joined as.")
 	}
 	if err := MayInstall(); err != nil {
@@ -57,8 +58,8 @@ func Install(console bool) error {
 		return err
 	}
 	self = systemBinary()
-	unit := "[Unit]\nDescription=ViewScale Machine (" + host.Instance + ")\nAfter=network-online.target\n\n" +
-		"[Service]\nExecStart=\"" + self + "\" run --device " + host.Instance + "\nRestart=always\nRestartSec=5\n\n" +
+	unit := "[Unit]\nDescription=ViewScale Machine (" + store.Instance + ")\nAfter=network-online.target\n\n" +
+		"[Service]\nExecStart=\"" + self + "\" run --device " + store.Instance + "\nRestart=always\nRestartSec=5\n\n" +
 		"[Install]\nWantedBy=multi-user.target\n"
 	if err := os.WriteFile(unitPath(), []byte(unit), 0o644); err != nil {
 		return err
@@ -88,7 +89,7 @@ func Uninstall() error {
 	os.RemoveAll(filepath.Dir(systemBinary()))
 	// The folder of copies goes with the last install in it, and what console
 	// setup changed is put back.
-	os.Remove(host.ProgramRoot())
+	os.Remove(store.ProgramRoot())
 	restoreConsole()
 	return systemctl("daemon-reload")
 }

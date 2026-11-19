@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
@@ -40,8 +40,8 @@ type Window interface {
 type Controls interface {
 	// End drops the socket and stops the process.
 	End()
-	Switches() policy.File
-	SetSwitch(change func(*policy.File))
+	Switches() store.PolicyFile
+	SetSwitch(change func(*store.PolicyFile))
 	// WindowChat is the daemon as its chat window reaches it.
 	WindowChat() helper.Chat
 }
@@ -52,14 +52,14 @@ func (d *Daemon) WindowChat() helper.Chat { return windowChat{d} }
 
 type windowChat struct{ d *Daemon }
 
-func (w windowChat) SaidHere(text string)                { w.d.talk.Here(text) }
-func (w windowChat) Drain(id int) []wire.ChatMessage     { return w.d.chatLog.Drain(id) }
-func (w windowChat) Subscribe() int                      { return w.d.chatLog.Subscribe() }
-func (w windowChat) Unsubscribe(id int)                  { w.d.chatLog.Unsubscribe(id) }
-func (w windowChat) People() []wire.PresentOn            { return w.d.onDevice() }
-func (w windowChat) Allowed() bool                       { return w.d.AnyApproved() }
-func (w windowChat) StopAllowing()                       { w.d.StopAllowing() }
-func (w windowChat) SessionNow() bool                    { return w.d.isSession() }
-func (w windowChat) EndSession()                         { w.d.endElevatedSession() }
-func (w windowChat) Switches() policy.File               { return w.d.Switches() }
-func (w windowChat) SetSwitch(change func(*policy.File)) { w.d.SetSwitch(change) }
+func (w windowChat) SaidHere(text string)                     { w.d.talk.Here(text) }
+func (w windowChat) Drain(id int) []wire.ChatMessage          { return w.d.chatLog.Drain(id) }
+func (w windowChat) Subscribe() int                           { return w.d.chatLog.Subscribe() }
+func (w windowChat) Unsubscribe(id int)                       { w.d.chatLog.Unsubscribe(id) }
+func (w windowChat) People() []wire.PresentOn                 { return w.d.onDevice() }
+func (w windowChat) Allowed() bool                            { return w.d.AnyApproved() }
+func (w windowChat) StopAllowing()                            { w.d.StopAllowing() }
+func (w windowChat) SessionNow() bool                         { return w.d.isSession() }
+func (w windowChat) EndSession()                              { w.d.endElevatedSession() }
+func (w windowChat) Switches() store.PolicyFile               { return w.d.Switches() }
+func (w windowChat) SetSwitch(change func(*store.PolicyFile)) { w.d.SetSwitch(change) }

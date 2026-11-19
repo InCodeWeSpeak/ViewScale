@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"os"
 	"os/exec"
 	"os/user"
@@ -78,7 +79,7 @@ type keyChange struct {
 }
 
 // consoleRecord is where consoleChanges is kept.
-func consoleRecord() string { return filepath.Join(host.SystemRoot(), "console.json") }
+func consoleRecord() string { return filepath.Join(store.SystemRoot(), "console.json") }
 
 // save adds what this install changed to what earlier ones did.
 func (c consoleChanges) save() {
@@ -101,7 +102,7 @@ func (c consoleChanges) save() {
 // restoreConsole puts back what console setup changed, once no install is
 // left that relies on it, in the reverse order it was changed.
 func restoreConsole() {
-	if len(host.InstalledServices()) > 0 {
+	if len(store.InstalledServices()) > 0 {
 		return
 	}
 	data, err := os.ReadFile(consoleRecord())

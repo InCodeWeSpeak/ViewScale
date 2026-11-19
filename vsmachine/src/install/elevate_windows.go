@@ -2,6 +2,7 @@ package install
 
 import (
 	"errors"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"runtime"
 	"strings"
@@ -21,7 +22,7 @@ const CanElevate = true
 // prompt, the way a runas to a different account does. The identity is read
 // from the hand-off file, so the elevated copy need not be the same account.
 func Elevate(mode, user, pass, adopt string) error {
-	words := `install --session --device ` + host.Instance + ` --adopt "` + adopt + `"`
+	words := `install --session --device ` + store.Instance + ` --adopt "` + adopt + `"`
 	if mode == wire.ElevateByCredentials {
 		return runAsAdminWithCredentials(words, user, pass)
 	}
@@ -46,7 +47,7 @@ func AsAdmin(appServer, code string) error {
 // Elevated has the copy Windows starts for an administrator install the
 // Device in the hand-off file for good.
 func Elevated(_ role.Role, adopt, _ string) error {
-	err := runAsAdmin(`install --device ` + host.Instance + ` --adopt "` + adopt + `"`)
+	err := runAsAdmin(`install --device ` + store.Instance + ` --adopt "` + adopt + `"`)
 	if errors.Is(err, errAdminCopyFailed) {
 		return wire.Failed(wire.CodeNotInstalled, "Install", "service install failed")
 	}

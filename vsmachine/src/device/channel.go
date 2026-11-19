@@ -24,7 +24,7 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/files"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/install"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
 
 // Channel is one client's connection to this Device: a person's Connect page,
@@ -266,7 +266,7 @@ func (d *Daemon) admit(c *Channel) (func(), error) {
 	case wire.LevelAllow:
 		return none, nil
 	}
-	deadline := time.Now().Add(policy.AskWait)
+	deadline := time.Now().Add(store.AskWait)
 	defer d.waiting(c)()
 	// Its viewer is told it waits, and the app server waits for it that long.
 	d.send(wire.Notify("channel.waiting", wire.ChannelWaitingParams{ChannelID: c.ChannelID}))

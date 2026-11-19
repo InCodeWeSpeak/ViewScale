@@ -14,8 +14,7 @@ import (
 
 	"context"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/device"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
 
 // A Device connects and says what Policy it holds, once, and again only when
@@ -27,7 +26,7 @@ func TestConnectsAndReports(t *testing.T) {
 	a.next(t, "policy.state")
 	// The command line turning updates off writes the file and tells the
 	// daemon nothing.
-	policy.Open(r.keys.Dir).Change(func(f *policy.File) { f.AcceptsUpdates = false })
+	store.OpenPolicy(r.keys.Dir).Change(func(f *store.PolicyFile) { f.AcceptsUpdates = false })
 	changed := a.next(t, "policy.state")
 	var state wire.PolicyStateParams
 	json.Unmarshal(changed.Params, &state)
@@ -231,9 +230,9 @@ func TestOwnWindowStarts(t *testing.T) {
 	ctx, stop := context.WithCancel(context.Background())
 	done := make(chan int, 1)
 	go func() {
-		done <- device.RunDaemon(device.Config{Version: "test", Keys: host.Store{Dir: dir},
-			Held: &host.Config{DeviceID: "dev_test"}, Seed: make([]byte, 32), AppServer: a.url(),
-			Mode: device.Installed, Services: &fakeServices{keys: host.Store{Dir: dir}}, Context: ctx,
+		done <- device.RunDaemon(device.Config{Version: "test", Keys: store.Folder{Dir: dir},
+			Held: &store.Config{DeviceID: "dev_test"}, Seed: make([]byte, 32), AppServer: a.url(),
+			Mode: device.Installed, Services: &fakeServices{keys: store.Folder{Dir: dir}}, Context: ctx,
 			Window: func(c device.Controls) device.UI { return window.NewUI(c) }})
 	}()
 	a.connection(t)

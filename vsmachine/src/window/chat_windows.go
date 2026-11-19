@@ -3,6 +3,7 @@ package window
 import (
 	"context"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/platform"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"math"
 	"runtime"
@@ -14,7 +15,6 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"golang.org/x/sys/windows"
 )
 
@@ -453,7 +453,7 @@ func (w *chatWindow) place() {
 	width, height := w.px(400), w.px(560)
 	x := int(info.work.Right) - width - w.px(24)
 	y := int(info.work.Bottom) - height - w.px(24)
-	if (w.consenting || temporarySession()) && len(host.InstalledDevices()) > 0 {
+	if (w.consenting || temporarySession()) && len(store.InstalledDevices()) > 0 {
 		x -= width + w.px(16)
 	}
 	x, y = max(x, int(info.work.Left)), max(y, int(info.work.Top))

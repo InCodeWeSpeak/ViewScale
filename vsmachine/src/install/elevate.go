@@ -1,12 +1,11 @@
 package install
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"encoding/json"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
 	"time"
-
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 )
 
 // An elevated copy may run as a different administrator than the person who
@@ -15,9 +14,9 @@ import (
 // where only administrators can read it (ProtectAdopt) and deleted the moment
 // it is read.
 type AdoptData struct {
-	Held             host.Config `json:"held"`
-	DevicePrivateKey string      `json:"device_private_key"`
-	Session          bool        `json:"session"`
+	Held             store.Config `json:"held"`
+	DevicePrivateKey string       `json:"device_private_key"`
+	Session          bool         `json:"session"`
 	// Who asked to elevate, as the log names them, so the elevated session's
 	// own log says who raised it.
 	By string `json:"by,omitempty"`
@@ -25,7 +24,7 @@ type AdoptData struct {
 
 // WriteAdopt puts a Device's identity in a hand-off file for the elevated
 // copy, and returns its path.
-func WriteAdopt(held host.Config, seed []byte, session bool, by string) (string, error) {
+func WriteAdopt(held store.Config, seed []byte, session bool, by string) (string, error) {
 	held.DevicePrivateKey = ""
 	if session {
 		held.SessionID, held.ElevatedAt = currentSessionID(), time.Now().Unix()
@@ -34,7 +33,7 @@ func WriteAdopt(held host.Config, seed []byte, session bool, by string) (string,
 	if err != nil {
 		return "", err
 	}
-	f, err := os.CreateTemp(host.AdoptDir(), "vsadopt-*.json")
+	f, err := os.CreateTemp(store.AdoptDir(), "vsadopt-*.json")
 	if err != nil {
 		return "", err
 	}
@@ -45,7 +44,7 @@ func WriteAdopt(held host.Config, seed []byte, session bool, by string) (string,
 		os.Remove(path)
 		return "", werr
 	}
-	if err := host.ProtectAdopt(path); err != nil {
+	if err := store.ProtectAdopt(path); err != nil {
 		os.Remove(path)
 		return "", err
 	}

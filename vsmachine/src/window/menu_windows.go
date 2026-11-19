@@ -3,8 +3,7 @@ package window
 import (
 	"unsafe"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
 
 // ---- one menu ---- There were two, in two files, drawn from two copies of the
@@ -13,8 +12,8 @@ import (
 
 type trayHost interface {
 	// switches is what the file holds, and change writes it back.
-	switches() policy.File
-	change(func(*policy.File))
+	switches() store.PolicyFile
+	change(func(*store.PolicyFile))
 	// mayChange is whether the person in this session is allowed to work it.
 	mayChange() bool
 	// chatReady is whether there is a link behind the chat window.
@@ -88,9 +87,9 @@ func trayCommand(h trayHost, id uintptr) {
 	}
 	switch id {
 	case idPolicyUpdates:
-		h.change(func(f *policy.File) { f.AcceptsUpdates = !f.AcceptsUpdates })
+		h.change(func(f *store.PolicyFile) { f.AcceptsUpdates = !f.AcceptsUpdates })
 	case idGetPolicy:
-		h.change(func(f *policy.File) { f.GetPolicy = true })
+		h.change(func(f *store.PolicyFile) { f.GetPolicy = true })
 	case idAuditLog:
 		h.openLog()
 	}
@@ -99,5 +98,5 @@ func trayCommand(h trayHost, id uintptr) {
 // openLogFile opens the Device's own log wherever its directory is.
 func openLogFile(dir string) {
 	procShellExecuteW.Call(0, uintptr(unsafe.Pointer(utf16("open"))),
-		uintptr(unsafe.Pointer(utf16(host.Store{Dir: dir}.Path("audit.log")))), 0, 0, 1)
+		uintptr(unsafe.Pointer(utf16(store.Folder{Dir: dir}.Path("audit.log")))), 0, 0, 1)
 }

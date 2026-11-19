@@ -1,6 +1,7 @@
 package install
 
 import (
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os/exec"
 
@@ -33,7 +34,7 @@ func Elevated(r role.Role, adopt, appServer string) error {
 	if err != nil {
 		return err
 	}
-	if out, err := exec.Command(self, "install", "--device", host.Instance, "--adopt", adopt).CombinedOutput(); err != nil {
+	if out, err := exec.Command(self, "install", "--device", store.Instance, "--adopt", adopt).CombinedOutput(); err != nil {
 		return wire.Failed(wire.CodeNotInstalled, "Install", string(out))
 	}
 	return nil

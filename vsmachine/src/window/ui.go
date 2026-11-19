@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
 
 // UI is the person at the device: the window, with the chat in it and a card
@@ -28,8 +28,8 @@ type UI interface {
 type Controls interface {
 	// End drops the socket and stops the process.
 	End()
-	Switches() policy.File
-	SetSwitch(change func(*policy.File))
+	Switches() store.PolicyFile
+	SetSwitch(change func(*store.PolicyFile))
 	// WindowChat is the daemon as its chat window reaches it.
 	WindowChat() helper.Chat
 }

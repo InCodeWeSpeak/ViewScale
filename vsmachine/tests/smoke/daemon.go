@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"io"
 	"net"
@@ -16,7 +17,6 @@ import (
 	"time"
 
 	daemon "github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/device"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 )
 
 // The real daemon against the app server, in this process: the device
@@ -131,7 +131,7 @@ func daemonSuite(s *session) {
 type realDaemon struct {
 	s                *session
 	id, policy, code string
-	keys             host.Store
+	keys             store.Folder
 	services         *notedServices
 	relay            *relay
 	ended            chan int
@@ -156,12 +156,12 @@ func startDaemon(s *session) (*realDaemon, error) {
 	}
 	d.code = joinCodeOf(code["code"])
 
-	seed, err := host.NewSeed()
+	seed, err := store.NewSeed()
 	if err != nil {
 		d.remove()
 		return nil, err
 	}
-	ident, err := host.IdentityFrom(seed)
+	ident, err := store.IdentityFrom(seed)
 	if err != nil {
 		d.remove()
 		return nil, err
@@ -188,7 +188,7 @@ func startDaemon(s *session) (*realDaemon, error) {
 		d.remove()
 		return nil, err
 	}
-	d.keys = host.Store{Dir: dir}
+	d.keys = store.Folder{Dir: dir}
 	// What an install keeps beside its key; the daemon is handed its identity,
 	// and this is only what it forgets.
 	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte("{}"), 0o600); err != nil {
@@ -209,7 +209,7 @@ func startDaemon(s *session) (*realDaemon, error) {
 	d.stop = stop
 	go func() {
 		d.ended <- daemon.RunDaemon(daemon.Config{
-			Version: "smoke", Keys: d.keys, Held: &host.Config{DeviceID: d.id}, Seed: seed,
+			Version: "smoke", Keys: d.keys, Held: &store.Config{DeviceID: d.id}, Seed: seed,
 			AppServer: target.Scheme + "://" + d.relay.address(), Mode: daemon.Installed,
 			UI: silentUI{}, Services: d.services, Context: ctx,
 		})

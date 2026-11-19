@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/gate"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
 
 // person is somebody at the computer who answers each question with the next
@@ -30,10 +30,10 @@ func (p *person) Ask(q wire.Question, wait time.Duration, gone <-chan struct{}) 
 
 func gateWith(t *testing.T, held wire.PolicyForDevice) (*gate.Gate, *person) {
 	t.Helper()
-	store := policy.Open("")
-	store.Change(func(f *policy.File) { f.Policy = &held })
+	policies := store.OpenPolicy("")
+	policies.Change(func(f *store.PolicyFile) { f.Policy = &held })
 	p := &person{answers: make(chan wire.Choice, 8), asked: make(chan wire.Question, 8)}
-	return gate.New(store, p), p
+	return gate.New(policies, p), p
 }
 
 var maya = gate.Caller{Audience: wire.AudiencePerson, Who: "Maya Lin <maya@example.com>", Name: "Maya Lin", Log: "maya@example.com"}

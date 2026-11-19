@@ -1,4 +1,4 @@
-package policy
+package store
 
 import (
 	"os"
@@ -6,21 +6,20 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/configfile"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
 // Level is the held Policy's, read as each use arrives, so a level changed a
 // moment ago is the one held to.
-func (f File) Level(a wire.Audience, k wire.Kind) wire.Level { return f.Policy.Level(a, k) }
+func (f PolicyFile) Level(a wire.Audience, k wire.Kind) wire.Level { return f.Policy.Level(a, k) }
 
-// File is the Policy's part of the Device's config.json: what the app server
+// PolicyFile is the Policy's part of the Device's config.json: what the app server
 // handed over, and the one switch this Device has over it. The Device never
 // narrows or widens the Policy itself; it only decides whether a new one is
 // taken. The switch holds every Appliance's Policy too (package appliance).
-type File struct {
+type PolicyFile struct {
 	Policy *wire.PolicyForDevice `json:"policy"`
-	Hash   string                  `json:"hash"`
+	Hash   string                `json:"hash"`
 	// The hash of the Policy the app server last offered, taken or not: whether this
 	// Device holds what it is assigned is compared here, against it.
 	Offered string `json:"offered,omitempty"`
@@ -33,33 +32,33 @@ type File struct {
 	GetPolicy bool `json:"get_policy,omitempty"`
 }
 
-func DefaultPolicyFile() File {
-	return File{AcceptsUpdates: true}
+func DefaultPolicyFile() PolicyFile {
+	return PolicyFile{AcceptsUpdates: true}
 }
 
-type Store struct {
+type Policy struct {
 	mu   sync.Mutex
 	dir  string
 	path string
-	file File
+	file PolicyFile
 	// When the file this was read from was last written.
 	read time.Time
 }
 
 // Open is the Policy in dir's config.json. A temporary session has no
 // directory: its switches live as long as it does.
-func Open(dir string) *Store {
-	store := &Store{dir: dir, file: DefaultPolicyFile()}
+func OpenPolicy(dir string) *Policy {
+	store := &Policy{dir: dir, file: DefaultPolicyFile()}
 	if dir == "" {
 		return store
 	}
-	store.path = filepath.Join(dir, configfile.Name)
+	store.path = filepath.Join(dir, ConfigFile)
 	store.reload()
 	return store
 }
 
 // reload takes the file if it has been written since it was last read.
-func (s *Store) reload() {
+func (s *Policy) reload() {
 	if s.path == "" {
 		return
 	}
@@ -68,13 +67,13 @@ func (s *Store) reload() {
 		return
 	}
 	next := DefaultPolicyFile()
-	if configfile.Read(s.path, &next) != nil {
+	if ReadJSON(s.path, &next) != nil {
 		return
 	}
 	s.file, s.read = next, info.ModTime()
 }
 
-func (s *Store) Get() File {
+func (s *Policy) Get() PolicyFile {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.reload()
@@ -87,7 +86,7 @@ func (s *Store) Get() File {
 // changed further, never undone. It is written only into a config.json that is
 // there: install writes the Device's keys first, and a Device being
 // uninstalled writes nothing back.
-func (s *Store) Change(f func(*File)) {
+func (s *Policy) Change(f func(*PolicyFile)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.read = time.Time{}
@@ -96,7 +95,7 @@ func (s *Store) Change(f func(*File)) {
 	if s.path == "" {
 		return
 	}
-	if configfile.Write(s.path, s.file, false) == nil {
+	if WriteJSON(s.path, s.file, false) == nil {
 		// Its own write is not a change to notice on the next read.
 		if info, err := os.Stat(s.path); err == nil {
 			s.read = info.ModTime()
@@ -105,7 +104,7 @@ func (s *Store) Change(f func(*File)) {
 }
 
 // HeldHash is the hash this Device says it holds.
-func (f File) HeldHash() *string {
+func (f PolicyFile) HeldHash() *string {
 	if f.Policy == nil {
 		return nil
 	}
@@ -114,7 +113,7 @@ func (f File) HeldHash() *string {
 }
 
 // Compliant is whether this Device holds the Policy it was last offered.
-func (f File) Compliant() bool {
+func (f PolicyFile) Compliant() bool {
 	return f.Policy != nil && f.Offered != "" && f.Hash == f.Offered
 }
 

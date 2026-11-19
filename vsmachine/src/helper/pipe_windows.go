@@ -3,6 +3,7 @@ package helper
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"net"
 	"os"
 	"strings"
@@ -37,7 +38,7 @@ type pipeListener struct {
 func listenPipe() (*pipeListener, error) {
 	raw := make([]byte, 8)
 	rand.Read(raw)
-	l := &pipeListener{name: `\\.\pipe\vsmachine-` + host.Instance + "-" + hex.EncodeToString(raw)}
+	l := &pipeListener{name: `\\.\pipe\vsmachine-` + store.Instance + "-" + hex.EncodeToString(raw)}
 	h, err := l.instance(windows.FILE_FLAG_FIRST_PIPE_INSTANCE)
 	if err != nil {
 		return nil, err

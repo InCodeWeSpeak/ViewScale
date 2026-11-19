@@ -1,6 +1,7 @@
 package lifecycle_test
 
 import (
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
 	"path/filepath"
@@ -8,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lifecycle"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 )
@@ -16,7 +16,7 @@ import (
 // steps is everything an ending did, in order, to the Device, the service
 // manager, the children and the key.
 type steps struct {
-	keys      host.Store
+	keys      store.Folder
 	did       []string
 	connected bool
 }
@@ -36,22 +36,22 @@ func (s *steps) SayEnding(reason string) bool {
 	s.note("say: " + reason)
 	return true
 }
-func (s *steps) Drop()                                    { s.note("drop") }
-func (s *steps) Stop()                                    { s.note("children stop") }
-func (s *steps) Uninstall() error                         { s.note("uninstall"); return nil }
-func (s *steps) UninstallSelf()                           { s.note("uninstall self") }
-func (s *steps) KeepService() error                       { return nil }
-func (s *steps) UpdateTo(string, string, string) bool       { return false }
-func (s *steps) Restart() int                             { s.note("restart"); return 1 }
-func (s *steps) Elevate(_, _, _, _ string) error          { return nil }
-func (s *steps) Elevated(_, _ string) error               { return nil }
+func (s *steps) Drop()                                { s.note("drop") }
+func (s *steps) Stop()                                { s.note("children stop") }
+func (s *steps) Uninstall() error                     { s.note("uninstall"); return nil }
+func (s *steps) UninstallSelf()                       { s.note("uninstall self") }
+func (s *steps) KeepService() error                   { return nil }
+func (s *steps) UpdateTo(string, string, string) bool { return false }
+func (s *steps) Restart() int                         { s.note("restart"); return 1 }
+func (s *steps) Elevate(_, _, _, _ string) error      { return nil }
+func (s *steps) Elevated(_, _ string) error           { return nil }
 
 // ending runs one Reason on a Device holding its key, and answers what it did
 // and the code it ended with.
 func ending(t *testing.T, r lifecycle.Reason, kind role.Kind, session, installed bool) ([]string, int) {
 	t.Helper()
 	dir := t.TempDir()
-	keys := host.Store{Dir: dir}
+	keys := store.Folder{Dir: dir}
 	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}

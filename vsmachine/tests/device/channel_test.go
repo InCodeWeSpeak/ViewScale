@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/device"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/window"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/tests/viewer"
 )
@@ -478,7 +478,7 @@ func askingDaemon(installed bool, held wire.PolicyForDevice) (*device.Daemon, *a
 		mode = device.Installed
 	}
 	d := device.New(device.Config{Mode: mode, UI: ui})
-	d.Policy().Change(func(f *policy.File) { f.Policy = &held })
+	d.Policy().Change(func(f *store.PolicyFile) { f.Policy = &held })
 	return d, ui
 }
 
@@ -522,9 +522,9 @@ func opened(t *testing.T, done chan error) error {
 
 // shorter makes the wait for an answer this, for one test.
 func shorter(t *testing.T, wait time.Duration) {
-	was := policy.AskWait
-	policy.AskWait = wait
-	t.Cleanup(func() { policy.AskWait = was })
+	was := store.AskWait
+	store.AskWait = wait
+	t.Cleanup(func() { store.AskWait = was })
 }
 
 // Connect prompt: the first channel waits for the person at the computer, who
@@ -800,7 +800,7 @@ func TestFilesAllowHoldsForTheSession(t *testing.T) {
 	if waited != 2 {
 		t.Fatalf("said it waited %d times, not 2", waited)
 	}
-	d.Policy().Change(func(f *policy.File) { f.Policy.PersonFiles = wire.LevelOff })
+	d.Policy().Change(func(f *store.PolicyFile) { f.Policy.PersonFiles = wire.LevelOff })
 	if why := d.Approval(c, wire.KindFiles, func() {}); wire.CodeOf(why) != wire.CodeNotAllowed {
 		t.Fatalf("off: %q", why)
 	}

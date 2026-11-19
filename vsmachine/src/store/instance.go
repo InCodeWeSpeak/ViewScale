@@ -1,7 +1,8 @@
-package host
+package store
 
 import (
 	"errors"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"os"
 	"path/filepath"
 	"sort"
@@ -36,7 +37,7 @@ func CleanInstance(id string) string {
 // InstanceFromSelf is the Device whose install this copy is, read from the
 // folder it runs from; empty for a copy run from anywhere else.
 func InstanceFromSelf() string {
-	self, err := SelfPath()
+	self, err := host.SelfPath()
 	if err != nil {
 		return ""
 	}

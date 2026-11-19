@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"io"
 	"os"
@@ -33,7 +34,7 @@ import (
 
 // HandToWindow hands the session to its own copy, and answers whether that
 // copy took it.
-func HandToWindow(r role.Role, held *host.Config, seed []byte) bool {
+func HandToWindow(r role.Role, held *store.Config, seed []byte) bool {
 	if r.System || !host.HasDisplay() {
 		return false
 	}
@@ -92,7 +93,7 @@ func RunDetached(serve Serve) int {
 		return 1
 	}
 	held := &handed.Held
-	host.SetInstance(held.DeviceID)
+	store.SetInstance(held.DeviceID)
 	report := os.NewFile(3, "report")
 	if report == nil || !window.TheChatWindow.Open(true) {
 		return 1
@@ -103,5 +104,5 @@ func RunDetached(serve Serve) int {
 	if err != nil {
 		return 1
 	}
-	return serve(host.Store{Logs: host.SessionLogDir(held.DeviceID)}, held, seed, held.AppServer)
+	return serve(store.Folder{Logs: store.SessionLogDir(held.DeviceID)}, held, seed, held.AppServer)
 }

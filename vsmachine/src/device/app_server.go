@@ -24,17 +24,17 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/install"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lifecycle"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
 
 type Daemon struct {
 	version   string
 	appServer string
 	deviceID  string
-	ident     *host.Identity
+	ident     *store.Identity
 	seed      []byte
-	policy    *policy.Store
+	policy    *store.Policy
 	// The Appliances this Device carries, each with the Policy it holds for
 	// it, the host key its SSH login showed and its page's profile.
 	appliances *appliance.List
@@ -62,7 +62,7 @@ type Daemon struct {
 	// role is what this process is.
 	role role.Role
 	// store and installed are what this Device keeps on the computer.
-	store     host.Store
+	store     store.Folder
 	installed bool
 	// An elevated session, as opposed to a deliberate install: End elevation
 	// removes it, and a client that arrives is told so.
@@ -343,14 +343,14 @@ func (d *Daemon) askForPolicy() {
 func (d *Daemon) setPolicy(p wire.PolicySetParams) wire.PolicyStateParams {
 	held := d.policy.Get()
 	if !held.AcceptsUpdates && !held.GetPolicy {
-		d.policy.Change(func(f *policy.File) { f.Offered = p.Hash })
+		d.policy.Change(func(f *store.PolicyFile) { f.Offered = p.Hash })
 		return d.policyState()
 	}
 	taken := p.Policy
 	// Held under the hash it was offered with, which the app server works out over
 	// the rules; that hash is what this Device reports holding, and the app
 	// server compares it with the Policy's own.
-	d.policy.Change(func(f *policy.File) {
+	d.policy.Change(func(f *store.PolicyFile) {
 		f.Policy, f.Hash, f.Offered = &taken, p.Hash, p.Hash
 		f.GetPolicy = false
 	})
@@ -499,22 +499,22 @@ func (d *Daemon) End() { go d.life.End(lifecycle.Stopped) }
 func (d *Daemon) Viewing() *viewing.Viewing { return d.screen }
 
 // Policy is the Policy this Device holds, as written beside its key.
-func (d *Daemon) Policy() *policy.Store { return d.policy }
+func (d *Daemon) Policy() *store.Policy { return d.policy }
 
 // Routes is the Appliances this Device carries.
 func (d *Daemon) Appliances() *appliance.List { return d.appliances }
 
-func (d *Daemon) Switches() policy.File { return d.policy.Get() }
+func (d *Daemon) Switches() store.PolicyFile { return d.policy.Get() }
 
-func (d *Daemon) SetSwitch(change func(*policy.File)) {
+func (d *Daemon) SetSwitch(change func(*store.PolicyFile)) {
 	d.policy.Change(change)
 	d.reportPolicy()
 	d.askForPolicy()
 }
 
 // held is what this Device keeps on disk once installed.
-func (d *Daemon) held() host.Config {
-	return host.Config{DeviceID: d.deviceID, AppServer: d.appServer, ServerPublicKey: d.ServerPublicKey()}
+func (d *Daemon) held() store.Config {
+	return store.Config{DeviceID: d.deviceID, AppServer: d.appServer, ServerPublicKey: d.ServerPublicKey()}
 }
 
 // installAsked is Install, pressed on this session's Connect page once the

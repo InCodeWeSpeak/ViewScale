@@ -6,7 +6,7 @@ import (
 	"unsafe"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
 
 // ---- the tray on an install for this computer ---- A Device installed for
@@ -133,11 +133,11 @@ func (t *sysTray) wndProc(hwnd uintptr, message uint32, wparam, lparam uintptr) 
 // systemHost is the menu on an install for the whole computer.
 type systemHost struct{ t *sysTray }
 
-func (h systemHost) switches() policy.File       { return linked.Switches() }
-func (h systemHost) change(f func(*policy.File)) { linked.SetSwitch(f) }
-func (h systemHost) mayChange() bool             { return linked != nil && host.SessionUserIsAdmin() }
-func (h systemHost) chatReady() bool             { return linked != nil }
-func (h systemHost) canEnd() bool                { return temporarySession() }
-func (h systemHost) end()                        { endSession() }
-func (h systemHost) openChat()                   { TheChatWindow.show() }
-func (h systemHost) openLog()                    { openLogFile(host.SystemDir()) }
+func (h systemHost) switches() store.PolicyFile       { return linked.Switches() }
+func (h systemHost) change(f func(*store.PolicyFile)) { linked.SetSwitch(f) }
+func (h systemHost) mayChange() bool                  { return linked != nil && host.SessionUserIsAdmin() }
+func (h systemHost) chatReady() bool                  { return linked != nil }
+func (h systemHost) canEnd() bool                     { return temporarySession() }
+func (h systemHost) end()                             { endSession() }
+func (h systemHost) openChat()                        { TheChatWindow.show() }
+func (h systemHost) openLog()                         { openLogFile(store.SystemDir()) }

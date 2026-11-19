@@ -19,11 +19,10 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/install"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lifecycle"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
 
 // Config is what a daemon is built from: the Device it is, where it dials,
@@ -32,8 +31,8 @@ type Config struct {
 	// Role is what this process is.
 	Role      role.Role
 	Version   string
-	Keys      host.Store
-	Held      *host.Config
+	Keys      store.Folder
+	Held      *store.Config
 	Seed      []byte
 	AppServer string
 	// Mode is how this Device runs.
@@ -88,14 +87,14 @@ type Children interface {
 func New(cfg Config) *Daemon {
 	held := cfg.Held
 	if held == nil {
-		held = &host.Config{}
+		held = &store.Config{}
 	}
 	if cfg.Desktop == nil {
 		cfg.Desktop = desktop.Local{}
 	}
 	d := &Daemon{
 		version: cfg.Version, appServer: cfg.AppServer, deviceID: held.DeviceID,
-		seed: cfg.Seed, store: cfg.Keys, policy: policy.Open(cfg.Keys.Dir), installed: cfg.Mode != Temporary,
+		seed: cfg.Seed, store: cfg.Keys, policy: store.OpenPolicy(cfg.Keys.Dir), installed: cfg.Mode != Temporary,
 		services: cfg.Services, role: cfg.Role,
 		children: cfg.Children, chatLog: chat.New(), Ui: cfg.UI,
 	}
@@ -129,7 +128,7 @@ func New(cfg Config) *Daemon {
 // RunDaemon builds the one daemon and runs it until it ends, and answers the
 // code the process ends with.
 func RunDaemon(cfg Config) int {
-	ident, err := host.IdentityFrom(cfg.Seed)
+	ident, err := store.IdentityFrom(cfg.Seed)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
 		return 1

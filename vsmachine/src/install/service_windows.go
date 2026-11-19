@@ -1,8 +1,9 @@
 package install
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"errors"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,19 +20,21 @@ import (
 
 // Each install's names are its Device's: a computer holds any number of
 // Devices side by side, and none of them may reach or remove another's.
-func serviceName() string { return "vsmachine-" + host.Instance }
+func serviceName() string { return "vsmachine-" + store.Instance }
 
 // serviceKey is the name an install's firewall rule goes by, which stays the
 // same whatever the installation or the Device is renamed.
-func serviceKey() string { return "ViewScale Machine (" + host.Instance + ")" }
+func serviceKey() string { return "ViewScale Machine (" + store.Instance + ")" }
 
 // serviceShow is what Windows shows for it.
-func serviceShow() string { return "ViewScale Machine — " + host.Instance }
+func serviceShow() string { return "ViewScale Machine — " + store.Instance }
 
 // systemBinary is where an install keeps its copy: Program Files, which only
 // administrators can write. The file a download landed in belongs to whoever
 // can write that folder, and the service runs as SYSTEM.
-func systemBinary() string { return filepath.Join(host.ProgramRoot(), host.Instance, "vsmachine.exe") }
+func systemBinary() string {
+	return filepath.Join(store.ProgramRoot(), store.Instance, "vsmachine.exe")
+}
 
 // MayInstall is whether this process can install: an install is a service,
 // and only an administrator makes one.
@@ -49,7 +52,7 @@ func Install(_ bool) error {
 	if err != nil {
 		return err
 	}
-	if host.Instance == "" {
+	if store.Instance == "" {
 		return wire.Coded("join_first", "Join first: an install is the Device it joined as.")
 	}
 	if err := MayInstall(); err != nil {
@@ -67,7 +70,7 @@ func Install(_ bool) error {
 	service, err := manager.CreateService(serviceName(), self, mgr.Config{
 		DisplayName: serviceShow(),
 		StartType:   mgr.StartAutomatic,
-	}, "run", "--device", host.Instance)
+	}, "run", "--device", store.Instance)
 	if err != nil {
 		return err
 	}
@@ -77,7 +80,7 @@ func Install(_ bool) error {
 		{Type: mgr.ServiceRestart, Delay: 30 * time.Second},
 		{Type: mgr.ServiceRestart, Delay: time.Minute},
 	}, 86400)
-	if err := host.ClaimDir(host.SystemDir()); err != nil {
+	if err := store.ClaimDir(store.SystemDir()); err != nil {
 		return err
 	}
 	// An elevated session is temporary, and is not one of the computer's
@@ -113,7 +116,7 @@ func UninstallSelf() {
 // copy wait for the next restart.
 func removeProgram() {
 	dir := filepath.Dir(systemBinary())
-	root := host.ProgramRoot()
+	root := store.ProgramRoot()
 	if os.RemoveAll(dir) == nil {
 		os.Remove(root)
 		return
@@ -166,7 +169,7 @@ func Uninstall() error {
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		// Started from Add or remove programs there is no console to read a refusal
 		// in, and Windows does not raise the prompt on our behalf.
-		if err := runAsAdmin("uninstall --device " + host.Instance); err != nil {
+		if err := runAsAdmin("uninstall --device " + store.Instance); err != nil {
 			return errors.New("Removing this computer's service needs an administrator: " + err.Error())
 		}
 		return nil
@@ -308,7 +311,7 @@ func StartService() error {
 
 // Add or remove programs: one entry an install.
 func arpKey() string {
-	return `Software\Microsoft\Windows\CurrentVersion\Uninstall\ViewScale-` + host.Instance
+	return `Software\Microsoft\Windows\CurrentVersion\Uninstall\ViewScale-` + store.Instance
 }
 
 func registerPrograms(self string) {

@@ -1,7 +1,11 @@
-// Package configfile is a config.json more than one part of the daemon writes:
-// the Device's keys and its Policy share one file, and each part writes only
-// its own fields, leaving the others' as they are.
-package configfile
+// Package store is everything this Device keeps on the computer: its folder
+// and config.json (keystore.go), the key it signs with (box.go), which install
+// a command acts on (instance.go), and the Policy it holds (policy.go).
+package store
+
+// ---- config.json ---- A config.json more than one part of the daemon
+// writes: the Device's keys and its Policy share one file, and each part
+// writes only its own fields, leaving the others' as they are.
 
 import (
 	"encoding/json"
@@ -13,9 +17,9 @@ import (
 	"time"
 )
 
-// Name is the file's name: the Device's in its folder, and each Appliance's in
+// ConfigFile is the file's name: the Device's in its folder, and each Appliance's in
 // its own.
-const Name = "config.json"
+const ConfigFile = "config.json"
 
 // AppliancesFolder is the folder beside the Device's config.json that holds a
 // folder for each Appliance it routes, and each its own config.json.
@@ -23,7 +27,7 @@ const AppliancesFolder = "appliances"
 
 // Read decodes the JSON object at path into v. Fields v does not have are
 // someone else's and are left alone.
-func Read(path string, v any) error {
+func ReadJSON(path string, v any) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -37,7 +41,7 @@ func Read(path string, v any) error {
 // the fields in it that are not v's would be lost. A missing file is made only
 // when create is set. The object is written beside the file and moved over it,
 // so a reader never sees half of it.
-func Write(path string, v any, create bool) error {
+func WriteJSON(path string, v any, create bool) error {
 	held := map[string]json.RawMessage{}
 	raw, err := os.ReadFile(path)
 	switch {

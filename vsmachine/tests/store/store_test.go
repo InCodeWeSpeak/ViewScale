@@ -1,4 +1,4 @@
-package policy_test
+package store_test
 
 import (
 	"encoding/json"
@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
 
 // installed is a Device's folder as install leaves it: its config.json, with
@@ -25,11 +25,11 @@ func installed(t *testing.T) string {
 // undone by another's: each write reads the file again first.
 func TestChangeNeverUndoesAnother(t *testing.T) {
 	dir := installed(t)
-	daemon, tray := policy.Open(dir), policy.Open(dir)
+	daemon, tray := store.OpenPolicy(dir), store.OpenPolicy(dir)
 	daemon.Get()
-	tray.Change(func(f *policy.File) { f.AcceptsUpdates = false })
-	daemon.Change(func(f *policy.File) { f.Offered = "h2" })
-	held := policy.Open(dir).Get()
+	tray.Change(func(f *store.PolicyFile) { f.AcceptsUpdates = false })
+	daemon.Change(func(f *store.PolicyFile) { f.Offered = "h2" })
+	held := store.OpenPolicy(dir).Get()
 	if held.AcceptsUpdates {
 		t.Fatal("the daemon's write undid the tray's Updates off")
 	}
@@ -43,9 +43,9 @@ func TestChangeNeverUndoesAnother(t *testing.T) {
 // as a Device being uninstalled is.
 func TestPolicySharesConfigWithTheKey(t *testing.T) {
 	dir := installed(t)
-	store := policy.Open(dir)
-	store.Change(func(f *policy.File) { f.Hash, f.GetPolicy = "h1", true })
-	store.Change(func(f *policy.File) { f.GetPolicy = false })
+	policies := store.OpenPolicy(dir)
+	policies.Change(func(f *store.PolicyFile) { f.Hash, f.GetPolicy = "h1", true })
+	policies.Change(func(f *store.PolicyFile) { f.GetPolicy = false })
 	raw, err := os.ReadFile(filepath.Join(dir, "config.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +60,7 @@ func TestPolicySharesConfigWithTheKey(t *testing.T) {
 	}
 
 	empty := t.TempDir()
-	policy.Open(empty).Change(func(f *policy.File) { f.Hash = "h1" })
+	store.OpenPolicy(empty).Change(func(f *store.PolicyFile) { f.Hash = "h1" })
 	if _, err := os.Stat(filepath.Join(empty, "config.json")); !os.IsNotExist(err) {
 		t.Fatalf("a folder with no config.json was written: %v", err)
 	}

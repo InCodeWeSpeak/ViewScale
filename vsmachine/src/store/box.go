@@ -1,10 +1,9 @@
-package host
+package store
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"crypto/ed25519"
 	"crypto/rand"
-
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
 // One secret, generated on first run.

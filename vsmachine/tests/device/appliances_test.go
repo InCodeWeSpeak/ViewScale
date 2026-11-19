@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
@@ -63,7 +63,7 @@ func TestAppliancePoliciesFollowPolicyUpdates(t *testing.T) {
 	}
 	until(t, "the Appliance was not kept", holds("10.0.0.5", "a1"))
 
-	policy.Open(dir).Change(func(f *policy.File) { f.AcceptsUpdates = false })
+	store.OpenPolicy(dir).Change(func(f *store.PolicyFile) { f.AcceptsUpdates = false })
 	a.next(t, "policy.state")
 	carry("10.0.0.6", "a2", wire.LevelOff)
 	until(t, "a move was not taken, or a Policy was, with updates off", holds("10.0.0.6", "a1"))
@@ -71,7 +71,7 @@ func TestAppliancePoliciesFollowPolicyUpdates(t *testing.T) {
 		t.Fatalf("holds %+v", held.Policy)
 	}
 
-	policy.Open(dir).Change(func(f *policy.File) { f.GetPolicy = true })
+	store.OpenPolicy(dir).Change(func(f *store.PolicyFile) { f.GetPolicy = true })
 	carry("10.0.0.6", "a2", wire.LevelOff)
 	until(t, "Get Policy did not take the Appliance's", holds("10.0.0.6", "a2"))
 

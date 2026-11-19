@@ -1,4 +1,4 @@
-package host_test
+package store_test
 
 import (
 	"encoding/json"
@@ -6,22 +6,21 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
 
 // Who the Device is and the Policy it holds share its config.json, each
 // written without undoing the other. Forget takes config.json and every
 // Appliance's folder, and leaves the log.
 func TestConfigHoldsTheDeviceAndForgetLeavesTheLog(t *testing.T) {
-	keys := host.Store{Dir: t.TempDir()}
+	keys := store.Folder{Dir: t.TempDir()}
 	key := []byte("0123456789abcdef0123456789abcdef")
-	if err := keys.Save(host.Config{DeviceID: "dev_a", AppServer: "https://app", ServerPublicKey: "cHVi"}, key); err != nil {
+	if err := keys.Save(store.Config{DeviceID: "dev_a", AppServer: "https://app", ServerPublicKey: "cHVi"}, key); err != nil {
 		t.Fatal(err)
 	}
-	policy.Open(keys.Dir).Change(func(f *policy.File) { f.Hash = "h1" })
+	store.OpenPolicy(keys.Dir).Change(func(f *store.PolicyFile) { f.Hash = "h1" })
 	// Saved again, as when the server's public key is learned: the Policy stays.
-	if err := keys.Save(host.Config{DeviceID: "dev_a", AppServer: "https://app", ServerPublicKey: "cHVi"}, key); err != nil {
+	if err := keys.Save(store.Config{DeviceID: "dev_a", AppServer: "https://app", ServerPublicKey: "cHVi"}, key); err != nil {
 		t.Fatal(err)
 	}
 	held, got, err := keys.Load()
@@ -36,7 +35,7 @@ func TestConfigHoldsTheDeviceAndForgetLeavesTheLog(t *testing.T) {
 			t.Errorf("config.json has no %s: %s", name, raw)
 		}
 	}
-	if policy.Open(keys.Dir).Get().Hash != "h1" {
+	if store.OpenPolicy(keys.Dir).Get().Hash != "h1" {
 		t.Fatal("saving the Device undid its Policy")
 	}
 

@@ -6,13 +6,13 @@
 package elevate
 
 import (
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
 	"sync/atomic"
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/install"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lifecycle"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
@@ -26,7 +26,7 @@ import (
 type Config struct {
 	Role       role.Role
 	Services   install.Services
-	Held       host.Config
+	Held       store.Config
 	Seed       []byte
 	Level      func(wire.Audience, wire.Kind) wire.Level
 	Session    func() bool

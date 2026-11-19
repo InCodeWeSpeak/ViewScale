@@ -8,7 +8,7 @@ import (
 	"unsafe"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"golang.org/x/sys/windows"
 )
 
@@ -191,13 +191,13 @@ func (m menu) popupAtCursor(hwnd uintptr) uintptr {
 // temporary session.
 type uiHost struct{ u *windowsUI }
 
-func (h uiHost) switches() policy.File       { return h.u.ctl.Switches() }
-func (h uiHost) change(f func(*policy.File)) { h.u.ctl.SetSwitch(f) }
-func (h uiHost) mayChange() bool             { return true }
-func (h uiHost) chatReady() bool             { return true }
-func (h uiHost) canEnd() bool                { return h.u.session }
-func (h uiHost) end()                        { h.u.ctl.End() }
-func (h uiHost) openChat()                   { TheChatWindow.show() }
+func (h uiHost) switches() store.PolicyFile       { return h.u.ctl.Switches() }
+func (h uiHost) change(f func(*store.PolicyFile)) { h.u.ctl.SetSwitch(f) }
+func (h uiHost) mayChange() bool                  { return true }
+func (h uiHost) chatReady() bool                  { return true }
+func (h uiHost) canEnd() bool                     { return h.u.session }
+func (h uiHost) end()                             { h.u.ctl.End() }
+func (h uiHost) openChat()                        { TheChatWindow.show() }
 func (h uiHost) openLog() {
 	if l := audit.Device(); l != nil && l.Path != "" {
 		openLogFile(filepath.Dir(l.Path))

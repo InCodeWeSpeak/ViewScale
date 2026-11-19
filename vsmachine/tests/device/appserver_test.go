@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
 	"io"
@@ -23,7 +24,6 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/device"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 )
 
 // ---- an app server the daemon dials ----
@@ -268,7 +268,7 @@ func (c *serverConn) closeWith(code int) {
 // fakeServices notes what a Device asks of the service manager, and whether
 // its key was still on disk when it asked.
 type fakeServices struct {
-	keys host.Store
+	keys store.Folder
 
 	mu    sync.Mutex
 	asked []string
@@ -328,7 +328,7 @@ func (quietUI) Log(string)    {}
 
 // running is one daemon run by a test, and the code it ended with.
 type running struct {
-	keys     host.Store
+	keys     store.Folder
 	services *fakeServices
 	done     chan struct{}
 	code     int
@@ -348,9 +348,9 @@ func runDaemon(t *testing.T, a *fakeAppServer, mode device.Mode) *running {
 func runDaemonWith(t *testing.T, a *fakeAppServer, mode device.Mode, set func(*fakeServices)) *running {
 	t.Helper()
 	dir := t.TempDir()
-	keys := host.Store{Dir: dir}
+	keys := store.Folder{Dir: dir}
 	if mode == device.Temporary {
-		keys = host.Store{Logs: dir}
+		keys = store.Folder{Logs: dir}
 	} else if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"device_id":"dev_test"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +368,7 @@ func runDaemonWith(t *testing.T, a *fakeAppServer, mode device.Mode, set func(*f
 	go func() {
 		defer close(r.done)
 		r.code = device.RunDaemon(device.Config{
-			Version: "test", Keys: keys, Held: &host.Config{DeviceID: "dev_test"}, Seed: seed,
+			Version: "test", Keys: keys, Held: &store.Config{DeviceID: "dev_test"}, Seed: seed,
 			AppServer: a.url(), Mode: mode,
 			UI: quietUI{}, Services: r.services, Context: ctx,
 		})

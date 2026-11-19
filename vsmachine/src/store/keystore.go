@@ -1,18 +1,16 @@
-package host
+package store
 
 import (
 	"errors"
 	"os"
 	"path/filepath"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/configfile"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
-// ConfigFile is the Device's one file in its folder: who it is and which app
+// config.json is the Device's one file in its folder: who it is and which app
 // server it joined, written here, and the Policy it holds with its switches,
-// which package policy writes into the same file.
-const ConfigFile = configfile.Name
+// which policy.go writes into the same file.
 
 // Config is the part of config.json that says who this Device is.
 type Config struct {
@@ -35,18 +33,18 @@ type Config struct {
 	ElevatedAt int64  `json:"elevated_at,omitempty"`
 }
 
-// Store is one install's directory. A temporary session has none and keeps no
+// Folder is one install's directory. A temporary session has none and keeps no
 // key or Policy on disk; logs is the folder of its own its log is kept in.
-type Store struct {
+type Folder struct {
 	Dir  string
 	Logs string
 }
 
-func (s Store) Path(name string) string { return filepath.Join(s.Dir, name) }
+func (s Folder) Path(name string) string { return filepath.Join(s.Dir, name) }
 
 // LogDir is where the log is written: beside config.json, or for a
 // temporary session, its own folder.
-func (s Store) LogDir() string {
+func (s Folder) LogDir() string {
 	if s.Dir != "" {
 		return s.Dir
 	}
@@ -64,12 +62,12 @@ func SessionLogDir(deviceID string) string {
 	return filepath.Join(root, deviceID)
 }
 
-func (s Store) Load() (*Config, []byte, error) {
+func (s Folder) Load() (*Config, []byte, error) {
 	if s.Dir == "" {
 		return nil, nil, errors.New("a session holds nothing on disk")
 	}
 	var held Config
-	if err := configfile.Read(s.Path(ConfigFile), &held); err != nil {
+	if err := ReadJSON(s.Path(ConfigFile), &held); err != nil {
 		return nil, nil, err
 	}
 	protected, err := wire.B64.DecodeString(held.DevicePrivateKey)
@@ -85,7 +83,7 @@ func (s Store) Load() (*Config, []byte, error) {
 
 // Save writes who this Device is into config.json, and leaves the Policy
 // there as it is.
-func (s Store) Save(held Config, seed []byte) error {
+func (s Folder) Save(held Config, seed []byte) error {
 	if s.Dir == "" {
 		return nil
 	}
@@ -99,25 +97,25 @@ func (s Store) Save(held Config, seed []byte) error {
 	if err := ClaimDir(s.Dir); err != nil {
 		return err
 	}
-	return configfile.Write(s.Path(ConfigFile), held, true)
+	return WriteJSON(s.Path(ConfigFile), held, true)
 }
 
 // Forget removes config.json, the key and the Policy with it, and every
 // Appliance's folder, and leaves the folder and its log: what was done on this
 // computer stays readable on it after ViewScale is gone, whether it was an
 // install or a session.
-func (s Store) Forget() error {
+func (s Folder) Forget() error {
 	if s.Dir == "" {
 		return nil
 	}
 	if err := os.Remove(s.Path(ConfigFile)); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	return os.RemoveAll(s.Path(configfile.AppliancesFolder))
+	return os.RemoveAll(s.Path(AppliancesFolder))
 }
 
 // Installed says a Device is held here.
-func (s Store) Installed() bool {
+func (s Folder) Installed() bool {
 	if s.Dir == "" {
 		return false
 	}
@@ -125,13 +123,13 @@ func (s Store) Installed() bool {
 	return err == nil
 }
 
-// FindStore looks for this install's config.json. A copy that does not know
+// Find looks for this install's config.json. A copy that does not know
 // its install yet holds none.
-func FindStore() (Store, *Config, []byte) {
+func Find() (Folder, *Config, []byte) {
 	if Instance == "" {
-		return Store{}, nil, nil
+		return Folder{}, nil, nil
 	}
-	keys := Store{Dir: SystemDir()}
+	keys := Folder{Dir: SystemDir()}
 	if held, seed, err := keys.Load(); err == nil {
 		return keys, held, seed
 	}

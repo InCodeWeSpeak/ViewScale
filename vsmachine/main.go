@@ -24,8 +24,8 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/install"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/window"
 )
 
@@ -65,9 +65,9 @@ func main() {
 	consoleGiven := false
 	set.Visit(func(f *flag.Flag) { consoleGiven = consoleGiven || f.Name == "console" })
 	// Which install this copy is: named, or the folder it runs from.
-	host.SetInstance(*device)
-	if host.Instance == "" {
-		host.SetInstance(host.InstanceFromSelf())
+	store.SetInstance(*device)
+	if store.Instance == "" {
+		store.SetInstance(store.InstanceFromSelf())
 	}
 
 	if *showVersion {
@@ -180,7 +180,7 @@ func windowMode(appServer, code string) {
 	if install.HandToWindow(self, held, seed) {
 		return
 	}
-	os.Exit(serve(host.Store{Logs: host.SessionLogDir(held.DeviceID)}, held, seed, appServer, device.Temporary))
+	os.Exit(serve(store.Folder{Logs: store.SessionLogDir(held.DeviceID)}, held, seed, appServer, device.Temporary))
 }
 
 func installMode(appServer, code string, console, consoleGiven bool, adopt string, session bool) {
@@ -195,7 +195,7 @@ func installMode(appServer, code string, console, consoleGiven bool, adopt strin
 		held := &handed.Held
 		held.ElevatedSession = handed.Session || session
 		host.ElevatedInstall.Store(held.ElevatedSession)
-		keys := host.Store{Dir: host.SystemDir()}
+		keys := store.Folder{Dir: store.SystemDir()}
 		if err := keys.Save(*held, seed); err != nil {
 			stop(err.Error())
 		}
@@ -246,16 +246,16 @@ func installWith(appServer, code string, console bool) error {
 	}
 	// Without a code this installs a Device already here, so it is that one's.
 	if code == "" {
-		if err := host.PickInstance(); err != nil {
+		if err := store.PickInstance(); err != nil {
 			return err
 		}
 	}
-	held, seed, err := enrol(host.Store{Dir: host.SystemDir()}, appServer, code, true)
+	held, seed, err := enrol(store.Folder{Dir: store.SystemDir()}, appServer, code, true)
 	if err != nil {
 		return err
 	}
 	// Joining is what told a fresh copy which Device it is.
-	keys := host.Store{Dir: host.SystemDir()}
+	keys := store.Folder{Dir: store.SystemDir()}
 	if err := keys.Save(*held, seed); err != nil {
 		return err
 	}
@@ -288,24 +288,24 @@ func installFromWindow(appServer, code string) {
 // Uninstalling removes the service, tells the app server, and forgets the key -- of
 // this install only.
 func uninstallMode(appServer string) {
-	if err := host.PickInstance(); err != nil {
+	if err := store.PickInstance(); err != nil {
 		stop(err.Error())
 	}
-	if host.Instance == "" {
+	if store.Instance == "" {
 		stop("Nothing is installed here.")
 	}
-	keys, held, seed := host.FindStore()
+	keys, held, seed := store.Find()
 	if err := install.Uninstall(); err != nil {
 		stop(err.Error())
 	}
 	if held == nil {
 		// Nothing could be read, but something may still be on disk, and it must
 		// not be left behind for the next install to adopt.
-		if s := (host.Store{Dir: host.SystemDir()}); s.Installed() {
+		if s := (store.Folder{Dir: store.SystemDir()}); s.Installed() {
 			if err := s.Forget(); err != nil {
 				stop("Could not remove " + s.Dir + ": " + err.Error())
 			}
-			fmt.Println("Removed unreadable " + host.ConfigFile + " in " + s.Dir + ".")
+			fmt.Println("Removed unreadable " + store.ConfigFile + " in " + s.Dir + ".")
 		}
 		fmt.Println("Uninstalled.")
 		return
@@ -317,10 +317,10 @@ func uninstallMode(appServer string) {
 // whoever is looking at one by hand. It runs a Device installed here; joining
 // is install's, or a temporary session's.
 func runMode(appServer string) {
-	if err := host.PickInstance(); err != nil {
+	if err := store.PickInstance(); err != nil {
 		stop(err.Error())
 	}
-	keys, held, seed := host.FindStore()
+	keys, held, seed := store.Find()
 	if held == nil {
 		stop("Nothing is installed here.")
 	}
@@ -342,7 +342,7 @@ func runMode(appServer string) {
 
 // serve runs this Device, on the app server it joined unless told otherwise,
 // in mode. It answers the code the process ends with.
-func serve(keys host.Store, held *host.Config, seed []byte, appServer string, mode device.Mode) int {
+func serve(keys store.Folder, held *store.Config, seed []byte, appServer string, mode device.Mode) int {
 	if appServer == appServerDefault && held.AppServer != "" {
 		appServer = held.AppServer
 	}
@@ -351,15 +351,15 @@ func serve(keys host.Store, held *host.Config, seed []byte, appServer string, mo
 }
 
 // serveTemporary is serve for a temporary session handed to its own copy.
-func serveTemporary(keys host.Store, held *host.Config, seed []byte, appServer string) int {
+func serveTemporary(keys store.Folder, held *store.Config, seed []byte, appServer string) int {
 	return serve(keys, held, seed, appServer, device.Temporary)
 }
 
 // ---- joining ----
 
 // joinSession enrols with nothing on disk: the key lasts as long as the window.
-func joinSession(appServer, code string) (*host.Config, []byte) {
-	held, seed, err := enrol(host.Store{}, appServer, code, false)
+func joinSession(appServer, code string) (*store.Config, []byte) {
+	held, seed, err := enrol(store.Folder{}, appServer, code, false)
 	if err != nil {
 		// A session started from a download has no console to print to: closing
 		// without a word looked like the window had simply gone away.
@@ -371,7 +371,7 @@ func joinSession(appServer, code string) (*host.Config, []byte) {
 
 // enrol turns a join code into a Device, and this copy into that Device's
 // install. installed says it will run as the computer's service.
-func enrol(keys host.Store, appServer, code string, installed bool) (*host.Config, []byte, error) {
+func enrol(keys store.Folder, appServer, code string, installed bool) (*store.Config, []byte, error) {
 	if held, seed, err := keys.Load(); err == nil {
 		// A code given on the command line is an instruction to join, not a
 		// suggestion: adopting the old identity instead would report success for a
@@ -385,7 +385,7 @@ func enrol(keys host.Store, appServer, code string, installed bool) (*host.Confi
 	// A config.json that is there but unreadable is worse than none: this
 	// account cannot use it and cannot replace it either.
 	if keys.Installed() {
-		return nil, nil, errors.New(host.ConfigFile + " in " + keys.Dir +
+		return nil, nil, errors.New(store.ConfigFile + " in " + keys.Dir +
 			" cannot be read by this account; run 'vsmachine uninstall' as an administrator first")
 	}
 	if code == "" {
@@ -410,11 +410,11 @@ func enrol(keys host.Store, appServer, code string, installed bool) (*host.Confi
 		return nil, nil, errPermanentCode
 	}
 
-	seed, err := host.NewSeed()
+	seed, err := store.NewSeed()
 	if err != nil {
 		return nil, nil, err
 	}
-	ident, err := host.IdentityFrom(seed)
+	ident, err := store.IdentityFrom(seed)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -457,8 +457,8 @@ func enrol(keys host.Store, appServer, code string, installed bool) (*host.Confi
 	if joined.DeviceID == "" {
 		return nil, nil, errors.New("the app server answered the join without a Device")
 	}
-	host.SetInstance(joined.DeviceID)
-	return &host.Config{DeviceID: joined.DeviceID, AppServer: appServer, ServerPublicKey: joined.ServerPublicKey}, seed, nil
+	store.SetInstance(joined.DeviceID)
+	return &store.Config{DeviceID: joined.DeviceID, AppServer: appServer, ServerPublicKey: joined.ServerPublicKey}, seed, nil
 }
 
 // The download link names the file after the code.
@@ -518,15 +518,15 @@ func ask(question string) string {
 
 // ---- the switches, from the command line ----
 
-func settings() *policy.Store {
-	if err := host.PickInstance(); err != nil {
+func settings() *store.Policy {
+	if err := store.PickInstance(); err != nil {
 		stop(err.Error())
 	}
-	keys, _, _ := host.FindStore()
+	keys, _, _ := store.Find()
 	if keys.Dir == "" {
 		stop("Nothing is installed here.")
 	}
-	return policy.Open(keys.Dir)
+	return store.OpenPolicy(keys.Dir)
 }
 
 func policyCommand(words []string) {
@@ -544,10 +544,10 @@ func policyCommand(words []string) {
 	switch words[0] {
 	case "updates":
 		on := onOff(words, 1)
-		settings().Change(func(f *policy.File) { f.AcceptsUpdates = on })
+		settings().Change(func(f *store.PolicyFile) { f.AcceptsUpdates = on })
 	case "get":
 		// The running Device sees this within two seconds and asks the app server.
-		settings().Change(func(f *policy.File) { f.GetPolicy = true })
+		settings().Change(func(f *store.PolicyFile) { f.GetPolicy = true })
 		fmt.Println("Asked.")
 	default:
 		stop("vsmachine policy [updates on|off | get]")

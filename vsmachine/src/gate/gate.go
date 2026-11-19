@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
 
 // Asker puts a question to the person at the computer, and answers what was
@@ -38,7 +38,7 @@ type Caller struct {
 
 // Gate is one Device's Policy checks and its one turn at asking.
 type Gate struct {
-	policy *policy.Store
+	policy *store.Policy
 	ask    Asker
 
 	mu       sync.Mutex
@@ -51,7 +51,7 @@ type Gate struct {
 	turn          chan struct{}
 }
 
-func New(p *policy.Store, ask Asker) *Gate {
+func New(p *store.Policy, ask Asker) *Gate {
 	return &Gate{policy: p, ask: ask, turn: make(chan struct{}, 1)}
 }
 
@@ -231,7 +231,7 @@ func (g *Gate) Check(c Caller, k wire.Kind, waiting func()) error {
 		return nil
 	}
 	waiting()
-	said, by, release := g.Ask(c, time.Now().Add(policy.AskWait),
+	said, by, release := g.Ask(c, time.Now().Add(store.AskWait),
 		func() bool { return g.Standing(c.Audience, k) != wire.LevelPrompt },
 		func() wire.Question {
 			q := wire.Question{Kind: k, Audience: c.Audience, Who: c.Who, Name: c.Name, Offers: wire.OffersAllow}

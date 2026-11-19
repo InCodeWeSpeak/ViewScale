@@ -7,11 +7,11 @@
 package lifecycle
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"sync"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/install"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 )
@@ -67,7 +67,7 @@ type Children interface {
 // Lifecycle is one running Device's ending.
 type Lifecycle struct {
 	device   Device
-	keys     host.Store
+	keys     store.Folder
 	services install.Services
 	children Children
 	role     role.Role
@@ -85,7 +85,7 @@ type Lifecycle struct {
 // Config is what an ending acts on.
 type Config struct {
 	Device             Device
-	Keys               host.Store
+	Keys               store.Folder
 	Services           install.Services
 	Children           Children
 	Role               role.Role

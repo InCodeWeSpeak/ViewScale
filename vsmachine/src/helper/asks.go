@@ -10,9 +10,9 @@ import (
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/screen"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/sound"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
@@ -454,8 +454,8 @@ type Chat interface {
 	EndSession()
 	// Switches is the Policy switches the tray shows, and SetSwitch changes
 	// them: the daemon writes the file, nobody else.
-	Switches() policy.File
-	SetSwitch(change func(*policy.File))
+	Switches() store.PolicyFile
+	SetSwitch(change func(*store.PolicyFile))
 }
 
 // switchesSaid is the tray's switches as they cross.
@@ -477,7 +477,7 @@ func (e *end) setSwitches(_ *Conn, body []byte) ([]byte, error) {
 	if e.chat == nil || json.Unmarshal(body, &said) != nil {
 		return nil, errNotOffered
 	}
-	e.chat.SetSwitch(func(f *policy.File) {
+	e.chat.SetSwitch(func(f *store.PolicyFile) {
 		f.AcceptsUpdates = said.AcceptsUpdates
 		f.GetPolicy = f.GetPolicy || said.GetPolicy
 	})
@@ -485,8 +485,8 @@ func (e *end) setSwitches(_ *Conn, body []byte) ([]byte, error) {
 }
 
 // Switches is the service's Policy switches, as a tray shows them.
-func (c *Conn) Switches() policy.File {
-	f := policy.DefaultPolicyFile()
+func (c *Conn) Switches() store.PolicyFile {
+	f := store.DefaultPolicyFile()
 	var said switchesSaid
 	if answer, err := c.ask(askSwitches, nil, 0); err == nil && json.Unmarshal(answer, &said) == nil {
 		f.AcceptsUpdates, f.GetPolicy = said.AcceptsUpdates, said.GetPolicy
@@ -496,7 +496,7 @@ func (c *Conn) Switches() policy.File {
 
 // SetSwitch changes the service's Policy switches from a tray: the change is
 // made to what the service holds now, and the switches sent back.
-func (c *Conn) SetSwitch(change func(*policy.File)) {
+func (c *Conn) SetSwitch(change func(*store.PolicyFile)) {
 	f := c.Switches()
 	change(&f)
 	if raw, err := json.Marshal(switchesSaid{AcceptsUpdates: f.AcceptsUpdates, GetPolicy: f.GetPolicy}); err == nil {

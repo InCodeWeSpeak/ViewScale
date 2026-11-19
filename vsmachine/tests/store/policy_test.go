@@ -1,17 +1,17 @@
-package policy_test
+package store_test
 
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"testing"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
 
 // Every path asks one question of the Policy and gets one level back: no
 // Policy, an agent's files and a value with no name are off, and Screen
 // Control is never read above Screen View.
 func TestLevel(t *testing.T) {
-	f := policy.DefaultPolicyFile()
+	f := store.DefaultPolicyFile()
 	if got := f.Level(wire.AudiencePerson, wire.KindConnect); got != wire.LevelOff {
 		t.Errorf("no Policy: %q", got)
 	}
