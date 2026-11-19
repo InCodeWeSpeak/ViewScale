@@ -1229,10 +1229,16 @@ async function start(){
 
   try{
     // Who this is, their role, and what the console needs to draw itself.
-    const fresh=await fetch('/api/me').then(r=>r.ok?r.json():null)
-      .then(r=>r&&{...r,id:r.user_id}).catch(()=>null);
+    // Only the app server saying so (401) is signed out. A request cut short by
+    // a reload, a rate limit or a proxy's error is not, and never sends
+    // anybody to sign in again.
+    const r=await fetch('/api/me').catch(()=>null);
+    if(!r)return;
+    if(r.status===401){BOOTING=false;ME_USER=null;render();return}
+    const body=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(body.error||`HTTP ${r.status} ${r.statusText}.`);
+    const fresh={...body,id:body.user_id};
     BOOTING=false;
-    if(!fresh){ME_USER=null;render();return}
     ME_USER=fresh;
     users[fresh.id]={name:personName(fresh)||fresh.email||'',
       email:fresh.email||''};
@@ -1242,7 +1248,8 @@ async function start(){
     if(own==='profile')openProfile();
   }catch(e){
     document.getElementById('app').innerHTML=
-      `<div class="pub"><div class="card">${esc(e.message)}</div></div>`;
+      `<div class="pub"><div class="card"><pre class="code">${esc(e.message)}</pre>
+        <div class="row">${btn('Reload','','location.reload()')}</div></div></div>`;
   }
 }
 
