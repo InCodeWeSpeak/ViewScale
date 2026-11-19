@@ -133,9 +133,9 @@ func (t *sysTray) wndProc(hwnd uintptr, message uint32, wparam, lparam uintptr) 
 // systemHost is the menu on an install for the whole computer.
 type systemHost struct{ t *sysTray }
 
-func (h systemHost) switches() policy.File       { return policy.Open(host.SystemDir()).Get() }
-func (h systemHost) change(f func(*policy.File)) { policy.Open(host.SystemDir()).Change(f) }
-func (h systemHost) mayChange() bool             { return host.SessionUserIsAdmin() }
+func (h systemHost) switches() policy.File       { return linked.Switches() }
+func (h systemHost) change(f func(*policy.File)) { linked.SetSwitch(f) }
+func (h systemHost) mayChange() bool             { return linked != nil && host.SessionUserIsAdmin() }
 func (h systemHost) chatReady() bool             { return linked != nil }
 func (h systemHost) canEnd() bool                { return temporarySession() }
 func (h systemHost) end()                        { endSession() }

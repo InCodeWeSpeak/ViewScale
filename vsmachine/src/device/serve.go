@@ -24,7 +24,6 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lifecycle"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/window"
 )
 
 // Config is what a daemon is built from: the Device it is, where it dials,
@@ -39,9 +38,10 @@ type Config struct {
 	AppServer string
 	// Mode is how this Device runs.
 	Mode Mode
-	// UI asks the person at the computer. Nil is this computer's own window,
-	// drawn here or by the copy in the session being used.
-	UI window.UI
+	// UI asks the person at the computer; a Window draws besides. Nil is
+	// Window's, made with the daemon to act on.
+	UI     UI
+	Window func(Controls) UI
 	// Services is the computer's service manager. Nil is the real one.
 	Services install.Services
 	// Children are the copies the service runs in people's sessions. Nil is
@@ -115,7 +115,9 @@ func New(cfg Config) *Daemon {
 		func(state wire.RoutedStateParams) { d.send(wire.Notify("routed.state", state)) })
 	d.terminal = terminal.New(d.appliances, d.chatLog)
 	d.talk = chat.NewTalk(d.chatLog, d.chatParties, func(who, text string) {
-		window.NotifyDesktop(who, text, d.children != nil && d.children.Chatting())
+		if w, drawn := d.Ui.(Window); drawn {
+			w.Notify(who, text, d.children != nil && d.children.Chatting())
+		}
 	})
 	d.up = uplink.New(cfg.AppServer, "/api/daemon/"+held.DeviceID+"/connect", d.signedConnect, d)
 	d.elevatedSession.Store(held.ElevatedSession)
@@ -139,8 +141,8 @@ func RunDaemon(cfg Config) int {
 		Role: cfg.Role, Session: cfg.Mode == Temporary, Installed: cfg.Mode != Temporary})
 	// The window is handed the daemon to draw for.
 	// The chat log first: the window is handed the daemon to draw for.
-	if d.Ui == nil {
-		d.Ui = window.NewUI(d)
+	if d.Ui == nil && cfg.Window != nil {
+		d.Ui = cfg.Window(d)
 	}
 	audit.Use(audit.Open(keys.LogDir(), d.Ui.Log))
 	audit.System("Started. Version " + cfg.Version + ".")
@@ -167,8 +169,8 @@ func RunDaemon(cfg Config) int {
 	// watched until the run ends; an installed one is drawn by the copy in the
 	// session being used, which starts its own watch when it dials in. One
 	// handed a UI draws nothing.
-	if cfg.UI == nil {
-		window.StartChatWindow(ctx)
+	if w, drawn := d.Ui.(Window); drawn {
+		w.Start(ctx)
 	}
 	// A temporary session starts waiting for somebody to connect as it joins.
 	d.reg.mu.Lock()
@@ -195,9 +197,9 @@ func RunDaemon(cfg Config) int {
 	<-d.life.Ended()
 	// Ended for nobody being connected: the app server has been told, and the
 	// window says so before it goes.
-	if d.endedAlone.Load() && cfg.UI == nil {
+	if w, drawn := d.Ui.(Window); drawn && d.endedAlone.Load() {
 		fmt.Println("Session ended.")
-		window.ShowNote("Session ended.")
+		w.Note("Session ended.")
 	}
 	return d.life.Code()
 }

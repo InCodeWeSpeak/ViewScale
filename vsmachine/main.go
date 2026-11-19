@@ -347,7 +347,7 @@ func serve(keys host.Store, held *host.Config, seed []byte, appServer string, mo
 		appServer = held.AppServer
 	}
 	return device.RunDaemon(device.Config{Role: self, Children: kids, Desktop: kids.Desktop(self), Version: version, Keys: keys, Held: held, Seed: seed,
-		AppServer: appServer, Mode: mode})
+		AppServer: appServer, Mode: mode, Window: func(c device.Controls) device.UI { return window.NewUI(c) }})
 }
 
 // serveTemporary is serve for a temporary session handed to its own copy.

@@ -20,6 +20,7 @@ import (
 // on stdin, and so is approval for a Device with nobody's desktop to draw on.
 // A window there is (chat_linux.go) asks in its bar instead.
 type terminalUI struct {
+	windowed
 	reader *bufio.Reader
 	// lines is what is typed at the terminal, read by one goroutine for every
 	// question, so a question that timed out leaves no reader behind to take

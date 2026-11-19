@@ -128,6 +128,7 @@ type paintStruct struct {
 // where a question is asked; the tray is every mode's, owned by a window
 // nobody sees.
 type windowsUI struct {
+	windowed
 	ctl     Controls
 	mu      sync.Mutex
 	state   string

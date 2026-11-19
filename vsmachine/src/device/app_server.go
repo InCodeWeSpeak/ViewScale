@@ -26,7 +26,6 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lifecycle"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/window"
 )
 
 type Daemon struct {
@@ -43,7 +42,7 @@ type Daemon struct {
 	talk       *chat.Talk
 	terminal   *terminal.Terminal
 	elevate    *elevate.Elevate
-	Ui         window.UI
+	Ui         UI
 	// uninstalling is an uninstall waiting to be connected before it can say so.
 	uninstalling bool
 	// The socket to the app server, and the run it belongs to and what ends

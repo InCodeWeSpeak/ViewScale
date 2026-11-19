@@ -1,6 +1,7 @@
 package window
 
 import (
+	"context"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"time"
 
@@ -77,3 +78,16 @@ func wants(q wire.Question) string {
 
 // Asking is a question's first line: who is asking, and for what.
 func Asking(q wire.Question) string { return asker(q) + wants(q) }
+
+// windowed is what the daemon asks of a UI that draws a window of its own.
+type windowed struct{}
+
+// Start puts the window up where this process draws one, watched until ctx
+// ends.
+func (windowed) Start(ctx context.Context) { StartChatWindow(ctx) }
+
+// Notify shows a chat line where no window shows it.
+func (windowed) Notify(who, text string, linked bool) { NotifyDesktop(who, text, linked) }
+
+// Note is a last word before the process goes.
+func (windowed) Note(text string) { ShowNote(text) }

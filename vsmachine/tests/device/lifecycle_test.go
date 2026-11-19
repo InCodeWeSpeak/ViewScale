@@ -2,6 +2,7 @@ package device_test
 
 import (
 	"encoding/json"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/window"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"net/http"
 	"os"
@@ -221,8 +222,8 @@ func TestSessionEndingSaysWindowClosed(t *testing.T) {
 	r.end(t)
 }
 
-// A Device given no UI makes this computer's own, as the real program does,
-// and connects: 0.155.0 handed its window a daemon with no chat log, and every
+// A Device given this computer's own window, as the real program gives it,
+// connects: 0.155.0 handed its window a daemon with no chat log, and every
 // service and session ended at start.
 func TestOwnWindowStarts(t *testing.T) {
 	a := newAppServer(t)
@@ -232,7 +233,8 @@ func TestOwnWindowStarts(t *testing.T) {
 	go func() {
 		done <- device.RunDaemon(device.Config{Version: "test", Keys: host.Store{Dir: dir},
 			Held: &host.Config{DeviceID: "dev_test"}, Seed: make([]byte, 32), AppServer: a.url(),
-			Mode: device.Installed, Services: &fakeServices{keys: host.Store{Dir: dir}}, Context: ctx})
+			Mode: device.Installed, Services: &fakeServices{keys: host.Store{Dir: dir}}, Context: ctx,
+			Window: func(c device.Controls) device.UI { return window.NewUI(c) }})
 	}()
 	a.connection(t)
 	a.next(t, "policy.state")
