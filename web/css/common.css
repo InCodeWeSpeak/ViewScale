@@ -65,7 +65,10 @@ h2{font-size:var(--fs3);font-weight:600;margin:var(--s5) 0 var(--s3)}
 .seg button{padding:var(--s2) var(--s3);cursor:pointer;color:var(--fg2);font:inherit;
   border:0;border-right:1px solid var(--line);background:transparent}
 .seg button:last-child{border-right:0}
-.seg button.on{color:var(--fg);background:var(--band)}
+/* The option chosen is filled with the accent, as a primary button is, so it
+   reads as chosen at a glance in either theme. */
+.seg button.on{color:var(--on-acc);background:var(--acc)}
+.seg button:not(.on):hover{color:var(--fg)}
 
 /* An OS picker, not a toolbar filter: it stands in for the icon-button row
    next to it (Add Device, /join), so it takes the same full
