@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-// route is one thing the app server answers, as the security sweeps ask it. A route
-// added to the app server is added here.
+// route is one thing the app server answers, as the door and hostile-input
+// sweeps ask it. A route added to the app server is added here.
 type route struct {
 	method string
 	// The path with its {{variables}}, and the query keys it names.
@@ -15,8 +15,6 @@ type route struct {
 	query []string
 	body  string
 }
-
-func routes() ([]route, error) { return routeList, nil }
 
 var variable = regexp.MustCompile(`\{\{(\w+)\}\}`)
 
@@ -142,6 +140,9 @@ func (r route) needsCredential() bool {
 		return false
 	// Signing in is how a credential is had.
 	case strings.HasPrefix(p, "/api/sign-in"), r.method == "POST" && p == "/api/sessions":
+		return false
+	// OAuth is how an agent gets a token: its endpoints answer anybody.
+	case strings.HasPrefix(p, "/api/mcp/oauth/"):
 		return false
 	// A guest link is joined here for a Connection: the link's secret is the
 	// credential, sent in the body, and there is no session yet to refuse.

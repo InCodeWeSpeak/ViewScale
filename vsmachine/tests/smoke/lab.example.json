@@ -1,0 +1,41 @@
+{
+  "ssh_key": "~/.ssh/lab-vm-02",
+  "vms": [
+    {
+      "name": "ubuntu-gnome",
+      "address": "10.0.4.4",
+      "ssh_user": "user",
+      "os": "linux",
+      "arch": "amd64",
+      "desktop": true,
+      "hostname": "",
+      "device_id": "",
+      "capabilities": ["sudo", "gnome"],
+      "accounts": [{ "name": "vs-standard", "admin": false }]
+    },
+    {
+      "name": "debian-arm64",
+      "address": "10.0.0.161",
+      "ssh_user": "admin",
+      "os": "linux",
+      "arch": "arm64",
+      "desktop": false,
+      "capabilities": ["sudo"],
+      "accounts": [{ "name": "vs-standard", "admin": false }]
+    },
+    {
+      "name": "windows-server",
+      "address": "10.0.4.7",
+      "ssh_user": "Administrator",
+      "os": "windows",
+      "arch": "amd64",
+      "desktop": true,
+      "capabilities": ["rdp", "multi-session", "uac"],
+      "accounts": [
+        { "name": "Administrator", "admin": true, "password_env": "WIN_ADMIN_PASSWORD" },
+        { "name": "vs-admin2", "admin": true, "password_env": "WIN_ADMIN2_PASSWORD" },
+        { "name": "vs-standard", "admin": false, "password_env": "WIN_STANDARD_PASSWORD" }
+      ]
+    }
+  ]
+}

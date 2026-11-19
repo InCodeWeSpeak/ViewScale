@@ -42,9 +42,9 @@ func TestBlankPicture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		lit, spread := lightness(screen)
-		if blank := lit < 0.005 || spread < 2; blank != tc.blank {
-			t.Errorf("%s: blank %v (%.3f lit, spread %.1f)", tc.name, blank, lit, spread)
+		if got := blank(screen); got != tc.blank {
+			lit, spread := lightness(screen)
+			t.Errorf("%s: blank %v (%.3f lit, spread %.1f)", tc.name, got, lit, spread)
 		}
 	}
 }
