@@ -33,7 +33,7 @@ const (
 func (r Role) Rank() int { return slices.Index([]Role{Limited, Operator, Power, Admin, Owner}, r) }
 
 // Settings are the settings a request reads, as LoadSettings reads them: all
-// but the sealed SSO client secret and the instructions.
+// but the instructions, the secrets still sealed.
 type Settings struct {
 	// Whether a member may install a Device of their own, and how many.
 	PersonalDevices bool
@@ -49,6 +49,8 @@ type Settings struct {
 	// sign_in and two_factor as kept, the sealed secret in the first.
 	SignInSetting    SignInSetting
 	TwoFactorSetting TwoFactorSetting
+	// mail as kept, its password sealed.
+	Mail MailSetting
 }
 
 // Takes is whether the settings take a way in.

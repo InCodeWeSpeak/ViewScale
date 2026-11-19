@@ -394,7 +394,7 @@ func (s *Server) routes() {
 	auth := &Auth{DB: s.db, Cfg: s.cfg, Limits: s.limits, Mail: s.mail, Log: s.log}
 	auth.Register(s.Handle)
 	(&Connections{DB: s.db, Hub: s.hub, SignIn: auth.newSession}).Register(s.Handle)
-	(&Settings{DB: s.db, Cfg: s.cfg, Hub: s.hub}).Register(s.Handle)
+	(&Settings{DB: s.db, Cfg: s.cfg, Hub: s.hub, Mail: s.mail}).Register(s.Handle)
 	(&Members{DB: s.db, Cfg: s.cfg, Hub: s.hub}).Register(s.Handle)
 	(&Records{DB: s.db}).Register(s.Handle)
 	(&Policies{DB: s.db, Hub: s.hub}).Register(s.Handle)

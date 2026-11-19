@@ -17,8 +17,9 @@ Open `https://localhost:8080`.
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Owner account, made when there are no accounts. |
 | `TLS_CERT`, `TLS_KEY` | Your certificate. Default: self-signed. |
 | `PROXY_IP_HEADER` | Header holding the caller's address behind a proxy. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | Mail for 2FA codes. |
 | `STUN_URLS` | STUN servers for direct connections. |
+
+Mail for 2FA codes is set in the web app, under Team → Settings.
 
 ## Data
 
@@ -29,7 +30,7 @@ Everything lives in `/data`. Back it up whole.
 | Path | What |
 | --- | --- |
 | `app-server.db` | Database. |
-| `server.key` | Encrypts SSO and TOTP secrets in the database and signs device updates. Lose it and every device must be reinstalled and every TOTP enrolled again. |
+| `server.key` | Encrypts the SSO, mail and TOTP secrets in the database and signs device updates. Lose it and every device must be reinstalled and every TOTP enrolled again. |
 | `tls/` | Self-signed certificate, when you give none. |
 
 ### Device

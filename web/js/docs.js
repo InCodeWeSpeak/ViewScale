@@ -148,6 +148,7 @@ const DOCS=[
 <p><b>Disable</b> takes away a member's access but keeps them on the team. Once disabled, <b>Delete</b> takes them off the team and archives their personal Devices and temporary sessions. Codes they made are cancelled.</p>
 <p>An Admin's <b>Security</b> tab on a member sets a new password, typed twice, and ends their sessions; there is no password reset by email. <b>Reset 2FA</b> there clears their authenticator, so their next sign-in sets it up again.</p>
 <p>The <b>Settings</b> tab of <b>Team</b> sets the one <b>Method</b> people sign in with: <b>Password</b> or <b>Single Sign-On</b>, never both. Changing it signs out everyone who signed in the other way, you included. With <b>Password</b>, <b>2FA</b> is the same for everybody: <b>Off</b>, <b>Authenticator App</b> or <b>Email Code</b>. With an authenticator app, somebody who has none set up sets one up at their next sign-in. With <b>Single Sign-On</b>, the provider's fields show instead, and the provider handles passwords and 2FA. Agents and API keys are not affected.</p>
+<p><b>Mail</b> on the same tab is the server 2FA codes are sent through: <b>Host</b>, <b>Port</b>, <b>User</b>, <b>Password</b> and <b>From</b>, the address codes come from. Port 465 is TLS from the start; any other port uses STARTTLS when the server offers it. With no <b>Host</b>, codes are written to the app server's log, and <b>Email Code</b> cannot be chosen. The password is never shown again: leave it blank to keep it. <b>Send Test</b> sends a message to your own address with the saved settings, and shows the mail server's error if it fails.</p>
 <p><b>From</b> and <b>Until</b> on a member's <b>Details</b> tab limit when a <b>Power User</b>, <b>Operator</b> or <b>Limited</b> member can sign in and use ViewScale, in your browser's time zone. Outside them every request is refused and their status reads <b>Scheduled</b> or <b>Expired</b>. Nothing is signed out, so they are let back in when the time comes round.</p>
 <h3 id="docs-team-roles">Roles</h3>
 <div class="tw"><table class="grid">
@@ -162,7 +163,7 @@ const DOCS=[
     <tr><td>Permanent join codes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td></tr>
     <tr><td>Segments, Policies</td><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td><td class="no">No</td></tr>
     <tr><td>Members, Connections, Settings, Audit</td><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td><td class="no">No</td></tr>
-    <tr><td>Sign-in method, transfer</td><td>Yes</td><td class="no">No</td><td class="no">No</td><td class="no">No</td><td class="no">No</td></tr>
+    <tr><td>Sign-in method, Mail, transfer</td><td>Yes</td><td class="no">No</td><td class="no">No</td><td class="no">No</td><td class="no">No</td></tr>
   </tbody>
 </table></div>
 <p class="perm">Only <b>Owners</b> and <b>Admins</b> can add and change members, and reset anyone's 2FA. Only the <b>Owner</b> can change the <b>Settings</b> tab of <b>Team</b>; <b>Admins</b> can read it. There is only one <b>Owner</b>. To transfer the <b>Owner</b> role, open the member on <b>Team</b>, set their <b>Role</b> to <b>Owner</b> and press <b>Save</b>.</p>`],

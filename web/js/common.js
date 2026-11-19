@@ -273,11 +273,13 @@ const asPolicy=p=>({id:p.id,name:p.name,desc:p.description||'',
 let SETTINGS={};
 const asSettings=r=>{
   const v=Object.fromEntries(r.settings.map(s=>[s.key,s.value]));
-  const sign=v.sign_in||{},sso=sign.sso||{},two=v.two_factor||{},own=v.personal_devices||{};
+  const sign=v.sign_in||{},sso=sign.sso||{},two=v.two_factor||{},own=v.personal_devices||{},mail=v.mail||{};
   return {personalDevices:!!own.enabled,personalLimit:own.limit,retention:v.retention_days,
     archiveDays:v.archive_inactive_days,
     signIn:sign.method||'password',twoFactor:two.method||'off',
-    ssoIssuer:sso.issuer||'',ssoClient:sso.client_id||''};
+    ssoIssuer:sso.issuer||'',ssoClient:sso.client_id||'',
+    mailHost:mail.host||'',mailPort:mail.port,mailUser:mail.user||'',mailPasswordSet:!!mail.password_set,
+    mailFrom:mail.from||''};
 };
 // What is written for people and agents, as /api/instructions answers it for
 // this person: everything they may read, or on the Connect page what applies to

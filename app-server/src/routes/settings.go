@@ -8,8 +8,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/mail"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -19,16 +21,18 @@ import (
 
 // Settings is /api/settings.
 type Settings struct {
-	DB  *sql.DB
-	Cfg common.Config
-	Hub *common.Hub
+	DB   *sql.DB
+	Cfg  common.Config
+	Hub  *common.Hub
+	Mail common.MailSender
 }
 
-// Register adds the routes: the settings as a list, and each key changed on
-// its own.
+// Register adds the routes: the settings as a list, each key changed on its
+// own, and a test message sent through mail.
 func (s *Settings) Register(handle common.Handle) {
 	handle("/api/settings", s.settings)
 	handle("/api/settings/{key}", s.change)
+	handle("/api/settings/mail/test", s.mailTest)
 }
 
 // settings is the settings, any member's to read, a key and its value for
@@ -63,11 +67,13 @@ func (s *Settings) settings(w http.ResponseWriter, r *http.Request) error {
 		"retention_limit": common.RetentionMost})
 }
 
-// noMail is the refusal of email codes with no server to send them.
-var noMail = common.Requires("two_factor.method email", "SMTP_HOST")
+// noMail is the refusal of email codes with no server to send them, and of
+// taking the server away while they are asked for.
+var noMail = common.Requires("two_factor.method email", "mail.host")
 
-// change is one key, { "value" }, checked as a whole and alone, since no rule
-// spans two. sign_in and two_factor are the owner's.
+// change is one key, { "value" }, checked as a whole and alone, but for
+// two_factor email and mail's host, which are kept from disagreeing.
+// sign_in, two_factor and mail are the owner's.
 func (s *Settings) change(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	k := common.SettingOf(r.PathValue("key"))
@@ -96,6 +102,8 @@ func (s *Settings) change(w http.ResponseWriter, r *http.Request) error {
 	switch k.Key {
 	case "sign_in":
 		return s.signIn(w, r, c, v)
+	case "mail":
+		return s.mail(w, r, c, v)
 	case "two_factor":
 		if err := originCheck(r); err != nil {
 			return err
@@ -109,7 +117,7 @@ func (s *Settings) change(w http.ResponseWriter, r *http.Request) error {
 		if !slices.Contains(common.TwoFactors, t.Method) {
 			return common.MustBe("two_factor.method", common.OneOf(common.TwoFactors...))
 		}
-		if t.Method == common.TwoFactorEmail && s.Cfg.SMTPHost == "" {
+		if t.Method == common.TwoFactorEmail && c.Settings.Mail.Host == "" {
 			return noMail
 		}
 		v = t
@@ -254,6 +262,98 @@ func (s *Settings) signIn(w http.ResponseWriter, r *http.Request, c *common.Call
 		return err
 	}
 	s.Hub.Settle(ctx)
+	return common.Empty(w)
+}
+
+// mailHost is a host name or an IP address, as a mail server is named.
+var mailHost = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
+
+// mail is the server 2FA codes go through. The password is sealed before it
+// is written and never answered back; blank keeps the one there, and it goes
+// with the user, so none is kept without one.
+func (s *Settings) mail(w http.ResponseWriter, r *http.Request, c *common.Caller, value any) error {
+	ctx := r.Context()
+	if err := originCheck(r); err != nil {
+		return err
+	}
+	f, err := fieldsOf(value, "mail", "{ host, port, user, password, from }", "host", "port", "user", "from", "?", "password")
+	if err != nil {
+		return err
+	}
+	next := c.Settings.Mail
+	if next.Host, err = textOf(f, "host", 253); err != nil {
+		return err
+	}
+	if next.Host != "" && !mailHost.MatchString(next.Host) && net.ParseIP(next.Host) == nil {
+		return common.MustBe("mail.host", "a host name or an IP address")
+	}
+	if next.Port = common.Whole(f["port"], -1); next.Port < 1 || next.Port > 65535 {
+		return common.MustBe("mail.port", common.Between(1, 65535))
+	}
+	if next.User, err = textOf(f, "user", 320); err != nil {
+		return err
+	}
+	password, err := textOf(f, "password", 1000)
+	if err != nil {
+		return err
+	}
+	if password != "" {
+		if next.Password, err = common.Seal(s.Cfg.SealKey, password); err != nil {
+			return err
+		}
+	}
+	if next.User == "" {
+		next.Password = ""
+	}
+	if next.From, err = textOf(f, "from", 320); err != nil {
+		return err
+	}
+	if next.From != "" {
+		if a, err := mail.ParseAddress(next.From); err != nil || a.Address != next.From {
+			return common.MustBe("mail.from", "an email address")
+		}
+	}
+	if next.Host != "" && next.From == "" {
+		return common.Requires("mail.host", "mail.from")
+	}
+	if next.Host == "" && c.Settings.TwoFactor == common.TwoFactorEmail {
+		return noMail
+	}
+	if err := data.SettingsSet(ctx, s.DB, "mail", next); err != nil {
+		return err
+	}
+	return common.Empty(w)
+}
+
+// mailTest is a POST: a short message to the caller's own address through
+// mail as it is saved, answered once the mail server has taken it, or with
+// what the mail server said. An Admin's, as every other settings write is.
+func (s *Settings) mailTest(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	c, err := common.Require(ctx, s.DB, r, common.Admin)
+	if err != nil {
+		return err
+	}
+	if r.Method != http.MethodPost {
+		return common.NotAllowed()
+	}
+	if err := originCheck(r); err != nil {
+		return err
+	}
+	through, err := common.MailOpened(ctx, s.DB, s.Cfg.SealKey)
+	if err != nil {
+		return err
+	}
+	if through.Host == "" {
+		return common.Requires("mail test", "mail.host")
+	}
+	to, err := data.SettingsMailTo(ctx, s.DB, c.UserID)
+	if err != nil {
+		return err
+	}
+	if err := s.Mail.Send(ctx, through, to, "ViewScale test message", "Mail is set up.\n"); err != nil {
+		return common.Failed(http.StatusBadGateway, "Mail", strings.TrimRight(strings.TrimSpace(err.Error()), "."))
+	}
 	return common.Empty(w)
 }
 

@@ -28,7 +28,9 @@ const (
 // noMail refuses every message, as a mail server that is down does.
 type noMail struct{}
 
-func (noMail) Send(context.Context, string, string, string) error { return errors.New("no mail") }
+func (noMail) Send(context.Context, common.MailSetting, string, string, string) error {
+	return errors.New("no mail")
+}
 
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()

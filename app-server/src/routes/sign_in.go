@@ -351,9 +351,14 @@ func (a *Auth) sendCode(r *http.Request, f *data.TwoFactor) error {
 		return err
 	}
 	body := fmt.Sprintf("Your code is %s-%s.\n\nIt lasts ten minutes and works once.\n", code[:3], code[3:])
-	// Sent without the answer waiting: a mail server takes seconds.
+	// Sent without the answer waiting: a mail server takes seconds. Through
+	// the mail setting as it is when the code goes.
 	go func(ctx context.Context) {
-		if err := a.Mail.Send(ctx, f.Address, "Your ViewScale sign-in code", body); err != nil {
+		through, err := common.MailOpened(ctx, a.DB, a.Cfg.SealKey)
+		if err == nil {
+			err = a.Mail.Send(ctx, through, f.Address, "Your ViewScale sign-in code", body)
+		}
+		if err != nil {
 			// Not the caller's to act on, but the log says why.
 			a.Log.Error("mail not sent", "err", err)
 		}

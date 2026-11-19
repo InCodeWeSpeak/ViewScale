@@ -60,6 +60,11 @@ var SettingKeys = []SettingKey{
 	// What a password sign-in has to get past, the same for everybody.
 	// Single sign-on leaves 2FA to its provider.
 	{Key: "two_factor", Kind: SettingObject, Panel: true, Owner: true, Default: `{"method":"off"}`},
+	// The mail server 2FA codes are sent through, read as each one goes. With
+	// no host they are written to the log, and two_factor is never email. The
+	// owner's, since whoever names the server reads every code. Its password
+	// is sealed as sign_in's secret is, and never read back out.
+	{Key: "mail", Kind: SettingObject, Panel: true, Owner: true, Default: `{"host":"","port":587,"user":"","from":""}`},
 	// Whether a member may install a Device of their own, and how many
 	// installed ones each may have, 0 for no most: a session or an Appliance
 	// counts toward nothing. Lowering either archives nothing; it stops new
@@ -113,6 +118,23 @@ func (t TwoFactorSetting) Required() string {
 	}
 	return t.Method
 }
+
+// MailSetting is mail.
+type MailSetting struct {
+	// Host is the mail server; empty writes mail to the log.
+	Host string `json:"host"`
+	// Port 465 is TLS from the start, any other STARTTLS when offered.
+	Port int64  `json:"port"`
+	User string `json:"user"`
+	// Password is sealed as kept, and never answered. It goes with User:
+	// none without one.
+	Password string `json:"password,omitempty"`
+	// From is the address mail comes from, required with a host.
+	From string `json:"from"`
+}
+
+// MailOf is mail as kept.
+func MailOf(raw string) MailSetting { return settingObject[MailSetting]("mail", raw) }
 
 // PersonalDevicesSetting is personal_devices.
 type PersonalDevicesSetting struct {
@@ -254,19 +276,20 @@ func LoadSettings(ctx context.Context, q Querier) (*Settings, error) {
 	none := func(v string) sql.NullString { return sql.NullString{String: v, Valid: v != ""} }
 	signIn := SignInOf(kept["sign_in"])
 	twoFactor := TwoFactorSettingOf(kept["two_factor"])
+	mail := MailOf(kept["mail"])
 	personal := settingObject[PersonalDevicesSetting]("personal_devices", kept["personal_devices"])
 	return &Settings{
 		PersonalDevices: personal.Enabled, PersonalLimit: personal.Limit,
 		RetentionDays: number("retention_days"), ArchiveInactiveDays: number("archive_inactive_days"),
 		SignIn: signIn.Ways(), TwoFactor: twoFactor.Required(),
 		SSOIssuer: none(signIn.SSO.Issuer), SSOClientID: none(signIn.SSO.ClientID),
-		SignInSetting: signIn, TwoFactorSetting: twoFactor,
+		SignInSetting: signIn, TwoFactorSetting: twoFactor, Mail: mail,
 	}, nil
 }
 
 // Answered is the settings as their route answers them, a key and its value
-// for each panel: all but the sealed secret, and not the instructions, which
-// /api/instructions answers.
+// for each panel: all but the sealed secrets, and not the instructions, which
+// /api/instructions answers. Of mail's password, only whether there is one.
 func (s *Settings) Answered() []map[string]any {
 	none := func(v string) any {
 		if v == "" {
@@ -278,7 +301,9 @@ func (s *Settings) Answered() []map[string]any {
 	values := map[string]any{
 		"sign_in": map[string]any{"method": s.SignInSetting.Method,
 			"sso": map[string]any{"issuer": none(sso.Issuer), "client_id": none(sso.ClientID)}},
-		"two_factor":            TwoFactorSetting{Method: s.TwoFactor},
+		"two_factor": TwoFactorSetting{Method: s.TwoFactor},
+		"mail": map[string]any{"host": none(s.Mail.Host), "port": s.Mail.Port, "user": none(s.Mail.User),
+			"password_set": s.Mail.Password != "", "from": none(s.Mail.From)},
 		"personal_devices":      PersonalDevicesSetting{Enabled: s.PersonalDevices, Limit: s.PersonalLimit},
 		"archive_inactive_days": s.ArchiveInactiveDays,
 		"retention_days":        s.RetentionDays,

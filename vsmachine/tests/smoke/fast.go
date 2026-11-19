@@ -406,13 +406,13 @@ func sweep(callers []caller, ask func(caller, route) string) error {
 }
 
 // hostileSkips are routes a hostile sweep leaves alone: each signs the run out,
-// takes its own TOTP away, or counts against a limit every caller at this
-// address shares.
+// takes its own TOTP away, counts against a limit every caller at this
+// address shares, or sends mail.
 func hostileSkips(r route) bool {
 	switch {
 	case r.method == "DELETE" && (r.path == "/api/sessions/current" || r.path == "/api/members/me/sessions" || r.path == "/api/members/me/totp"):
 		return true
-	case r.method == "POST" && (r.path == "/api/sessions" || r.path == "/api/members/me/totp" || strings.HasSuffix(r.path, "/join-codes")):
+	case r.method == "POST" && (r.path == "/api/sessions" || r.path == "/api/members/me/totp" || strings.HasSuffix(r.path, "/join-codes") || r.path == "/api/settings/mail/test"):
 		return true
 	case strings.HasPrefix(r.path, "/api/daemon"), strings.HasPrefix(r.path, "/api/mcp/oauth/register"):
 		return true

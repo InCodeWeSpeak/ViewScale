@@ -304,11 +304,12 @@ function removeMember(id){
     go:()=>mutate(`/members/${id}`,{method:'DELETE'})});
 }
 
-// Team's Settings tab, one panel: the Method, a password or single sign-on and
-// never both. A password shows 2FA, the one setting everybody signs in under;
-// single sign-on shows its provider, which handles 2FA itself. An admin reads
-// it; only the owner changes it. The secret is never read back: blank keeps
-// it.
+// Team's Settings tab, two panels. Sign-In: the Method, a password or single
+// sign-on and never both. A password shows 2FA, the one setting everybody
+// signs in under; single sign-on shows its provider, which handles 2FA itself.
+// Mail: the server 2FA codes go through. An admin reads both and sends a test
+// message; only the owner changes them. Neither secret is read back: blank
+// keeps it.
 const SIGN_IN_METHODS=[['password','Password'],['sso','Single Sign-On']];
 const TWO_FACTORS=[['off','Off'],['totp','Authenticator App'],['email','Email Code']];
 function methodShown(){
@@ -328,15 +329,36 @@ S.signin=()=>{
       under('sso',pickRow('Client ID',`<input id="setSsoClient" value="${esc(st.ssoClient)}" ${off}>`)),
       under('sso',pickRow('Client Secret',`<input id="setSsoSecret" type="password" autocomplete="off"
         placeholder="${st.ssoClient?'Unchanged':''}" ${off}>`)),
-      under('sso',fact('Redirect URI',`<span class="code mono">${esc(location.origin+'/api/sign-in/sso/callback')}</span>`))),
+      under('sso',fact('Redirect URI',`<span class="code mono">${esc(location.origin+'/api/sign-in/sso/callback')}</span>`)))+
+    namedPanel('Mail',
+      pickRow('Host',`<input id="setMailHost" value="${esc(st.mailHost)}" ${off}>`),
+      pickRow('Port',numberField('setMailPort',st.mailPort,1,65535,!mine)),
+      pickRow('User',`<input id="setMailUser" value="${esc(st.mailUser)}" autocomplete="off" ${off}>`),
+      pickRow('Password',`<input id="setMailPassword" type="password" autocomplete="new-password"
+        placeholder="${st.mailPasswordSet?'Set':''}" ${off}>`),
+      pickRow('From',`<input id="setMailFrom" type="email" value="${esc(st.mailFrom)}" ${off}>`),
+      `<div class="r"><span class="row right">${btn('Send Test','','sendMailTest()')}</span></div>`),
     'saveSignIn()');
 };
-// 2FA first: a change of method signs out every Session opened the other way,
-// this one among them.
+// Through mail as it is saved, to the address signed in.
+async function sendMailTest(){
+  try{
+    await api('/settings/mail/test',{method:'POST'});
+    const said=document.getElementById('saved-signin');
+    if(said)said.textContent='Sent.';
+  }catch(e){fail(e)}
+}
+// Sign-in last: a change of method signs out every Session opened the other
+// way, this one among them. Mail goes before 2FA when 2FA is to be email,
+// which needs its host, and after it otherwise, so a host is taken away only
+// once 2FA no longer needs it.
 function saveSignIn(){
   const method=document.querySelector('input[name=setMethod]:checked').value;
   const sso={issuer:val('setSsoIssuer'),client_id:val('setSsoClient'),client_secret:val('setSsoSecret')};
-  saveSettings('signin',method==='password'
-    ?{two_factor:{method:val('setTwoFactor')},sign_in:{method,sso}}
-    :{sign_in:{method,sso}});
+  const mail={host:val('setMailHost'),port:Number(val('setMailPort')),user:val('setMailUser'),
+    password:document.getElementById('setMailPassword').value,from:val('setMailFrom')};
+  const twoFactor=val('setTwoFactor');
+  saveSettings('signin',method!=='password'?{mail,sign_in:{method,sso}}
+    :twoFactor==='email'?{mail,two_factor:{method:twoFactor},sign_in:{method,sso}}
+    :{two_factor:{method:twoFactor},mail,sign_in:{method,sso}});
 }

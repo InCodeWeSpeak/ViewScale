@@ -40,6 +40,8 @@ var routeList = []route{
 	// Each body is one the route refuses, so a sweep changes no setting.
 	{method: "PATCH", path: "/api/settings/sign_in", body: "{\n  \"value\": {\n    \"method\": \"password\"\n  }\n}"},
 	{method: "PATCH", path: "/api/settings/two_factor", body: "{\n  \"value\": {\n    \"method\": \"both\"\n  }\n}"},
+	{method: "PATCH", path: "/api/settings/mail", body: "{\n  \"value\": {\n    \"port\": 0\n  }\n}"},
+	{method: "POST", path: "/api/settings/mail/test"},
 	{method: "PATCH", path: "/api/settings/personal_devices", body: "{\n  \"value\": {\n    \"limit\": 5\n  }\n}"},
 	{method: "PATCH", path: "/api/settings/archive_inactive_days", body: "{\n  \"value\": -1\n}"},
 	{method: "PATCH", path: "/api/settings/retention_days", body: "{\n  \"value\": -1\n}"},
