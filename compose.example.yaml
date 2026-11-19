@@ -1,17 +1,17 @@
 # The app server in Docker, its settings in one place. Copy this to
 # compose.yaml, which git ignores so its secrets stay here, fill it in, then:
 #
-#   docker compose up -d --build
+#   docker compose up -d
 #
-# After changing a setting, the same command replaces the container. The
-# database, the certificate it makes and its keys stay on the viewscale volume.
+# To update, docker compose pull and the same command again; after changing a
+# setting, the same command replaces the container. The database, the
+# certificate it makes and its keys stay on the viewscale volume. To run what
+# you built from this repository instead, docker build -t viewscale . and set
+# image to viewscale.
 name: viewscale
 services:
   app-server:
-    image: viewscale
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ghcr.io/incodewespeak/viewscale:latest
     ports:
       - "8080:8080"
     environment:
