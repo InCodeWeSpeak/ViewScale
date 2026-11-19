@@ -103,41 +103,6 @@ public static class SmokeDisplay {
 "CHANGED " + [SmokeDisplay]::Set(%d, %d)`, w, h)
 }
 
-// winUnlock signs the console's account back in at the lock or sign-in
-// screen through the install's own screen, as a person at the keyboard
-// would: Ctrl+Alt+Delete, the password, Enter. The password is the lab
-// account's, from the env file.
-func (x *target) winUnlock() error {
-	account := x.v.SSHUser
-	a, err := x.v.labAccountOf(account)
-	if err != nil {
-		return err
-	}
-	return x.open(func(c *channel) error {
-		if _, _, err := c.screen(1, 20*time.Second); err != nil {
-			return err
-		}
-		if err := c.input(map[string]any{"type": "key", "key": "ctrl+alt+delete"}); err != nil {
-			return err
-		}
-		time.Sleep(4 * time.Second)
-		if err := c.input(map[string]any{"type": "type", "text": secretOf(a.PasswordEnv)}, map[string]any{"type": "key", "key": "enter"}); err != nil {
-			return err
-		}
-		if _, err := x.v.sessionOf(account, 60*time.Second); err != nil {
-			return err
-		}
-		for deadline := time.Now().Add(60 * time.Second); ; time.Sleep(2 * time.Second) {
-			if !x.winLocked() {
-				return nil
-			}
-			if time.Now().After(deadline) {
-				return errors.New("still at the lock screen 60s after the password was typed")
-			}
-		}
-	})
-}
-
 // winLocked is whether a lock or sign-in screen is up: LogonUI runs while
 // one is, and only then.
 func (x *target) winLocked() bool {
@@ -150,10 +115,13 @@ func (x *target) winLocked() bool {
 // unlocked, desktop up.
 func (x *target) consoleBack() error {
 	if x.v.windows() {
-		if s, err := x.v.sessionOf(x.v.SSHUser, time.Second); err == nil && !x.winLocked() {
+		if s, err := x.v.sessionOf(x.v.SSHUser, time.Second); err == nil && strings.EqualFold(s.name, "console") && !x.winLocked() {
 			return x.v.desktopUp(s.id, 30*time.Second)
 		}
-		return x.winUnlock()
+		if err := x.v.consoleSignIn(x.v.SSHUser); err != nil {
+			return err
+		}
+		return x.screenBack()
 	}
 	if _, user, _, _ := x.seatUser(); user != "" {
 		if _, err := x.v.ssh(`s=$(loginctl show-seat seat0 -p ActiveSession --value); sudo -n loginctl unlock-session "$s"`); err != nil {
@@ -172,6 +140,14 @@ func (x *target) consoleBack() error {
 		if time.Now().After(deadline) {
 			return errors.New("nobody signed in on the seat 90s after GDM restarted")
 		}
+	}
+}
+
+// putBack puts the console back as consoleBack does, at the end of a check
+// that changed it: a failure there is the check's, when it had none.
+func (x *target) putBack(err *error) {
+	if back := x.consoleBack(); back != nil && *err == nil {
+		*err = fmt.Errorf("putting the console back: %v", back)
 	}
 }
 
@@ -236,6 +212,29 @@ func (x *target) consoleStates() {
 			if w == nw && h == nh {
 				nw, nh = 1280, 800
 			}
+			if x.v.windows() {
+				// The modes the console's display adapter offers.
+				out, err := x.v.powershell(`Get-CimInstance CIM_VideoControllerResolution | ForEach-Object { $_.HorizontalResolution.ToString() + 'x' + $_.VerticalResolution }`)
+				if err != nil {
+					return err
+				}
+				modes := strings.Fields(out)
+				other := ""
+				for _, m := range modes {
+					if m == fmt.Sprintf("%dx%d", nw, nh) {
+						other = m
+						break
+					}
+					if m != fmt.Sprintf("%dx%d", w, h) && other == "" {
+						other = m
+					}
+				}
+				if other == "" {
+					adapter, _ := x.v.powershell(`(Get-CimInstance Win32_VideoController | Select-Object -First 1).Name`)
+					return skip(fmt.Sprintf("lab: the console's display adapter (%s) offers one mode, %v", strings.TrimSpace(adapter), modes))
+				}
+				fmt.Sscanf(other, "%dx%d", &nw, &nh)
+			}
 			set := func(w, h int) error {
 				var out string
 				var err error
@@ -269,14 +268,14 @@ func (x *target) consoleStates() {
 		})
 	})
 
-	x.check(group, "the lock screen", desk, func() error {
+	x.check(group, "the lock screen", desk, func() (err error) {
 		if err := view(); err != nil {
 			return err
 		}
 		if !x.v.windows() && !gnome {
 			return skip("lab: no way to lock this desktop")
 		}
-		defer x.consoleBack()
+		defer x.putBack(&err)
 		return x.open(func(c *channel) error {
 			s, err := before(c)
 			if err != nil {
@@ -329,7 +328,7 @@ func (x *target) consoleStates() {
 	}
 
 	if x.v.windows() {
-		x.check(group, "fast user switching", desk, func() error {
+		x.check(group, "fast user switching", desk, func() (err error) {
 			if err := view(); err != nil {
 				return err
 			}
@@ -337,7 +336,7 @@ func (x *target) consoleStates() {
 			if err != nil {
 				return err
 			}
-			defer x.consoleBack()
+			defer x.putBack(&err)
 			return x.open(func(c *channel) error {
 				shot, err := before(c)
 				if err != nil {
@@ -351,7 +350,10 @@ func (x *target) consoleStates() {
 				if _, err := c.watch(45*time.Second, differs(shot, 0.2)); err != nil {
 					return fmt.Errorf("no picture of the sign-in screen after the switch: %v", err)
 				}
-				if err := x.winUnlock(); err != nil {
+				// Back to the session left running, from the computer's side:
+				// Ctrl+Alt+Delete from a viewer needs SoftwareSASGeneration, a
+				// Windows policy the lab leaves as it is.
+				if err := x.v.consoleSignIn(x.v.SSHUser); err != nil {
 					return fmt.Errorf("signing back in to the session left running: %v", err)
 				}
 				back, err := x.v.sessionOf(x.v.SSHUser, 30*time.Second)
@@ -367,20 +369,28 @@ func (x *target) consoleStates() {
 				return nil
 			})
 		})
-		x.check("Clipboard", "during a UAC prompt", append(desk, "uac"), func() error {
+		x.check("Clipboard", "during a UAC prompt", append(desk, "uac"), func() (err error) {
 			if err := x.allowed("person_screen_control"); err != nil {
 				return err
 			}
-			defer x.consoleBack()
+			// The built-in Administrator runs elevated with no prompt unless
+			// Admin Approval Mode is on for it.
+			if strings.EqualFold(x.v.SSHUser, "Administrator") {
+				out, _ := x.v.powershell(`(Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System -ErrorAction SilentlyContinue).FilterAdministratorToken`)
+				if strings.TrimSpace(out) != "1" {
+					return skip("lab: the console's account is the built-in Administrator, which Windows never asks: no UAC prompt to put the clipboard on")
+				}
+			}
+			defer x.putBack(&err)
 			return x.open(func(c *channel) error {
 				shot, err := before(c)
 				if err != nil {
 					return err
 				}
-				if _, err := x.v.inSession(x.v.SSHUser, `Start-Process cmd.exe -ArgumentList '/c exit' -Verb RunAs`, 5*time.Second); err != nil &&
-					!strings.Contains(err.Error(), "did not run") {
-					return err
-				}
+				// Asked to run as administrator, Windows puts its prompt on the
+				// secure desktop, and the program asking waits on it.
+				// The prompt stays up whatever becomes of the program that asked.
+				x.v.inSession(x.v.SSHUser, `Start-Process cmd.exe -ArgumentList '/c','exit' -Verb RunAs`, 15*time.Second)
 				secure := false
 				if _, err := c.watch(45*time.Second, func(p *image.RGBA) bool { secure = changed(shot, p) > 0.2; return secure }); err != nil {
 					return fmt.Errorf("no picture of the UAC prompt: %v", err)
@@ -439,7 +449,7 @@ func (x *target) signOutAndIn(afterLogout, loginScreen, clipboard string) {
 		// The sign-in screen takes a moment to come up after a logout.
 		time.Sleep(5 * time.Second)
 		return x.open(func(c *channel) error {
-			s, err := c.watch(45*time.Second, differs(desktop, 0.2))
+			s, err := c.watch(90*time.Second, differs(desktop, 0.2))
 			if err != nil {
 				return err
 			}

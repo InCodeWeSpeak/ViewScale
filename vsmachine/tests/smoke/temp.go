@@ -143,16 +143,21 @@ func (t *temp) startLinux(code string) error {
 
 func (t *temp) startWindows(code string) error {
 	x := t.x
-	t.dir = deskDir + `\temp-` + lower(8)
-	if _, err := x.v.powershell(deskPrelude + fmt.Sprintf(`New-Item -ItemType Directory -Force %s | Out-Null; Copy-Item -LiteralPath %s -Destination %s`,
-		psQuote(t.dir), psQuote(x.program()), psQuote(t.dir+`\vsmachine.exe`))); err != nil {
+	// As a person starts one: join.ps1 run in their own session, which
+	// downloads the program into their own folder and starts it.
+	t.dir = `C:\Users\` + t.account + `\AppData\Local\ViewScale`
+	out, err := x.v.inSession(t.account, fmt.Sprintf(`$env:VSMACHINE_CODE = %s; $env:VSMACHINE_APP_SERVER = %s
+curl.exe -fsSLk %s | Out-String | Invoke-Expression`, psQuote(code), psQuote(server), psQuote(server+"/api/daemon/downloads/join.ps1")), 90*time.Second)
+	if err != nil {
+		return fmt.Errorf("join.ps1: %v: %s", err, tail(out, 200))
+	}
+	if err := x.v.press(t.account, "Allow", 60*time.Second); err != nil {
+		if why := x.v.quarantined(x.id); why != "" {
+			return fmt.Errorf("%v; %s", err, why)
+		}
 		return err
 	}
-	var err error
-	if t.task, err = x.v.startInSession(t.account, t.dir+`\vsmachine.exe`, "--code "+code+" --app-server "+server); err != nil {
-		return err
-	}
-	return x.v.press(t.account, "Allow", 60*time.Second)
+	return nil
 }
 
 // found waits for the session's Device: the newest session on this VM's
@@ -270,12 +275,8 @@ func (t *temp) end() error {
 	if t.task != "" {
 		x.v.endTask(t.task)
 	}
-	if t.dir != "" {
-		if x.v.windows() {
-			x.v.powershell(fmt.Sprintf(`Remove-Item -Recurse -Force -LiteralPath %s -ErrorAction SilentlyContinue`, psQuote(t.dir)))
-		} else {
-			x.v.ssh("sudo -n rm -rf " + t.dir)
-		}
+	if t.dir != "" && !x.v.windows() {
+		x.v.ssh("sudo -n rm -rf " + t.dir)
 	}
 	if len(why) > 0 {
 		return errors.New(strings.Join(why, "; "))

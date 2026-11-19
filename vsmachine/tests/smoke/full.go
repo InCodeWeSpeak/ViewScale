@@ -318,7 +318,7 @@ func (x *target) find() error {
 	state := "online"
 	if !x.online {
 		state = "offline"
-		if why := x.v.quarantined(); why != "" {
+		if why := x.v.quarantined(x.id); why != "" {
 			x.offlineWhy = ": " + why
 			return fmt.Errorf("%s (%s) is offline: %s", x.id, best["name"], why)
 		}

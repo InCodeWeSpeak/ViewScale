@@ -60,6 +60,7 @@ Start-Sleep -Milliseconds 200
 if (Test-Path $out) { Get-Content -Raw -Encoding utf8 $out }
 "SMOKE_TASK $($info.LastTaskResult) $ran"
 Remove-Item $ps, $out -ErrorAction SilentlyContinue
+exit 0
 `, psQuote(name), body, psQuote(account), int(wait.Seconds())))
 	if err != nil {
 		return out, err
@@ -205,13 +206,19 @@ func (v *vm) sessions() ([]winSession, error) {
 // sessionOf is the session account is signed in to, waiting up to wait for one
 // that is active.
 func (v *vm) sessionOf(account string, wait time.Duration) (winSession, error) {
+	return v.sessionWhere(account, "", wait)
+}
+
+// sessionWhere is sessionOf, for a session whose name starts with prefix:
+// rdp-tcp for one over RDP, console for the console's.
+func (v *vm) sessionWhere(account, prefix string, wait time.Duration) (winSession, error) {
 	var last []winSession
 	for deadline := time.Now().Add(wait); ; time.Sleep(time.Second) {
 		list, err := v.sessions()
 		if err == nil {
 			last = list
 			for _, s := range list {
-				if s.user == strings.ToLower(account) && s.active {
+				if s.user == strings.ToLower(account) && s.active && strings.HasPrefix(strings.ToLower(s.name), prefix) {
 					return s, nil
 				}
 			}
@@ -237,16 +244,34 @@ func (v *vm) desktopUp(session int, wait time.Duration) error {
 }
 
 // quarantined is, on a Windows VM, Microsoft Defender's word that it took a
-// copy of vsmachine away in the last day, or "": a check that would start
-// one, or restart the install, says so rather than lose the VM's install.
-func (v *vm) quarantined() string {
+// copy of vsmachine away since this install was made (in the last day where
+// it is gone), or "": a check that would start one, or restart the install,
+// says so rather than lose the VM's install.
+func (v *vm) quarantined(install string) string {
 	if !v.windows() {
 		return ""
 	}
-	out, err := v.powershell(`$d = Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object { $_.InitialDetectionTime -gt (Get-Date).AddDays(-1) -and ($_.Resources -join ' ') -like '*vsmachine*' } | Sort-Object InitialDetectionTime -Descending | Select-Object -First 1
+	// Since the install was made, or in the last day where there is none.
+	out, err := v.powershell(`$since = (Get-Date).AddDays(-1)
+$p = 'C:\Program Files\ViewScale\` + install + `\vsmachine.exe'
+if ('` + install + `' -and (Test-Path -LiteralPath $p)) { $since = (Get-Item -LiteralPath $p).CreationTime }
+$d = Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object { $_.InitialDetectionTime -gt $since -and ($_.Resources -join ' ') -like '*vsmachine*' } | Sort-Object InitialDetectionTime -Descending | Select-Object -First 1
 if ($d) { $t = Get-MpThreat -ThreatID $d.ThreatID -ErrorAction SilentlyContinue; "$($t.ThreatName) at $($d.InitialDetectionTime.ToString('yyyy-MM-dd HH:mm')): $(@($d.Resources)[0])" }`)
 	if err != nil || strings.TrimSpace(out) == "" {
 		return ""
 	}
 	return "Microsoft Defender took vsmachine away as " + strings.TrimSpace(out)
+}
+
+// asSystem runs a command line as SYSTEM, in a task of its own, and waits
+// for it: what only SYSTEM may do, such as moving a session to the console.
+func (v *vm) asSystem(line string) (string, error) {
+	return v.powershell(fmt.Sprintf(`$n = 'smoke-system-%s'
+$a = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument %s
+Register-ScheduledTask -TaskName $n -Action $a -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+Start-ScheduledTask -TaskName $n
+$end = (Get-Date).AddSeconds(30)
+do { Start-Sleep -Milliseconds 500 } while ((Get-ScheduledTask -TaskName $n).State -eq 'Running' -and (Get-Date) -lt $end)
+(Get-ScheduledTaskInfo -TaskName $n).LastTaskResult
+Unregister-ScheduledTask -TaskName $n -Confirm:$false`, lower(6), psQuote("/c "+line)))
 }

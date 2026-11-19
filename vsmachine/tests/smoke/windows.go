@@ -82,7 +82,7 @@ func (x *target) windowsScreens() {
 		skipAll(err.Error())
 		return
 	}
-	if why := x.v.quarantined(); why != "" {
+	if why := x.v.quarantined(x.id); why != "" {
 		x.t.check(group, names[0], func() error { return errors.New(why) })
 		x.t.skipAll(group, "Microsoft Defender takes vsmachine away", names[1:]...)
 		x.t.skipAll("Elevation", "Microsoft Defender takes vsmachine away", elevation...)
@@ -145,11 +145,11 @@ func (x *target) windowsScreens() {
 		}
 		return x.shows(x.id, cw, ch)
 	})
-	x.t.check(group, names[3], func() error {
+	x.t.check(group, names[3], func() (err error) {
 		if standard == nil {
 			return skip("no RDP session")
 		}
-		defer x.consoleBack()
+		defer x.putBack(&err)
 		return x.open(func(c *channel) error {
 			shot, _, err := c.screen(2, 20*time.Second)
 			if err != nil {
@@ -168,7 +168,7 @@ func (x *target) windowsScreens() {
 		})
 	})
 
-	// Elevated from the standard account's RDP session, with the second
+	// Elevated from the standard account's RDP session, with an
 	// administrator's name and password, as a person at the Connect page
 	// gives them.
 	elevated := false
@@ -179,12 +179,20 @@ func (x *target) windowsScreens() {
 		if err := x.allowed("person_elevate"); err != nil {
 			return err
 		}
-		a, err := x.v.labAccountOf("vs-admin2")
+		a, err := x.v.labAccountOf(x.v.SSHUser)
 		if err != nil {
 			return err
 		}
+		// The session hands its Device to the service as it is elevated, and
+		// the channel closes under the answer: the service coming up is what
+		// says it was.
+		var answered error
 		err = ts.open(func(c *channel) error {
 			got, err := c.request("device.elevate", map[string]any{"mode": "credentials", "username": a.Name, "password": secretOf(a.PasswordEnv)}, 90*time.Second)
+			if err != nil && strings.HasPrefix(err.Error(), "closed") {
+				answered = err
+				return nil
+			}
 			if err != nil {
 				return err
 			}
@@ -203,7 +211,7 @@ func (x *target) windowsScreens() {
 			return fmt.Errorf("the elevated session's service vsmachine-%s is %q: %v", ts.id, state, err)
 		}
 		elevated = true
-		return ts.open(func(c *channel) error {
+		err = ts.open(func(c *channel) error {
 			out, err := c.run("whoami", 60*time.Second)
 			if err != nil {
 				return err
@@ -213,6 +221,10 @@ func (x *target) windowsScreens() {
 			}
 			return nil
 		})
+		if err == nil && answered != nil {
+			return note(fmt.Sprintf("elevated, but device.elevate's answer was lost: %v", answered))
+		}
+		return err
 	})
 	x.t.check(group, names[4], func() error {
 		if !elevated {
@@ -240,9 +252,10 @@ func (x *target) windowsScreens() {
 		}
 		x.refresh()
 		if err := x.onlineWithin(ts.id, 5*time.Minute); err != nil {
+			x.consoleBack()
 			return fmt.Errorf("the elevated session after the reboot: %v", err)
 		}
-		return nil
+		return x.consoleBack()
 	})
 	x.t.check("Elevation", elevation[2], func() error {
 		if !elevated {

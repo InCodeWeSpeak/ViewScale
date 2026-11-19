@@ -74,14 +74,11 @@ func openRDP(v *vm, account string, w, h int) (*rdp, error) {
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("starting xfreerdp: %v: %s", err, tail(string(out), 200))
 	}
-	s, err := v.sessionOf(a.Name, 60*time.Second)
-	if err != nil || !strings.HasPrefix(strings.ToLower(s.name), "rdp-tcp") {
+	s, err := v.sessionWhere(a.Name, "rdp-tcp", 60*time.Second)
+	if err != nil {
 		logs, _ := exec.Command(engine, "logs", r.name).CombinedOutput()
 		r.close()
-		if err == nil {
-			err = fmt.Errorf("%s is signed in on %s, not over RDP", a.Name, s.name)
-		}
-		return nil, fmt.Errorf("%v; xfreerdp said %s", err, tail(string(logs), 300))
+		return nil, fmt.Errorf("%v; xfreerdp said %s", err, rdpWhy(string(logs)))
 	}
 	r.session = s.id
 	if err := v.desktopUp(s.id, 90*time.Second); err != nil {
@@ -108,4 +105,61 @@ func (r *rdp) alive() error {
 		return errors.New("xfreerdp is no longer running")
 	}
 	return nil
+}
+
+// detach ends the client and leaves the session as it is: one moved to the
+// console goes on there.
+func (r *rdp) detach() {
+	exec.Command(r.engine, "rm", "-f", r.name).Run()
+	r.session = 0
+}
+
+// consoleSignIn puts account's session on the VM's console, signed in and
+// unlocked, without the console's own keyboard: it signs in over RDP, which
+// takes over a session left locked or disconnected, and SYSTEM moves that
+// session to the console with tscon.
+func (v *vm) consoleSignIn(account string) error {
+	r, err := openRDP(v, account, 1280, 800)
+	if err != nil {
+		return err
+	}
+	defer r.detach()
+	id := r.session
+	// Moved only once the sign-in over RDP is through: until then the session
+	// is still at its own sign-in screen.
+	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(2 * time.Second) {
+		out, _ := v.powershell(fmt.Sprintf(`@(Get-Process LogonUI -ErrorAction SilentlyContinue | Where-Object SessionId -eq %d).Count`, id))
+		if strings.TrimSpace(out) == "0" {
+			break
+		}
+	}
+	var list []winSession
+	for try := 0; try < 3; try++ {
+		said, err := v.asSystem(fmt.Sprintf("tscon %d /dest:console", id))
+		if err != nil {
+			return err
+		}
+		for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(2 * time.Second) {
+			list, _ = v.sessions()
+			for _, s := range list {
+				if s.user == strings.ToLower(account) && s.active && strings.EqualFold(s.name, "console") {
+					return v.desktopUp(s.id, 60*time.Second)
+				}
+			}
+		}
+		_ = said
+	}
+	return fmt.Errorf("%s's session %d is not on the console after tscon: %v", account, id, list)
+}
+
+// rdpWhy is the line of xfreerdp's log that says why it did not connect,
+// past its Kerberos warnings, or its last words.
+func rdpWhy(logs string) string {
+	lines := strings.Split(strings.TrimSpace(logs), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if l := lines[i]; strings.Contains(l, "ERRCONNECT") || strings.Contains(l, "LOGON") || strings.Contains(l, "denied") || strings.Contains(l, "freerdp_connect") {
+			return tail(l, 300)
+		}
+	}
+	return tail(logs, 300)
 }

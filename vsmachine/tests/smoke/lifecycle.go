@@ -80,8 +80,19 @@ func (x *target) installBeside() (string, error) {
 	}
 	since := time.Now().Unix() - 5
 	if x.v.windows() {
-		_, err = x.v.powershell(fmt.Sprintf(`$env:VSMACHINE_CONSOLE = 'no'; curl.exe -fsSLk %s | Out-String | iex`,
-			psQuote(server+"/api/daemon/downloads/join.ps1?code="+code)))
+		// join.ps1 starts the program and leaves it to ask Windows for an
+		// administrator, which nobody answers in an ssh session; already one
+		// here, the program's own install is what that copy would run.
+		_, err = x.v.powershell(fmt.Sprintf(`$ErrorActionPreference = 'Stop'
+$exe = Join-Path $env:TEMP ('vsmachine-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '.exe')
+curl.exe -fsSLk %s -o $exe
+if ($LASTEXITCODE -ne 0) { throw 'Download failed.' }
+$out = "$exe.out"
+# A program built for the window: waited for as a process, not as a command.
+$p = Start-Process -FilePath $exe -ArgumentList @('install', '--code', '%s', '--app-server', '%s', '--console=false') -Wait -PassThru -NoNewWindow -RedirectStandardError $out
+$said = Get-Content -Raw $out -ErrorAction SilentlyContinue
+Remove-Item $exe, $out -ErrorAction SilentlyContinue
+if ($p.ExitCode -ne 0) { throw "install answered $($p.ExitCode): $said" }`, psQuote(server+"/api/daemon/downloads/vsmachine-windows-amd64.exe"), code, server))
 	} else {
 		_, err = x.v.ssh(fmt.Sprintf(`curl -fsSLk '%s/api/daemon/downloads/join.sh?code=%s' | VSMACHINE_CONSOLE=no sh`, server, code))
 	}
@@ -108,7 +119,7 @@ func (x *target) installBeside() (string, error) {
 // none installed.
 func (x *target) serviceState(id string) (string, error) {
 	if x.v.windows() {
-		out, err := x.v.powershell(`$s = Get-Service -Name 'vsmachine-` + id + `' -ErrorAction SilentlyContinue; if ($s) { "$($s.Status)" }`)
+		out, err := x.v.powershell(`$s = Get-Service -Name 'vsmachine-` + id + `' -ErrorAction SilentlyContinue; if ($s) { "$($s.Status)" }; exit 0`)
 		return strings.ToLower(strings.TrimSpace(out)), err
 	}
 	out, err := x.v.ssh(`systemctl show -p LoadState,ActiveState vsmachine-` + id + `.service`)
@@ -130,7 +141,8 @@ func (x *target) leftOf(id string) (program bool, data []string, err error) {
 	var out string
 	if x.v.windows() {
 		out, err = x.v.powershell(fmt.Sprintf(`if (Test-Path 'C:\Program Files\ViewScale\%[1]s') { 'PROGRAM' }
-Get-ChildItem -Recurse -File -LiteralPath 'C:\ProgramData\ViewScale\%[1]s' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }`, id))
+Get-ChildItem -Recurse -File -LiteralPath 'C:\ProgramData\ViewScale\%[1]s' -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }
+exit 0`, id))
 	} else {
 		out, err = x.v.ssh(fmt.Sprintf(`test -e /usr/local/lib/viewscale/%[1]s && echo PROGRAM; sudo -n find /var/lib/viewscale/%[1]s -type f -printf '%%f\n' 2>/dev/null; true`, id))
 	}
@@ -188,7 +200,7 @@ func (x *target) lifecycleChanges() {
 		names[1] = "an install made over SSH shows the console"
 	}
 	x.check(group, names[0], []string{"device", "ssh"}, func() error {
-		if why := x.v.quarantined(); why != "" {
+		if why := x.v.quarantined(x.id); why != "" {
 			return errors.New(why)
 		}
 		id, err := x.installBeside()
@@ -226,7 +238,7 @@ func (x *target) lifecycleChanges() {
 		if beside == "" {
 			return skip("no second install")
 		}
-		if why := x.v.quarantined(); why != "" {
+		if why := x.v.quarantined(x.id); why != "" {
 			return errors.New(why)
 		}
 		at := time.Now()
@@ -247,7 +259,15 @@ func (x *target) lifecycleChanges() {
 			}
 		}
 		x.refresh()
-		return note(fmt.Sprintf("both back online %.0fs after the reboot", time.Since(at).Seconds()))
+		took := time.Since(at)
+		// Windows signs nobody in at boot: the console's account goes back as
+		// it was before the reboot.
+		if x.v.windows() {
+			if err := x.consoleBack(); err != nil {
+				return fmt.Errorf("both back online, but signing the console in again: %v", err)
+			}
+		}
+		return note(fmt.Sprintf("both back online %.0fs after the reboot", took.Seconds()))
 	})
 
 	x.check(group, names[3], []string{"device", "ssh"}, func() error {
