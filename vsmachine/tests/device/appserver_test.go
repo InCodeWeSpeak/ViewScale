@@ -47,6 +47,9 @@ type fakeAppServer struct {
 	dials   int
 	heard   chan said
 	opened  chan *serverConn
+	// frames, when set, is every channel frame the Device sends, in the order
+	// it arrived; nil drops them.
+	frames chan []byte
 }
 
 // said is one message from the Device: its method, or "answer" for an answer.
@@ -106,6 +109,10 @@ func (a *fakeAppServer) serve(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			raw.Close()
 			return
+		}
+		if opcode == ws.OpBinary && a.frames != nil {
+			a.frames <- payload
+			continue
 		}
 		if opcode != ws.OpText || string(payload) == "ping" {
 			continue
