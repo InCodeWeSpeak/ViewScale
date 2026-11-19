@@ -11,15 +11,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
 )
-
-// Image is the container image Xvfb runs from where it is not installed, built
-// from the Containerfile beside this file on first use.
-const Image = "localhost/viewscale-test-x11"
 
 // container is the running container's name while a test holds one, for
 // Command; "" when Xvfb runs here.
@@ -141,32 +136,4 @@ func Command(name string, args ...string) *exec.Cmd {
 	}
 	engine, ctr, _ := strings.Cut(container, " ")
 	return exec.Command(engine, append([]string{"exec", "-e", "DISPLAY=:99", ctr, name}, args...)...)
-}
-
-// Engine is podman, or docker where there is no podman, or "".
-func Engine() string {
-	for _, name := range []string{"podman", "docker"} {
-		if p, err := exec.LookPath(name); err == nil {
-			return p
-		}
-	}
-	return ""
-}
-
-// Build makes Image from the Containerfile beside this file, unless it is
-// there already.
-func Build(engine string) error {
-	if exec.Command(engine, "image", "exists", Image).Run() == nil {
-		return nil
-	}
-	if out, err := exec.Command(engine, "image", "inspect", Image).CombinedOutput(); err == nil && len(out) > 0 {
-		return nil
-	}
-	_, self, _, _ := runtime.Caller(0)
-	dir := filepath.Dir(self)
-	out, err := exec.Command(engine, "build", "-q", "-t", Image, "-f", filepath.Join(dir, "Containerfile"), dir).CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("%v: %s", err, out)
-	}
-	return nil
 }
