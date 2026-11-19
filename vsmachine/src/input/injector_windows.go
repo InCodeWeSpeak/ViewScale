@@ -1,7 +1,5 @@
 package input
 
-import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
-)
+import ()
 
-func NewLocalInjector(role.Role) (Injector, error) { return &screenInjector{}, nil }
+func NewLocalInjector() (Injector, error) { return &screenInjector{}, nil }

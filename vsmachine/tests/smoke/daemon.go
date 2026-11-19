@@ -1,10 +1,10 @@
 package main
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"io"
 	"net"
 	"net/url"
@@ -210,7 +210,7 @@ func startDaemon(s *session) (*realDaemon, error) {
 	go func() {
 		d.ended <- daemon.RunDaemon(daemon.Config{
 			Version: "smoke", Keys: d.keys, Held: &host.Config{DeviceID: d.id}, Seed: seed,
-			AppServer: target.Scheme + "://" + d.relay.address(), Installed: true,
+			AppServer: target.Scheme + "://" + d.relay.address(), Mode: daemon.Installed,
 			UI: silentUI{}, Services: d.services, Context: ctx,
 		})
 	}()

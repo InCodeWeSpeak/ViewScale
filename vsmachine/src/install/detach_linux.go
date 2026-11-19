@@ -3,17 +3,16 @@
 package install
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"io"
 	"os"
 	"os/exec"
 	"os/signal"
 	"syscall"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/window"
@@ -35,7 +34,7 @@ import (
 // HandToWindow hands the session to its own copy, and answers whether that
 // copy took it.
 func HandToWindow(r role.Role, held *host.Config, seed []byte) bool {
-	if r.System || !bridge.HasDisplay() {
+	if r.System || !host.HasDisplay() {
 		return false
 	}
 	self, err := host.SelfPath()
@@ -104,5 +103,5 @@ func RunDetached(serve Serve) int {
 	if err != nil {
 		return 1
 	}
-	return serve(host.Store{Logs: host.SessionLogDir(held.DeviceID)}, held, seed, held.AppServer, false, "window-closed")
+	return serve(host.Store{Logs: host.SessionLogDir(held.DeviceID)}, held, seed, held.AppServer)
 }

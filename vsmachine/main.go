@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/direct"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
 	"net/http"
 	"os"
@@ -19,15 +20,12 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/children"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/device"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/install"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/session"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/window"
 )
 
@@ -87,7 +85,7 @@ func main() {
 	case "":
 		if *detached {
 			go endEarly()
-			os.Exit(install.RunDetached(serve))
+			os.Exit(install.RunDetached(serveTemporary))
 		} else {
 			windowMode(*appServer, *code)
 		}
@@ -99,7 +97,7 @@ func main() {
 		runMode(*appServer)
 	// The copy that draws the window in somebody's session, for the service.
 	case "agent":
-		os.Exit(session.RunAgent(self, *link, *secure))
+		os.Exit(window.RunCopy(*link, *secure))
 	// One tray, in one session, holding no link.
 	case "tray":
 		window.RunTrayOnly(*link)
@@ -123,7 +121,7 @@ func main() {
 var self role.Role
 
 // kids are the copies of this program the service runs in people's sessions.
-var kids = children.New()
+var kids = helper.NewSupervisor()
 
 // stop says why nothing more can be done, and ends the process. Only main
 // ends the process.
@@ -182,7 +180,7 @@ func windowMode(appServer, code string) {
 	if install.HandToWindow(self, held, seed) {
 		return
 	}
-	os.Exit(serve(host.Store{Logs: host.SessionLogDir(held.DeviceID)}, held, seed, appServer, false, "window-closed"))
+	os.Exit(serve(host.Store{Logs: host.SessionLogDir(held.DeviceID)}, held, seed, appServer, device.Temporary))
 }
 
 func installMode(appServer, code string, console, consoleGiven bool, adopt string, session bool) {
@@ -312,7 +310,7 @@ func uninstallMode(appServer string) {
 		fmt.Println("Uninstalled.")
 		return
 	}
-	os.Exit(serve(keys, held, seed, appServer, true, "uninstalled"))
+	os.Exit(serve(keys, held, seed, appServer, device.Uninstalling))
 }
 
 // run is the service's entry point, and an install's foreground run for
@@ -336,21 +334,25 @@ func runMode(appServer string) {
 	// gives as its address, so a phone beside it goes direct. Its firewall rule
 	// lets the answers in; a temporary session does not ask.
 	direct.AskLocalNames()
-	work := func() { os.Exit(serve(keys, held, seed, appServer, true, "")) }
+	work := func() { os.Exit(serve(keys, held, seed, appServer, device.Installed)) }
 	if !install.RunAsService(work, kids) {
 		work()
 	}
 }
 
-// serve runs this Device, on the app server it joined unless told otherwise. ending is what the app server is told
-// when this process stops, and is empty for an installed Device. It answers
-// the code the process ends with.
-func serve(keys host.Store, held *host.Config, seed []byte, appServer string, installed bool, ending string) int {
+// serve runs this Device, on the app server it joined unless told otherwise,
+// in mode. It answers the code the process ends with.
+func serve(keys host.Store, held *host.Config, seed []byte, appServer string, mode device.Mode) int {
 	if appServer == appServerDefault && held.AppServer != "" {
 		appServer = held.AppServer
 	}
-	return device.RunDaemon(device.Config{Role: self, Children: kids, Desktop: desktop.New(self, kids.Helper()), Version: version, Keys: keys, Held: held, Seed: seed,
-		AppServer: appServer, Installed: installed, Ending: ending})
+	return device.RunDaemon(device.Config{Role: self, Children: kids, Desktop: kids.Desktop(self), Version: version, Keys: keys, Held: held, Seed: seed,
+		AppServer: appServer, Mode: mode})
+}
+
+// serveTemporary is serve for a temporary session handed to its own copy.
+func serveTemporary(keys host.Store, held *host.Config, seed []byte, appServer string) int {
+	return serve(keys, held, seed, appServer, device.Temporary)
 }
 
 // ---- joining ----

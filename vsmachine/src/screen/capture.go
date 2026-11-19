@@ -6,7 +6,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
@@ -31,9 +30,9 @@ type ScreenCapturer struct {
 	// whole is that the next Next answers every tile: the picture was taken
 	// afresh, perhaps at another size.
 	whole bool
-	// role is what this process is: the computer's service grabs the seat from
-	// outside it.
-	role role.Role
+	// seat is the seat's screen, grabbed from outside its session, as the
+	// computer's Device on Linux does.
+	seat bool
 	// failing is when grabs began to fail, and retry when the next is tried
 	// after wait: a source that will not come back is tried less and less
 	// often, and given up on after GrabGiveUp.
@@ -45,9 +44,8 @@ type ScreenCapturer struct {
 // fails and its viewers are told. A sign-out's gap is seconds.
 const GrabGiveUp = 30 * time.Second
 
-// NewLocalCapturer is this process's own capture of the screen: its session's,
-// or, for the computer's service on Linux, the seat's over X.
-func NewLocalCapturer(r role.Role) (Capturer, error) { return &ScreenCapturer{role: r}, nil }
+// NewLocalCapturer is this process's own session's screen.
+func NewLocalCapturer() (Capturer, error) { return &ScreenCapturer{}, nil }
 
 // Mount takes a grabber and its size. held is cleared so the next grab primes
 // a fresh picture; until then the last one stands.
@@ -82,15 +80,15 @@ func (c *ScreenCapturer) draw(pixels []byte, t image.Rectangle) {
 
 func (c *ScreenCapturer) Open(quality int) (int, int, error) {
 	c.Quality = quality
-	keepDisplayAwake(c.role)
-	wakeDisplay(c.role)
+	keepDisplayAwake(c.seat)
+	wakeDisplay(c.seat)
 	// Opened again, for a second viewer: the grabber it replaces is let go
 	// first, or it stays held for as long as the Device runs.
 	if c.source != nil {
 		c.source.Release()
 		c.source = nil
 	}
-	source, err := OpenSource(c.role)
+	source, err := OpenSource(c.seat)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -115,7 +113,7 @@ func (c *ScreenCapturer) rebuild() error {
 		c.source.Release()
 		c.source = nil
 	}
-	source, err := OpenSource(c.role)
+	source, err := OpenSource(c.seat)
 	if err != nil {
 		return err
 	}
@@ -196,7 +194,7 @@ func (c *ScreenCapturer) Picture(tiles []int, whole bool) ([]byte, error) {
 }
 
 func (c *ScreenCapturer) Close() {
-	releaseDisplay(c.role)
+	releaseDisplay(c.seat)
 	if c.source != nil {
 		c.source.Release()
 		c.source = nil

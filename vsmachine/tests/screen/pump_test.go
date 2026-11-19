@@ -1,12 +1,12 @@
 package screen_test
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lanes"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/direct"
 	"bytes"
 	"context"
 	"encoding/binary"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/direct"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lanes"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"image"
 	"image/draw"
 	"image/jpeg"
@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/screen"
 )
 
@@ -370,7 +369,8 @@ func TestEachViewerAtItsOwnPace(t *testing.T) {
 	far := newTestViewer("far", 0, 600*time.Millisecond)
 	slow := newTestViewer("slow", 150*time.Millisecond, 0)
 	viewers := []*testViewer{quick, far, slow}
-	s := &screen.Screens{Capturer: capture, Fps: 20, Quality: 90, Watchers: map[string]*screen.Viewer{}}
+	s := screen.NewScreens(desktop.Local{})
+	s.Capturer, s.Fps, s.Quality = capture, 20, 90
 	for _, v := range viewers {
 		v.c.view.Asks = ahead(0)
 		v.c.view.MarkEverything()
@@ -425,7 +425,8 @@ func TestStalledViewerHoldsUpNobody(t *testing.T) {
 	defer stalled.lanes.Close()
 	stalled.allow.ForceOut(lanes.AllowanceBytes)
 
-	s := &screen.Screens{Capturer: capture, Fps: 20, Quality: 60, Watchers: map[string]*screen.Viewer{}}
+	s := screen.NewScreens(desktop.Local{})
+	s.Capturer, s.Fps, s.Quality = capture, 20, 60
 	for _, c := range []*testClient{quick.c, stalled} {
 		c.view.Asks = screen.MaxAsks
 		c.view.MarkEverything()
@@ -462,7 +463,7 @@ func TestPausePlayBackToRate(t *testing.T) {
 	if raced {
 		t.Skip("counts pictures a second, which the race detector slows")
 	}
-	s := screen.NewScreens(role.Role{Kind: role.Session}, desktop.New(role.Role{Kind: role.Session}, nil))
+	s := screen.NewScreens(desktop.Local{})
 	s.Capturer = newBusyCapture(newBusyScreen())
 	// Another viewer, asking for nothing, keeps the capture open across the
 	// pause.
@@ -506,7 +507,7 @@ func TestPausePlayBackToRate(t *testing.T) {
 // everything marked and one picture asked for, it is the whole screen.
 func TestAgentPictureIsWhole(t *testing.T) {
 	capture := newBusyCapture(newBusyScreen())
-	s := screen.NewScreens(role.Role{Kind: role.Session}, desktop.New(role.Role{Kind: role.Session}, nil))
+	s := screen.NewScreens(desktop.Local{})
 	s.Capturer = capture
 	// Somewhere to say things: on a computer at its sign-in screen the grab
 	// says the secure desktop is up.

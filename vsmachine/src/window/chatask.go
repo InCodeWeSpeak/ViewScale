@@ -1,11 +1,11 @@
 package window
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"encoding/json"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"sync"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
 )
 
 // local is the daemon this window draws for, when both are this process: a
@@ -13,16 +13,20 @@ import (
 // it runs.
 var local struct {
 	mu     sync.Mutex
-	chat   bridge.Chat
+	chat   helper.Chat
 	id     int
 	listen bool
 }
 
-// chatAsk is one ask of the window's: across the chat link in a copy the
+// linked is this copy's connection to the service, in a copy the service
+// started.
+var linked *helper.Conn
+
+// chatAsk is one ask of the window's: across the connection in a copy the
 // service started, and of the daemon in this process otherwise.
-func chatAsk(kind byte, body any) (bridge.ChatReply, bool) {
-	if bridge.ChatLinked() {
-		return bridge.ChatExchange(kind, body)
+func chatAsk(kind byte, body any) (helper.ChatReply, bool) {
+	if linked != nil {
+		return linked.Chat(kind, body)
 	}
 	local.mu.Lock()
 	chat := local.chat
@@ -32,19 +36,18 @@ func chatAsk(kind byte, body any) (bridge.ChatReply, bool) {
 	id := local.id
 	local.mu.Unlock()
 	if chat == nil {
-		return bridge.ChatReply{Messages: []wire.ChatMessage{}}, true
+		return helper.ChatReply{Messages: []wire.ChatMessage{}}, true
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {
-		return bridge.ChatReply{}, false
+		return helper.ChatReply{}, false
 	}
-	reply, err := bridge.AnswerChat(chat, id, kind, raw)
-	return reply, err == nil
+	return helper.AnswerChat(chat, id, kind, raw), true
 }
 
 // drawFor is the daemon this process's window draws for. It listens from the
 // window's first ask.
-func drawFor(chat bridge.Chat) {
+func drawFor(chat helper.Chat) {
 	local.mu.Lock()
 	defer local.mu.Unlock()
 	if local.chat == nil {

@@ -21,7 +21,6 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/gate"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/screen"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/sound"
 )
@@ -36,8 +35,8 @@ type Viewing struct {
 	sound   *sound.Sound
 }
 
-func New(r role.Role, d desktop.Desktop, g *gate.Gate) *Viewing {
-	return &Viewing{desktop: d, gate: g, screens: screen.NewScreens(r, d), sound: sound.New(d.Sound)}
+func New(d desktop.Desktop, g *gate.Gate) *Viewing {
+	return &Viewing{desktop: d, gate: g, screens: screen.NewScreens(d), sound: sound.New(d.Sound)}
 }
 
 // Page is what a Web Appliance's page does for the Screen beyond showing.

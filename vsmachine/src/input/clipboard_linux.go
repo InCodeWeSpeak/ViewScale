@@ -7,7 +7,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wayland"
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
@@ -45,7 +44,7 @@ var (
 
 // clipboardOwner is the selection-owning connection, opened on the session now
 // on the seat, and opened again when the one held has gone stale.
-func clipboardOwner(r role.Role) (*xclip, error) {
+func clipboardOwner(seat bool) (*xclip, error) {
 	clipMu.Lock()
 	defer clipMu.Unlock()
 	if c := clipOwn; c != nil {
@@ -56,7 +55,7 @@ func clipboardOwner(r role.Role) (*xclip, error) {
 		go c.Close()
 		clipOwn = nil
 	}
-	x, err := x11.Open(r, errors.New("no screen to own a clipboard on"))
+	x, err := x11.Open(seat, errors.New("no screen to own a clipboard on"))
 	if err != nil {
 		return nil, err
 	}
@@ -82,11 +81,11 @@ func clipboardOwner(r role.Role) (*xclip, error) {
 	return c, nil
 }
 
-func X11SetClipboard(r role.Role, text string) error {
+func X11SetClipboard(seat bool, text string) error {
 	// A server that went a moment ago may not have been noticed yet: taking the
 	// selection fails on its connection, and the second try opens on the new one.
 	for try := 0; ; try++ {
-		c, err := clipboardOwner(r)
+		c, err := clipboardOwner(seat)
 		if err != nil {
 			return err
 		}
@@ -177,10 +176,10 @@ func (c *xclip) tell(e xproto.SelectionRequestEvent, prop xproto.Atom) {
 
 // ---- reading: ask the owner ----
 
-func X11ClipboardText(r role.Role) (string, error) {
+func X11ClipboardText(seat bool) (string, error) {
 	// If we are the owner, answer from what we last put there rather than round-trip
 	// to ourselves.
-	if c, _ := clipboardOwner(r); c != nil {
+	if c, _ := clipboardOwner(seat); c != nil {
 		c.mu.Lock()
 		owns, text := c.owns, c.text
 		c.mu.Unlock()
@@ -188,7 +187,7 @@ func X11ClipboardText(r role.Role) (string, error) {
 			return text, nil
 		}
 	}
-	x, err := x11.Open(r, errors.New("no screen to read a clipboard on"))
+	x, err := x11.Open(seat, errors.New("no screen to read a clipboard on"))
 	if err != nil {
 		return "", err
 	}
@@ -257,9 +256,9 @@ func intern(conn *xgb.Conn, name string) xproto.Atom {
 }
 
 // ClipboardText and SetClipboardText are this process's own session's
-// clipboard, which for the service is the seat's X server's.
-func ClipboardText(r role.Role) (string, error) {
-	if wayland.On(r) {
+// clipboard.
+func ClipboardText() (string, error) {
+	if wayland.On() {
 		s, err := wayland.Acquire()
 		if err != nil {
 			// No Mutter: a wlroots desktop, reached through wl-clipboard.
@@ -271,11 +270,11 @@ func ClipboardText(r role.Role) (string, error) {
 		defer wayland.Release()
 		return s.ReadSelection()
 	}
-	return X11ClipboardText(r)
+	return X11ClipboardText(false)
 }
 
-func SetClipboardText(r role.Role, text string) error {
-	if wayland.On(r) {
+func SetClipboardText(text string) error {
+	if wayland.On() {
 		s, err := wayland.Acquire()
 		if err != nil {
 			if ok, copyErr := wlCopy(text); ok {
@@ -286,5 +285,5 @@ func SetClipboardText(r role.Role, text string) error {
 		defer wayland.Release()
 		return s.SetSelection(text)
 	}
-	return X11SetClipboard(r, text)
+	return X11SetClipboard(false, text)
 }

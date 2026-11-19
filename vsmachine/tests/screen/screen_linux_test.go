@@ -3,7 +3,6 @@
 package screen_test
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/screen"
 	"os"
 	"os/exec"
@@ -45,7 +44,7 @@ func meanRGB(pixels []byte) (r, g, b int) {
 
 func TestX11Capture(t *testing.T) {
 	needX(t)
-	src, err := screen.OpenSource(role.Role{Kind: role.Session})
+	src, err := screen.OpenSource(false)
 	if err != nil {
 		t.Fatalf("openSource: %v", err)
 	}
@@ -90,7 +89,7 @@ func TestX11Frame(t *testing.T) {
 	if out == "" {
 		t.Skip("set VS_FRAME_OUT to write a frame")
 	}
-	cap, err := screen.NewLocalCapturer(role.Role{Kind: role.Session})
+	cap, err := screen.NewLocalCapturer()
 	if err != nil {
 		t.Fatalf("newLocalCapturer: %v", err)
 	}

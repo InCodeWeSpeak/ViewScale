@@ -5,7 +5,6 @@ package screen_test
 import (
 	"encoding/binary"
 	"errors"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/screen"
 	"os"
 	"os/exec"
@@ -80,7 +79,7 @@ func needWlr(t *testing.T) {
 
 func TestWlrCapture(t *testing.T) {
 	needWlr(t)
-	src, err := screen.OpenSource(role.Role{Kind: role.Session})
+	src, err := screen.OpenSource(false)
 	if err != nil {
 		t.Fatalf("openSource: %v", err)
 	}

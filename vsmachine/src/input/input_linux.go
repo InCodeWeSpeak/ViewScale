@@ -6,7 +6,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/jezek/xgb/xproto"
 	"github.com/jezek/xgb/xtest"
 )
@@ -77,22 +76,25 @@ type x11Injector struct {
 	// What its input left held down, and whether it has been let go of.
 	held   HeldInput
 	closed bool
-	role   role.Role
+	// seat is the seat's X server, reached from outside its session.
+	seat bool
 }
 
-func NewX11Injector(r role.Role) (Injector, error) {
-	inj := &x11Injector{role: r}
+// NewX11Injector drives an X server over XTEST: this session's, or, for seat,
+// the seat's active one.
+func NewX11Injector(seat bool) (Injector, error) {
+	inj := &x11Injector{seat: seat}
 	if err := inj.connect(); err != nil {
 		return nil, err
 	}
 	return inj, nil
 }
 
-// connect opens (or reopens) the injector on whatever X server is current. In
-// system mode x11.Dial resolves the seat's active server, so a reconnect after a
+// connect opens (or reopens) the injector on whatever X server is current. For
+// the seat x11.Dial resolves its active server, so a reconnect after a
 // session switch lands on the new one.
 func (inj *x11Injector) connect() error {
-	x, err := x11.Open(inj.role, wire.ErrNotDrawn)
+	x, err := x11.Open(inj.seat, wire.ErrNotDrawn)
 	if err != nil {
 		return err
 	}

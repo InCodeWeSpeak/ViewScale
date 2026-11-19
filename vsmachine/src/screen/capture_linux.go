@@ -6,7 +6,6 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/x11"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wayland"
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
@@ -25,8 +24,8 @@ type x11Screen struct {
 	w, h int
 }
 
-func newX11Screen(r role.Role) (*x11Screen, error) {
-	x, err := x11.Open(r, wire.ErrNotDrawn)
+func newX11Screen(seat bool) (*x11Screen, error) {
+	x, err := x11.Open(seat, wire.ErrNotDrawn)
 	if err != nil {
 		return nil, err
 	}
@@ -77,11 +76,15 @@ func (s *x11Screen) Release() {
 	}
 }
 
+// NewSeatCapturer is the seat's screen, grabbed over its X server from outside
+// the session: the computer's Device on Linux.
+func NewSeatCapturer() (Capturer, error) { return &ScreenCapturer{seat: true}, nil }
+
 // A Wayland session is grabbed through the compositor: a wlroots one (Hyprland,
 // Sway) copies its screen out over wlr-screencopy, and GNOME's opens a PipeWire
 // node. An X11 one is grabbed with a root-window GetImage.
-func OpenSource(r role.Role) (grabber, error) {
-	if wayland.On(r) {
+func OpenSource(seat bool) (grabber, error) {
+	if !seat && wayland.On() {
 		g, err := NewWlrGrabber()
 		if err == nil {
 			return g, nil
@@ -91,7 +94,7 @@ func OpenSource(r role.Role) (grabber, error) {
 		}
 		return newPipewireGrabber()
 	}
-	return newX11Screen(r)
+	return newX11Screen(seat)
 }
 
 // The display hooks. On Wayland, holding the screen awake is asking the session
@@ -99,38 +102,38 @@ func OpenSource(r role.Role) (grabber, error) {
 // a virtual pointer now and then (wake_wlr_linux.go); waking it is one such
 // move. On X11, holding it awake is disabling the screen-saver for the
 // capture's life; waking it is a reset of the idle timer.
-func keepDisplayAwake(r role.Role) {
-	if wayland.On(r) {
+func keepDisplayAwake(seat bool) {
+	if !seat && wayland.On() {
 		wayland.InhibitIdle()
 		wlrKeepAwake()
 		return
 	}
 	// Timeout 0 turns the screen-saver off; blanking and exposures keep the
 	// server default.
-	x11.With(r, func(conn *xgb.Conn) {
+	x11.With(seat, func(conn *xgb.Conn) {
 		xproto.SetScreenSaver(conn, 0, 0, xproto.BlankingDefault, xproto.ExposuresDefault)
 	})
 }
 
-func releaseDisplay(r role.Role) {
-	if wayland.On(r) {
+func releaseDisplay(seat bool) {
+	if !seat && wayland.On() {
 		wayland.UninhibitIdle()
 		wlrLetSleep()
 		return
 	}
 	// -1 restores the server's own timeout.
-	x11.With(r, func(conn *xgb.Conn) {
+	x11.With(seat, func(conn *xgb.Conn) {
 		xproto.SetScreenSaver(conn, -1, -1, xproto.BlankingDefault, xproto.ExposuresDefault)
 	})
 }
 
-func wakeDisplay(r role.Role) {
-	if wayland.On(r) {
+func wakeDisplay(seat bool) {
+	if !seat && wayland.On() {
 		// An output coming back on takes a moment before it can be copied.
 		if wlrNudge() {
 			time.Sleep(400 * time.Millisecond)
 		}
 		return
 	}
-	x11.With(r, func(conn *xgb.Conn) { xproto.ForceScreenSaver(conn, xproto.ScreenSaverReset) })
+	x11.With(seat, func(conn *xgb.Conn) { xproto.ForceScreenSaver(conn, xproto.ScreenSaverReset) })
 }

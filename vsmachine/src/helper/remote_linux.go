@@ -1,46 +1,40 @@
-package desktop
+package helper
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"sync"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/screen"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/sound"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
-// On Linux a Device in somebody's session captures and drives that session
-// itself. The computer's Device, root with no session of its own, reaches an
+// On Linux the computer's Device, root with no session of its own, reaches an
 // Xorg session and the sign-in screen from outside over X. A Wayland session
 // hands its screen to nothing outside it, so there the service asks the copy
 // it started as whoever is signed in on the seat, which offers its screen and
 // keys while it is linked.
 
 // None is a computer with nothing graphical to share -- a server run from a
-// shell -- whose screen is refused outright rather than tried and failed every
-// time it is asked for. A copy linked from a session is a desktop whatever is
-// installed.
-func (d Desktop) None() bool {
-	h := d.links()
-	return h.Input() == nil && h.Frames() == nil && !screen.DesktopInstalled()
-}
+// shell. A copy linked from a session is a desktop whatever is installed.
+func (r Remote) None() bool { return r.s.screenConn() == nil && !screen.DesktopInstalled() }
+
+func (Remote) Screens() []wire.ScreenInfo { return screen.Monitors() }
 
 // Capturer is the copy's screen while the seat's copy offers it, and
-// otherwise this process's own.
-func (d Desktop) Capturer() (screen.Capturer, error) {
-	if d.None() {
+// otherwise the seat's over X.
+func (r Remote) Capturer() (screen.Capturer, error) {
+	if r.None() {
 		return nil, screen.ErrNoDesktop
 	}
-	h := d.links()
-	if h.Frames() != nil {
-		return linkCapturer(h)
+	if r.s.screenConn() != nil {
+		return r.linkCapturer()
 	}
-	local, err := screen.NewLocalCapturer(d.role)
-	if err != nil || !d.role.Outside() {
-		return local, err
+	seat, err := screen.NewSeatCapturer()
+	if err != nil {
+		return nil, err
 	}
-	return seatCapture{Capturer: local, helper: h}, nil
+	return seatCapture{Capturer: seat, s: r.s}, nil
 }
 
 // seatCapture is the service's own capture of the seat, over X, which gives
@@ -49,31 +43,27 @@ func (d Desktop) Capturer() (screen.Capturer, error) {
 // everybody watching asks again and is handed the copy's.
 type seatCapture struct {
 	screen.Capturer
-	helper Helper
+	s *Supervisor
 }
 
 func (c seatCapture) Next() ([]int, bool, error) {
-	if c.helper.Frames() != nil {
+	if c.s.screenConn() != nil {
 		return nil, false, wire.ErrAccessLost
 	}
 	return c.Capturer.Next()
 }
 
-func (d Desktop) Injector() (input.Injector, error) {
-	if !d.role.Outside() {
-		return input.NewLocalInjector(d.role)
-	}
-	h := d.links()
-	s := &seatInjector{desktop: d, linked: linkedInjector{helper: h}}
+func (r Remote) Injector() (input.Injector, error) {
+	s := &seatInjector{linked: linkedInjector{s: r.s}}
 	var err error
-	if link := h.Input(); link != nil {
+	if conn := r.s.screenConn(); conn != nil {
 		// The copy makes its pointer and keyboard now, as a Device in somebody's
 		// session makes its own when the screen starts: a desktop that takes no
 		// input from it -- neither Mutter nor wlroots -- refuses here, and the
 		// screen starts without control, rather than at every key.
-		_, err = link.Exchange(bridge.AskInject, []byte("[]"))
+		_, err = conn.ask(askInject, []byte("[]"), 0)
 	} else {
-		s.x11, err = input.NewX11Injector(d.role)
+		s.x11, err = input.NewX11Injector(true)
 	}
 	if err != nil {
 		return nil, err
@@ -82,18 +72,17 @@ func (d Desktop) Injector() (input.Injector, error) {
 }
 
 // seatInjector is the service's pointer and keyboard, chosen at every use as
-// the seat changes under it: the copy's while it holds the input link, the X
+// the seat changes under it: the copy's while it offers its screen, the X
 // server's otherwise, opened when first needed. Closing it lets go of both.
 type seatInjector struct {
-	desktop Desktop
-	linked  linkedInjector
-	mu      sync.Mutex
-	x11     input.Injector
-	closed  bool
+	linked linkedInjector
+	mu     sync.Mutex
+	x11    input.Injector
+	closed bool
 }
 
 func (s *seatInjector) Inject(events []wire.InputEvent) error {
-	if s.linked.helper.Input() != nil {
+	if s.linked.s.screenConn() != nil {
 		return s.linked.Inject(events)
 	}
 	s.mu.Lock()
@@ -102,7 +91,7 @@ func (s *seatInjector) Inject(events []wire.InputEvent) error {
 		return input.ErrInputClosed
 	}
 	if s.x11 == nil {
-		x11, err := input.NewX11Injector(s.desktop.role)
+		x11, err := input.NewX11Injector(true)
 		if err != nil {
 			return err
 		}
@@ -124,30 +113,27 @@ func (s *seatInjector) Close() {
 	}
 }
 
-// ReadClipboard is the person's clipboard, which for the service on a Wayland
-// seat means the one the copy there reads.
-func (d Desktop) ReadClipboard() (string, error) {
-	if d.None() {
+// ReadClipboard is the person's clipboard: the one the copy reads on a Wayland
+// seat, the seat's X server's otherwise.
+func (r Remote) ReadClipboard() (string, error) {
+	if r.None() {
 		return "", screen.ErrNoDesktop
 	}
-	if h := d.links(); h.Input() != nil {
-		return clipboardFromSession(h)
+	if conn := r.s.screenConn(); conn != nil {
+		return clipboardFromSession(conn)
 	}
-	return input.ClipboardText(d.role)
+	return input.X11ClipboardText(true)
 }
 
-func (d Desktop) WriteClipboard(text string) (typed bool, err error) {
-	if d.None() {
+func (r Remote) WriteClipboard(text string) (bool, error) {
+	if r.None() {
 		return false, screen.ErrNoDesktop
 	}
-	if h := d.links(); h.Input() != nil {
-		return clipboardToSession(h, text)
+	if conn := r.s.screenConn(); conn != nil {
+		return clipboardToSession(conn, text)
 	}
-	return false, input.SetClipboardText(d.role, text)
+	return false, input.X11SetClipboard(true, text)
 }
 
-// Screens is the one screen a Linux desktop is shared as.
-func (d Desktop) Screens() []wire.ScreenInfo { return screen.Monitors() }
-
 // Sound is the seat's PipeWire output, recorded as whoever is signed in there.
-func (d Desktop) Sound() (sound.Source, error) { return sound.OpenLocal(d.role) }
+func (Remote) Sound() (sound.Source, error) { return sound.OpenSeat() }

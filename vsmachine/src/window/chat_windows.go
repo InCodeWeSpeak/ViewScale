@@ -12,8 +12,8 @@ import (
 	"unsafe"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"golang.org/x/sys/windows"
 )
@@ -178,7 +178,7 @@ var TheChatWindow = &chatWindow{ready: make(chan struct{}), pinned: true}
 // ---- from other goroutines ----
 
 // took is one answer from the service.
-func (w *chatWindow) took(reply bridge.ChatReply) {
+func (w *chatWindow) took(reply helper.ChatReply) {
 	// Drawn for an elevated session's service, the window is that session's
 	// one window, up from the moment the service says so.
 	opened := false
@@ -273,7 +273,7 @@ func (w *chatWindow) show() {
 	go procSetForeground.Call(w.hwnd)
 	w.post(wmRefresh)
 	go func() {
-		if reply, ok := chatAsk(bridge.AskChatPoll, bridge.ChatPollAsk{}); ok {
+		if reply, ok := chatAsk(helper.AskChatPoll, struct{}{}); ok {
 			w.took(reply)
 		}
 	}()
@@ -660,7 +660,7 @@ func (w *chatWindow) clicked(id uintptr) {
 		w.togglePeople()
 	case idChatStop:
 		go func() {
-			if reply, ok := chatAsk(bridge.AskChatStopAllowing, struct{}{}); ok {
+			if reply, ok := chatAsk(helper.AskChatStopAllowing, struct{}{}); ok {
 				w.took(reply)
 			}
 		}()
@@ -736,7 +736,7 @@ func (w *chatWindow) send() {
 	// Off the window thread: the service is at the other end of a socket, and a
 	// message loop that waits on one stops drawing.
 	go func() {
-		if reply, ok := chatAsk(bridge.AskChatSay, bridge.ChatSayAsk{Text: said}); ok {
+		if reply, ok := chatAsk(helper.AskChatSay, helper.ChatSayAsk{Text: said}); ok {
 			w.took(reply)
 		}
 	}()

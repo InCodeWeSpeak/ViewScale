@@ -1,8 +1,8 @@
 package device_test
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"encoding/json"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -21,7 +21,7 @@ import (
 // that changes at the computer: there is no heartbeat.
 func TestConnectsAndReports(t *testing.T) {
 	a := newAppServer(t)
-	r := runDaemon(t, a, true, "")
+	r := runDaemon(t, a, device.Installed)
 	a.connection(t)
 	a.next(t, "policy.state")
 	// The command line turning updates off writes the file and tells the
@@ -50,7 +50,7 @@ func TestConnectsAndReports(t *testing.T) {
 // it holds on the new one.
 func TestReconnects(t *testing.T) {
 	a := newAppServer(t)
-	r := runDaemon(t, a, true, "")
+	r := runDaemon(t, a, device.Installed)
 	first := a.connection(t)
 	a.next(t, "policy.state")
 	first.closeWith(1000)
@@ -66,7 +66,7 @@ func TestReconnects(t *testing.T) {
 // anything more.
 func TestArchivedRemovesItselfKeyFirst(t *testing.T) {
 	a := newAppServer(t)
-	r := runDaemon(t, a, true, "")
+	r := runDaemon(t, a, device.Installed)
 	c := a.connection(t)
 	a.next(t, "policy.state")
 	c.closeWith(4410)
@@ -94,7 +94,7 @@ func TestArchivedRemovesItselfKeyFirst(t *testing.T) {
 func TestGoneIsNotObeyedAtOnce(t *testing.T) {
 	a := newAppServer(t)
 	a.refuseWith(http.StatusGone)
-	r := runDaemon(t, a, true, "")
+	r := runDaemon(t, a, device.Installed)
 	deadline := time.Now().Add(10 * time.Second)
 	for a.dialled() < 2 && time.Now().Before(deadline) {
 		time.Sleep(50 * time.Millisecond)
@@ -116,7 +116,7 @@ func TestGoneIsNotObeyedAtOnce(t *testing.T) {
 // for an update meanwhile.
 func TestUninstallSaysSoThenForgets(t *testing.T) {
 	a := newAppServer(t)
-	r := runDaemon(t, a, true, "uninstalled")
+	r := runDaemon(t, a, device.Uninstalling)
 	a.connection(t)
 	ending := a.next(t, "device.ending")
 	var p wire.EndingParams
@@ -144,7 +144,7 @@ func updating(call string) bool { return strings.HasPrefix(call, "UpdateTo") }
 func TestOnlyAnInstallUpdates(t *testing.T) {
 	a := newAppServer(t)
 	a.version = "0.999.0"
-	installed := runDaemon(t, a, true, "")
+	installed := runDaemon(t, a, device.Installed)
 	a.connection(t)
 	a.next(t, "policy.state")
 	waitFor(t, "the install to update", func() bool {
@@ -154,7 +154,7 @@ func TestOnlyAnInstallUpdates(t *testing.T) {
 
 	b := newAppServer(t)
 	b.version = "0.999.0"
-	session := runDaemon(t, b, false, "window-closed")
+	session := runDaemon(t, b, device.Temporary)
 	b.connection(t)
 	b.next(t, "policy.state")
 	time.Sleep(200 * time.Millisecond)
@@ -169,7 +169,7 @@ func TestSameVersionAsksNothing(t *testing.T) {
 	for _, version := range []string{"test", ""} {
 		a := newAppServer(t)
 		a.version = version
-		r := runDaemon(t, a, true, "")
+		r := runDaemon(t, a, device.Installed)
 		a.connection(t)
 		a.next(t, "policy.state")
 		time.Sleep(200 * time.Millisecond)
@@ -186,7 +186,7 @@ func TestSameVersionAsksNothing(t *testing.T) {
 // and the new service then removed itself.
 func TestInstallHandsOffWithoutEnding(t *testing.T) {
 	a := newAppServer(t)
-	r := runDaemon(t, a, false, "window-closed")
+	r := runDaemon(t, a, device.Temporary)
 	c := a.connection(t)
 	a.next(t, "policy.state")
 	// Nothing need be answered: the app server learns of the install from the
@@ -208,7 +208,7 @@ func TestInstallHandsOffWithoutEnding(t *testing.T) {
 // app server archives it.
 func TestSessionEndingSaysWindowClosed(t *testing.T) {
 	a := newAppServer(t)
-	r := runDaemon(t, a, false, "window-closed")
+	r := runDaemon(t, a, device.Temporary)
 	a.connection(t)
 	a.next(t, "policy.state")
 	r.stop()
@@ -232,7 +232,7 @@ func TestOwnWindowStarts(t *testing.T) {
 	go func() {
 		done <- device.RunDaemon(device.Config{Version: "test", Keys: host.Store{Dir: dir},
 			Held: &host.Config{DeviceID: "dev_test"}, Seed: make([]byte, 32), AppServer: a.url(),
-			Installed: true, Services: &fakeServices{keys: host.Store{Dir: dir}}, Context: ctx})
+			Mode: device.Installed, Services: &fakeServices{keys: host.Store{Dir: dir}}, Context: ctx})
 	}()
 	a.connection(t)
 	a.next(t, "policy.state")
@@ -249,7 +249,7 @@ func TestOwnWindowStarts(t *testing.T) {
 func TestUpdateEndsToRestart(t *testing.T) {
 	a := newAppServer(t)
 	a.version = "0.999.0"
-	r := runDaemonWith(t, a, true, "", func(s *fakeServices) { s.updated = true })
+	r := runDaemonWith(t, a, device.Installed, func(s *fakeServices) { s.updated = true })
 	if code := r.end(t); code != 3 {
 		t.Fatalf("ended %d, not the restart's code", code)
 	}
@@ -265,7 +265,7 @@ func TestUpdateEndsToRestart(t *testing.T) {
 // beside the key, and what it holds is answered.
 func TestPolicyTaken(t *testing.T) {
 	a := newAppServer(t)
-	r := runDaemon(t, a, true, "")
+	r := runDaemon(t, a, device.Installed)
 	c := a.connection(t)
 	a.next(t, "policy.state")
 	c.request(3, "policy.set", wire.PolicySetParams{Hash: "h1", Policy: wire.PolicyForDevice{}})

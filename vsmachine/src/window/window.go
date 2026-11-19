@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
 )
 
 // ---- the window on the computer ---- One window holds the conversation and
@@ -29,7 +29,7 @@ func WatchChat(ctx context.Context) {
 	every := time.NewTicker(chatPollEvery)
 	defer every.Stop()
 	for {
-		if reply, ok := chatAsk(bridge.AskChatPoll, bridge.ChatPollAsk{}); ok {
+		if reply, ok := chatAsk(helper.AskChatPoll, struct{}{}); ok {
 			TheChatWindow.took(reply)
 		}
 		select {
@@ -98,7 +98,7 @@ type news struct{ changed, spoken, chime bool }
 
 // take is one answer from the service: what has been said since the last ask,
 // and nothing before it.
-func (c *conversation) take(reply bridge.ChatReply) news {
+func (c *conversation) take(reply helper.ChatReply) news {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	var n news

@@ -15,9 +15,9 @@ import (
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/appliance"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/install"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lifecycle"
@@ -36,10 +36,8 @@ type Config struct {
 	Held      *host.Config
 	Seed      []byte
 	AppServer string
-	// Installed is a Device installed for the computer; Ending is what the app
-	// server is told when this process stops, empty for an install.
-	Installed bool
-	Ending    string
+	// Mode is how this Device runs.
+	Mode Mode
 	// UI asks the person at the computer. Nil is this computer's own window,
 	// drawn here or by the copy in the session being used.
 	UI window.UI
@@ -49,24 +47,37 @@ type Config struct {
 	// none.
 	Children Children
 	// Desktop is the session being drawn, as this process reaches it: through
-	// Children's helper for the computer's service. The zero value is this
-	// process's own.
+	// Children's copy for the computer's service, its own otherwise.
 	Desktop desktop.Desktop
 	// Context ends the daemon as an interrupt does. Nil runs until one.
 	Context context.Context
 }
 
+// Mode is how this Device runs, which decides how it ends.
+type Mode uint8
+
+const (
+	// Temporary is a temporary session: its key lives in memory only, and it
+	// says its window closed when it stops.
+	Temporary Mode = iota
+	// Installed is a Device installed for the computer.
+	Installed
+	// Uninstalling is an install run just long enough to tell the app server
+	// it is uninstalled.
+	Uninstalling
+)
+
 // Children are the copies of this program the service runs in people's
 // sessions, as the daemon starts, moves and stops them.
 type Children interface {
-	// Start starts them, their chat links answered by chat. StartSeat starts
+	// Start starts them, their windows' chat answered by chat. StartSeat starts
 	// the seat's helper alone, for a temporary session run as root.
-	Start(chat bridge.Chat)
-	StartSeat(chat bridge.Chat)
+	Start(chat helper.Chat)
+	StartSeat(chat helper.Chat)
 	// Unpin has an elevated session's helper follow the console.
 	Unpin()
 	Stop()
-	// Chatting is whether a window's chat link is open.
+	// Chatting is whether a copy's window has asked for the chat.
 	Chatting() bool
 }
 
@@ -78,9 +89,12 @@ func New(cfg Config) *Daemon {
 	if held == nil {
 		held = &host.Config{}
 	}
+	if cfg.Desktop == nil {
+		cfg.Desktop = desktop.Local{}
+	}
 	d := &Daemon{
 		version: cfg.Version, appServer: cfg.AppServer, deviceID: held.DeviceID,
-		seed: cfg.Seed, store: cfg.Keys, policy: policy.Open(cfg.Keys.Dir), installed: cfg.Installed,
+		seed: cfg.Seed, store: cfg.Keys, policy: policy.Open(cfg.Keys.Dir), installed: cfg.Mode != Temporary,
 		services: cfg.Services, role: cfg.Role,
 		children: cfg.Children, chatLog: chat.New(), Ui: cfg.UI,
 	}
@@ -92,7 +106,7 @@ func New(cfg Config) *Daemon {
 		d.serverPublicKey.Store(&key)
 	}
 	d.gate = gate.New(d.policy, asker{d})
-	d.screen = viewing.New(cfg.Role, cfg.Desktop, d.gate)
+	d.screen = viewing.New(cfg.Desktop, d.gate)
 	d.elevate = elevate.New(elevate.Config{Role: cfg.Role, Services: d.services, Held: d.held(), Seed: cfg.Seed,
 		Level:   func(a wire.Audience, k wire.Kind) wire.Level { return d.gate.Level(a, k) },
 		Session: d.isSession, End: func(r lifecycle.Reason) { d.life.End(r) }, EndSession: d.endElevatedSession})
@@ -104,7 +118,7 @@ func New(cfg Config) *Daemon {
 	})
 	d.elevatedSession.Store(held.ElevatedSession)
 	d.reg.open, d.reg.pending = map[string]*Channel{}, map[string]*Channel{}
-	d.uninstalling = cfg.Ending == "uninstalled"
+	d.uninstalling = cfg.Mode == Uninstalling
 	return d
 }
 
@@ -120,7 +134,7 @@ func RunDaemon(cfg Config) int {
 	d.ident = ident
 	keys := cfg.Keys
 	d.life = lifecycle.New(lifecycle.Config{Device: d, Keys: keys, Services: d.services, Children: cfg.Children,
-		Role: cfg.Role, Session: cfg.Ending == "window-closed", Installed: cfg.Installed})
+		Role: cfg.Role, Session: cfg.Mode == Temporary, Installed: cfg.Mode != Temporary})
 	// The window is handed the daemon to draw for.
 	// The chat log first: the window is handed the daemon to draw for.
 	if d.Ui == nil {

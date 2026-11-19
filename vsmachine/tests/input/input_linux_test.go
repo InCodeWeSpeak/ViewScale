@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 )
 
 // needXInput is needX for what drives the display rather than reads it.
@@ -20,7 +19,7 @@ func needXInput(t *testing.T) {
 
 func TestX11Input(t *testing.T) {
 	needXInput(t)
-	inj, err := input.NewX11Injector(role.Role{Kind: role.Session})
+	inj, err := input.NewX11Injector(false)
 	if err != nil {
 		t.Fatalf("newX11Injector: %v", err)
 	}
@@ -43,17 +42,17 @@ func TestX11Clipboard(t *testing.T) {
 	needXInput(t)
 	// Reading before we own it exercises the ConvertSelection path; it may be
 	// empty, which is fine.
-	before, err := input.X11ClipboardText(role.Role{Kind: role.Session})
+	before, err := input.X11ClipboardText(false)
 	if err != nil {
 		t.Fatalf("read clipboard: %v", err)
 	}
 	t.Logf("clipboard before = %q", before)
 
 	const want = "viewscale-clip-✓-42"
-	if err := input.X11SetClipboard(role.Role{Kind: role.Session}, want); err != nil {
+	if err := input.X11SetClipboard(false, want); err != nil {
 		t.Fatalf("set clipboard: %v", err)
 	}
-	got, err := input.X11ClipboardText(role.Role{Kind: role.Session})
+	got, err := input.X11ClipboardText(false)
 	if err != nil {
 		t.Fatalf("read back clipboard: %v", err)
 	}

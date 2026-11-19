@@ -1,8 +1,6 @@
 package device_test
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"bufio"
 	"context"
 	"crypto/sha1"
@@ -11,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
 	"io"
 	"net"
 	"net/http"
@@ -42,11 +42,11 @@ type fakeAppServer struct {
 	refuse int
 	// version is the release said in X-ViewScale-Version on each upgrade taken.
 	version string
-	conns  []*serverConn
-	said   []said
-	dials  int
-	heard  chan said
-	opened chan *serverConn
+	conns   []*serverConn
+	said    []said
+	dials   int
+	heard   chan said
+	opened  chan *serverConn
 }
 
 // said is one message from the Device: its method, or "answer" for an answer.
@@ -339,17 +339,17 @@ type running struct {
 // runDaemon runs a Device against the app server: installed for the computer
 // with its key on disk, or a temporary session holding nothing. ending is
 // what it is told to say when it stops.
-func runDaemon(t *testing.T, a *fakeAppServer, installed bool, ending string) *running {
+func runDaemon(t *testing.T, a *fakeAppServer, mode device.Mode) *running {
 	t.Helper()
-	return runDaemonWith(t, a, installed, ending, func(*fakeServices) {})
+	return runDaemonWith(t, a, mode, func(*fakeServices) {})
 }
 
 // runDaemonWith is runDaemon with its service manager set up first.
-func runDaemonWith(t *testing.T, a *fakeAppServer, installed bool, ending string, set func(*fakeServices)) *running {
+func runDaemonWith(t *testing.T, a *fakeAppServer, mode device.Mode, set func(*fakeServices)) *running {
 	t.Helper()
 	dir := t.TempDir()
 	keys := host.Store{Dir: dir}
-	if !installed {
+	if mode == device.Temporary {
 		keys = host.Store{Logs: dir}
 	} else if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"device_id":"dev_test"}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -369,7 +369,7 @@ func runDaemonWith(t *testing.T, a *fakeAppServer, installed bool, ending string
 		defer close(r.done)
 		r.code = device.RunDaemon(device.Config{
 			Version: "test", Keys: keys, Held: &host.Config{DeviceID: "dev_test"}, Seed: seed,
-			AppServer: a.url(), Installed: installed, Ending: ending,
+			AppServer: a.url(), Mode: mode,
 			UI: quietUI{}, Services: r.services, Context: ctx,
 		})
 	}()

@@ -9,25 +9,26 @@ import (
 	"strconv"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 )
 
 // On Linux the sound is PipeWire's: pw-record taking what the default output
-// plays (stream.capture.sink), mixed to one channel at SoundRate. The
-// computer's Device runs as root, so it records as whoever is signed in on
-// the seat, in their session's PipeWire.
-func OpenLocal(r role.Role) (Source, error) {
-	args := []string{"--raw", "--rate", strconv.Itoa(SoundRate), "--channels", "1", "--format", "s16",
-		"-P", "{ stream.capture.sink = true }", "-"}
-	var cmd *exec.Cmd
-	if r.Outside() {
-		var err error
-		if cmd, _, err = host.SeatCommand(0, "pw-record", args...); err != nil {
-			return nil, err
-		}
-	} else {
-		cmd = exec.Command("pw-record", args...)
+// plays (stream.capture.sink), mixed to one channel at SoundRate.
+func OpenLocal() (Source, error) { return record(exec.Command("pw-record", recordArgs...)) }
+
+// OpenSeat is the seat's sound. The computer's Device runs as root, so it
+// records as whoever is signed in on the seat, in their session's PipeWire.
+func OpenSeat() (Source, error) {
+	cmd, _, err := host.SeatCommand(0, "pw-record", recordArgs...)
+	if err != nil {
+		return nil, err
 	}
+	return record(cmd)
+}
+
+var recordArgs = []string{"--raw", "--rate", strconv.Itoa(SoundRate), "--channels", "1", "--format", "s16",
+	"-P", "{ stream.capture.sink = true }", "-"}
+
+func record(cmd *exec.Cmd) (Source, error) {
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err

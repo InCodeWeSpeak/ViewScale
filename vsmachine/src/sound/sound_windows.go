@@ -2,17 +2,13 @@ package sound
 
 import (
 	"context"
-	"encoding/binary"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
-	"net"
 	"runtime"
 	"sync"
 	"syscall"
 	"time"
 	"unsafe"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"golang.org/x/sys/windows"
 )
 
@@ -20,53 +16,8 @@ import (
 // read back as it is mixed, then mixed to one channel at SoundRate. The
 // computer's Device runs as a service in a session with no sound of its own,
 // so the helper in the session being drawn captures it, and the service reads
-// it from there (desktop).
-func OpenLocal(role.Role) (Source, error) { return newLoopback() }
-
-// AnswerSound is the helper's side of the sound link: open, read what has
-// been captured since the last read, close.
-func AnswerSound(conn net.Conn) {
-	var held *loopback
-	defer func() {
-		if held != nil {
-			held.Close()
-		}
-	}()
-	bridge.Serve(conn, func(kind byte, _ []byte) ([]byte, error) {
-		switch kind {
-		case bridge.AskSoundOpen:
-			if held == nil {
-				var err error
-				if held, err = newLoopback(); err != nil {
-					return nil, err
-				}
-			}
-		case bridge.AskSoundRead:
-			if held == nil {
-				return nil, ErrSoundClosed
-			}
-			samples, err := held.take()
-			if err != nil {
-				return nil, err
-			}
-			return bytesOf(samples), nil
-		case bridge.AskSoundClose:
-			if held != nil {
-				held.Close()
-				held = nil
-			}
-		}
-		return nil, nil
-	})
-}
-
-func bytesOf(samples []int16) []byte {
-	out := make([]byte, len(samples)*2)
-	for i, s := range samples {
-		binary.LittleEndian.PutUint16(out[i*2:], uint16(s))
-	}
-	return out
-}
+// it from there (helper).
+func OpenLocal() (Source, error) { return newLoopback() }
 
 // ---- WASAPI loopback ----
 

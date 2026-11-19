@@ -19,7 +19,7 @@ import (
 
 // A Device running as a service has no terminal to ask in, so a command that
 // waits for somebody at the computer, or a connection waiting to be let in, is
-// asked in the window of whoever is signed in on the seat (presence_linux.go).
+// asked in the window of whoever is signed in on the seat (helper).
 // Where no window is linked -- no GTK, no display it could open -- it is asked
 // on their desktop instead: a zenity question, shown as them, that runs out
 // with the question's own wait. Its buttons are the answers the question

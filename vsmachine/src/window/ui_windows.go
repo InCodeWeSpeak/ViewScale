@@ -11,7 +11,7 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"golang.org/x/sys/windows"
 )
@@ -221,7 +221,7 @@ func connectedNow() bool { return theUI.role.Child() || theUI.stateNow() == "con
 // elevated one.
 func endSession() {
 	if theUI.role.Child() {
-		chatAsk(bridge.AskChatEnd, struct{}{})
+		chatAsk(helper.AskChatEnd, struct{}{})
 		return
 	}
 	theUI.mu.Lock()
@@ -283,7 +283,7 @@ func newFont(face string, height int32, weight uintptr) uintptr {
 // answer for them.
 func (u *windowsUI) Ask(q wire.Question, wait time.Duration, gone <-chan struct{}) (wire.Choice, string) {
 	if u.role.Service() {
-		said, by, _ := bridge.Desk.Ask(q, wait, gone)
+		said, by, _ := helper.Desk.Ask(q, wait, gone)
 		return said, by
 	}
 	// A Device run in somebody's own session asks them, so whoever answers is

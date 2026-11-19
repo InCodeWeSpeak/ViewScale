@@ -1,15 +1,15 @@
 package device_test
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/seal"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lanes"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/direct"
 	"context"
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/direct"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lanes"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/seal"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"net"
 	"slices"
 	"strconv"
@@ -473,7 +473,11 @@ func (u *askedUI) none(t *testing.T) {
 // session, whose person at the computer is the askedUI.
 func askingDaemon(installed bool, held wire.PolicyForDevice) (*device.Daemon, *askedUI) {
 	ui := &askedUI{asked: make(chan wire.Question, 16), said: make(chan wire.Choice, 16)}
-	d := device.New(device.Config{Installed: installed, UI: ui})
+	mode := device.Temporary
+	if installed {
+		mode = device.Installed
+	}
+	d := device.New(device.Config{Mode: mode, UI: ui})
 	d.Policy().Change(func(f *policy.File) { f.Policy = &held })
 	return d, ui
 }

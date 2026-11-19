@@ -2,6 +2,7 @@ package device_test
 
 import (
 	"encoding/json"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/device"
 	"os"
 	"path/filepath"
 	"testing"
@@ -39,7 +40,7 @@ func until(t *testing.T, what string, ok func() bool) {
 // What is held for each is said to the app server with the Device's own.
 func TestAppliancePoliciesFollowPolicyUpdates(t *testing.T) {
 	a := newAppServer(t)
-	r := runDaemon(t, a, true, "")
+	r := runDaemon(t, a, device.Installed)
 	c := a.connection(t)
 	a.next(t, "policy.state")
 	dir := r.keys.Dir

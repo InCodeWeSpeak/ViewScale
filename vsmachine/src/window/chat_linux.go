@@ -5,6 +5,7 @@ package window
 import (
 	"context"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"html"
 	"runtime"
@@ -13,7 +14,7 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
 )
 
 // ---- the window ---- The window chat_windows.go draws on Windows, drawn here
@@ -125,7 +126,7 @@ func (w *chatWindow) raise(how int32) {
 // took is one answer from the service. A line somebody said brings the window
 // up in front without taking the keyboard, which may be busy elsewhere;
 // ViewScale's own lines, and who is connected changing, go in without that.
-func (w *chatWindow) took(reply bridge.ChatReply) {
+func (w *chatWindow) took(reply helper.ChatReply) {
 	n := w.chat.take(reply)
 	if n.chime && w.up.Load() {
 		chime()
@@ -179,7 +180,7 @@ func (w *chatWindow) event(what int) {
 		w.draw()
 	case gtkStop:
 		go func() {
-			if reply, ok := chatAsk(bridge.AskChatStopAllowing, struct{}{}); ok {
+			if reply, ok := chatAsk(helper.AskChatStopAllowing, struct{}{}); ok {
 				w.took(reply)
 			}
 		}()
@@ -393,7 +394,7 @@ func (w *chatWindow) send() {
 	gtkPin()
 	// Off the window's thread: the service is at the other end of a socket.
 	go func() {
-		if reply, ok := chatAsk(bridge.AskChatSay, bridge.ChatSayAsk{Text: said}); ok {
+		if reply, ok := chatAsk(helper.AskChatSay, helper.ChatSayAsk{Text: said}); ok {
 			w.took(reply)
 		}
 	}()
@@ -431,7 +432,7 @@ func StartChatWindow(ctx context.Context) {
 	switch {
 	case theUI.role.Outside():
 		// The seat's copy draws the window, started by the service's children.
-	case theUI.session && bridge.HasDisplay():
+	case theUI.session && host.HasDisplay():
 		if TheChatWindow.up.Load() || TheChatWindow.Open(true) {
 			go WatchChat(ctx)
 		}

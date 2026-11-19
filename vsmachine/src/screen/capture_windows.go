@@ -4,8 +4,6 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/platform"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"unsafe"
-
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 )
 
 var (
@@ -124,7 +122,7 @@ func (s *gdiScreen) Release() {
 }
 
 // Every grab is a GDI screen copy.
-func OpenSource(role.Role) (grabber, error) {
+func OpenSource(bool) (grabber, error) {
 	return newGDIScreen()
 }
 
@@ -137,11 +135,11 @@ const (
 	esSystemRequired  = 0x00000001
 )
 
-func keepDisplayAwake(role.Role) {
+func keepDisplayAwake(bool) {
 	scrSetExecState.Call(uintptr(esContinuous | esDisplayRequired | esSystemRequired))
 }
 
-func releaseDisplay(role.Role) {
+func releaseDisplay(bool) {
 	scrSetExecState.Call(uintptr(esContinuous))
 }
 
@@ -149,4 +147,4 @@ func releaseDisplay(role.Role) {
 // alone does not. It takes a mouse move, so what drives the mouse sets it.
 var WakeDisplay = func() {}
 
-func wakeDisplay(role.Role) { WakeDisplay() }
+func wakeDisplay(bool) { WakeDisplay() }

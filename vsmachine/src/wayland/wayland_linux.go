@@ -11,7 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/godbus/dbus/v5"
 )
 
@@ -67,16 +66,11 @@ func EnsureSessionEnv() {
 
 // On reports whether this session draws through a Wayland compositor,
 // where a raw X11 grab is refused and capture goes through PipeWire instead. It
-// is the first thing every capture/input/clipboard path calls, so it also
-// recovers a session environment the service started too early to inherit.
-func On(r role.Role) bool {
-	// The computer's Device takes the console (Xorg) path: it drives the seat's
-	// active session from outside, which Wayland does not allow, and asks the
-	// copy it started in a Wayland session for that one (presence_linux.go). Its
-	// own process has no session environment to read anyway.
-	if r.Outside() {
-		return false
-	}
+// is the first thing every capture/input/clipboard path of a process's own
+// session calls, so it also recovers a session environment the copy started
+// too early to inherit. The seat reached from outside is never asked: its
+// Wayland session is reached through the copy there (helper).
+func On() bool {
 	EnsureSessionEnv()
 	return os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("XDG_SESSION_TYPE") == "wayland"
 }

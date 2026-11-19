@@ -4,7 +4,7 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
 )
 
@@ -30,7 +30,7 @@ type Controls interface {
 	Switches() policy.File
 	SetSwitch(change func(*policy.File))
 	// WindowChat is the daemon as its chat window reaches it.
-	WindowChat() bridge.Chat
+	WindowChat() helper.Chat
 }
 
 // endedEarly is a session closed before it joined: there is no Device to end,

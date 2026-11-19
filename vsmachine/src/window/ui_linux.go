@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"golang.org/x/sys/unix"
@@ -141,7 +141,7 @@ func (u *terminalUI) Ask(q wire.Question, wait time.Duration, gone <-chan struct
 		// A Device with nobody at its terminal -- a service -- asks the window it
 		// started for whoever is signed in on the seat, and them on a zenity
 		// question where it has none.
-		if said, by, asked := bridge.Desk.Ask(q, wait, gone); asked {
+		if said, by, asked := helper.Desk.Ask(q, wait, gone); asked {
 			return said, by
 		}
 		return askDesktop(q, wait, gone)

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 )
 
 // Capturer is the platform's screen. Next grabs it once and answers the tiles
@@ -38,9 +37,6 @@ type Screens struct {
 	// secure is a UAC prompt or the lock screen in front of a capture that
 	// cannot see it, said to everybody watching as it changes.
 	secure bool
-	// role is what this process is, which decides whether a secure desktop
-	// stands in front of it.
-	role role.Role
 	// desktop is where the screen is reached.
 	desktop Desktop
 }
@@ -50,10 +46,13 @@ type Desktop interface {
 	Capturer() (Capturer, error)
 	// Screens is what is attached to it.
 	Screens() []wire.ScreenInfo
+	// Secure is a UAC prompt or the lock screen in front of a capture that
+	// cannot see it.
+	Secure() bool
 }
 
-func NewScreens(r role.Role, desktop Desktop) *Screens {
-	return &Screens{Watchers: map[string]*Viewer{}, role: r, desktop: desktop}
+func NewScreens(desktop Desktop) *Screens {
+	return &Screens{Watchers: map[string]*Viewer{}, desktop: desktop}
 }
 
 // Viewer is one channel on the capture.
@@ -237,7 +236,7 @@ func (s *Screens) Pump(ctx context.Context) {
 				fresh = freshCapture(s.desktop, quality)
 			}
 			if fresh == nil {
-				secure = secureDesktopUp(s.role)
+				secure = s.desktop.Secure()
 			}
 			s.mu.Lock()
 			if ctx.Err() != nil {

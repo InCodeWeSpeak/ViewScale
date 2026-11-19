@@ -3,9 +3,9 @@
 package host
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"context"
 	"errors"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,7 +29,7 @@ import (
 // ScreenCast only on the session's own bus, and a wlroots compositor its
 // screencopy only on the session's own socket). A signed-in Wayland session is
 // reached from inside it instead, through the copy the service starts there
-// (presence_linux.go); a Wayland sign-in screen is not reached at all, which is
+// (helper); a Wayland sign-in screen is not reached at all, which is
 // why a console Device wants the computer on Xorg -- GDM's WaylandEnable=false.
 
 // SystemService reports whether this Device runs for the whole computer, as
@@ -391,4 +391,9 @@ func socketInodes(pid string) map[string]bool {
 		}
 	}
 	return inodes
+}
+
+// HasDisplay is a desktop this process can draw on.
+func HasDisplay() bool {
+	return os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""
 }

@@ -5,7 +5,6 @@ import (
 	"runtime"
 	"unsafe"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
 )
@@ -137,7 +136,7 @@ type systemHost struct{ t *sysTray }
 func (h systemHost) switches() policy.File       { return policy.Open(host.SystemDir()).Get() }
 func (h systemHost) change(f func(*policy.File)) { policy.Open(host.SystemDir()).Change(f) }
 func (h systemHost) mayChange() bool             { return host.SessionUserIsAdmin() }
-func (h systemHost) chatReady() bool             { return bridge.ChatLinked() }
+func (h systemHost) chatReady() bool             { return linked != nil }
 func (h systemHost) canEnd() bool                { return temporarySession() }
 func (h systemHost) end()                        { endSession() }
 func (h systemHost) openChat()                   { TheChatWindow.show() }

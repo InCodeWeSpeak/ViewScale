@@ -8,17 +8,17 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
 )
 
-// Dial opens a connection to the X server this session draws on. It reads
+// Dial opens a connection to the X server this session draws on, or, for
+// seat, the seat's active one, reached from outside the session. It reads
 // DISPLAY and the Xauthority the way any X client does; a temporary session
 // has both in its environment.
-func Dial(r role.Role) (*xgb.Conn, error) {
-	if r.Outside() {
+func Dial(seat bool) (*xgb.Conn, error) {
+	if seat {
 		// The computer's Device has no session of its own; it grabs the seat's
 		// active X server -- the greeter, then the desktop once someone signs in --
 		// found by the active virtual terminal. Pointing DISPLAY/XAUTHORITY at it
@@ -74,8 +74,8 @@ const xDialLimit = 3 * time.Second
 
 // With runs do on a connection of its own to the X server, closed after. A
 // server that cannot be reached is left alone.
-func With(r role.Role, do func(*xgb.Conn)) {
-	conn, err := Dial(r)
+func With(seat bool, do func(*xgb.Conn)) {
+	conn, err := Dial(seat)
 	if err != nil {
 		return
 	}
@@ -97,11 +97,10 @@ type Link struct {
 	Dead atomic.Bool
 }
 
-// Open opens a link on the X server this session draws on: for the
-// computer's Device, the seat's active one. A server with no default screen
-// is noScreen.
-func Open(r role.Role, noScreen error) (*Link, error) {
-	conn, err := Dial(r)
+// Open opens a link on the X server this session draws on, or, for seat, the
+// seat's active one. A server with no default screen is noScreen.
+func Open(seat bool, noScreen error) (*Link, error) {
+	conn, err := Dial(seat)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +111,7 @@ func Open(r role.Role, noScreen error) (*Link, error) {
 		return nil, noScreen
 	}
 	l := &Link{Conn: conn, Setup: setup, Screen: screen}
-	if r.Outside() {
+	if seat {
 		l.vt = host.CurrentVT()
 	}
 	return l, nil
