@@ -45,16 +45,6 @@ Each device keeps its own folder: `/var/lib/viewscale/<id>/` on Linux, `%Program
 
 ## Hardening
 
-### Routes
-
-| Feature | Routes |
-| --- | --- |
-| App Server | `/*` |
-| Web | `/web/*` |
-| Device daemon | `/api/daemon/*` |
-| MCP clients | `/api/mcp/*`, `/.well-known/*` |
-| Guest invites | `/web/*`, `/api/guests/*` |
-
 ### Example: Cloudflare Access with Remote Devices
 
 Require a sign-in on the App Server, or restrict it to your network or VPN:
