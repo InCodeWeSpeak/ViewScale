@@ -71,7 +71,7 @@
 .drawhead{flex:none;display:flex;align-items:center;justify-content:space-between;gap:var(--s2);
   height:52px;padding:0 var(--s2) 0 var(--s4);border-bottom:1px solid var(--line)}
 .drawhead h2{margin:0;font-size:var(--fs4)}
-.drawbody{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:var(--s3);
+.drawbody{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:var(--s3);
   padding:var(--s4);padding-bottom:calc(var(--s4) + env(safe-area-inset-bottom,0px))}
 /* The body is what scrolls, so what is in it keeps its own height: a list that
    clips its rows would otherwise shrink to fit and leave nothing to scroll. The
@@ -189,3 +189,8 @@
 
 /* A panel's tabs run edge to edge under its name, as a dialog's do. */
 .drawbody>.tabs{margin:calc(-1 * var(--s4)) calc(-1 * var(--s4)) 0;padding:0 var(--s2)}
+
+/* The Connect page is one fixed screen: nothing under it scrolls, so a swipe
+   on a panel with nothing left to scroll moves nothing, rather than dragging
+   the whole page as a phone's browser otherwise does. */
+html:has(.acc),html:has(.acc) body{overflow:hidden;overscroll-behavior:none}
