@@ -52,8 +52,8 @@ func main() {
 	appServer := set.String("app-server", appServerDefault, "where it dials")
 	console := set.Bool("console", true, "set the computer up for console access (Xorg, no idle suspend)")
 	showVersion := set.Bool("version", false, "print the version and stop")
-	// What the service launches its own copy with, and nobody types. The secret
-	// comes on standard input, where no other account reads it.
+	// What the service launches its own copy with, and nobody types: the socket
+	// or pipe it links back on, which only that copy can open.
 	link := set.String("link", "", "where the service is listening")
 	secure := set.Bool("secure", false, "the copy follows the console secure desktop")
 	device := set.String("device", "", "the Device whose install this acts on")

@@ -23,9 +23,8 @@ import (
 // with no session of its own, so its window is drawn by a copy of this program
 // started as whoever is signed in on the seat, in their session, as Windows'
 // service starts one in the session being drawn (presence_windows.go). The
-// copy links back over loopback with a secret made for that one start, handed
-// to it on its standard input: a command line is any account's to read here.
-// It holds the window's two links, chat and approve, where GTK loads and the
+// copy links back over a socket made for that one start, which only it and
+// root can open (socket_linux.go). It holds the window's two links, chat and approve, where GTK loads and the
 // display opens. On a Wayland session it holds the screen's and the keys' as
 // well, frames and input, because a Wayland compositor hands those to nothing
 // outside the session: an Xorg session's the service reaches itself
@@ -46,13 +45,13 @@ const (
 // Helper is the copy for whoever is signed in on the seat, and the links it
 // holds. The children supervisor owns the one there is.
 type Helper struct {
-	mu       sync.Mutex
+	mu sync.Mutex
+	// The socket the copy links back on, made as it is started.
 	listener net.Listener
-	// The seat's session the copy is for, the account it runs as, and the
-	// secret it was started with.
-	session, account, secret string
-	cmd                      *exec.Cmd
-	links                    []net.Conn
+	// The seat's session the copy is for, and the account it runs as.
+	session, account string
+	cmd              *exec.Cmd
+	links            []net.Conn
 	// The copy's screen and keys, which it offers on a Wayland session. The
 	// service asks on them; nil is the service reaching the seat itself.
 	frames, input *Link
@@ -83,25 +82,15 @@ func (s *Helper) run(ctx context.Context, chat Chat) {
 	s.mu.Lock()
 	s.chat = chat
 	s.mu.Unlock()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		audit.System("Error: Chat window not started.")
-		return
-	}
-	s.mu.Lock()
-	s.listener = listener
-	s.mu.Unlock()
-	go s.accept(listener)
-	go func() {
-		<-ctx.Done()
-		listener.Close()
-	}()
 	every := time.NewTicker(seatEvery)
 	defer every.Stop()
 	for {
 		s.follow()
 		select {
 		case <-ctx.Done():
+			s.mu.Lock()
+			s.closeListenerLocked()
+			s.mu.Unlock()
 			return
 		case <-every.C:
 		}
@@ -119,12 +108,8 @@ func (s *Helper) follow() {
 		s.session, s.account, s.tries, s.started = session, "", 0, time.Time{}
 	}
 	idle := session == "" || s.cmd != nil || s.tries >= seatTries || time.Since(s.started) < seatAgain
-	port := 0
-	if s.listener != nil {
-		port = s.listener.Addr().(*net.TCPAddr).Port
-	}
 	s.mu.Unlock()
-	if idle || port == 0 {
+	if idle {
 		return
 	}
 
@@ -154,24 +139,31 @@ func (s *Helper) follow() {
 	if err != nil {
 		return
 	}
-	secret, err := newSecret()
+	id, err := strconv.Atoi(uid)
 	if err != nil {
 		return
 	}
-	cmd := exec.Command("runuser", host.RunAs(account, env, self, "agent", "--link", "127.0.0.1:"+strconv.Itoa(port))...)
-	cmd.Stdin = strings.NewReader(secret + "\n")
+	listener, err := listenFor(id)
+	if err != nil {
+		audit.System("Error: Chat window not started.")
+		return
+	}
+	cmd := exec.Command("runuser", host.RunAs(account, env, self, "agent", "--link", listener.Addr().String())...)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.session != session {
+		listener.Close()
 		return
 	}
 	s.started = time.Now()
 	s.tries++
 	if cmd.Start() != nil {
+		listener.Close()
 		return
 	}
-	s.cmd, s.account, s.secret = cmd, account, secret
+	s.cmd, s.account, s.listener = cmd, account, listener
+	go s.accept(listener, id)
 	go s.wait(cmd)
 }
 
@@ -190,6 +182,7 @@ func (s *Helper) wait(cmd *exec.Cmd) {
 // copy, which goes when its links do in any case.
 func (s *Helper) dropLocked() {
 	s.closeLinksLocked()
+	s.closeListenerLocked()
 	if s.cmd != nil {
 		s.cmd.Process.Signal(syscall.SIGTERM)
 		s.cmd = nil
@@ -203,7 +196,14 @@ func (s *Helper) closeLinksLocked() {
 	if s.frames != nil || s.input != nil {
 		defer s.moved.say()
 	}
-	s.links, s.frames, s.input, s.secret = nil, nil, nil, ""
+	s.links, s.frames, s.input = nil, nil, nil
+}
+
+func (s *Helper) closeListenerLocked() {
+	if s.listener != nil {
+		s.listener.Close()
+		s.listener = nil
+	}
 }
 
 // Unlink closes the copy's links, as its session ending does.
@@ -213,40 +213,36 @@ func (s *Helper) Unlink() {
 	s.closeLinksLocked()
 }
 
-// ExpectSecret is the secret the next copy links with, which follow sets as it
-// starts one.
-func (s *Helper) ExpectSecret(secret string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.secret = secret
-}
-
-func (s *Helper) accept(listener net.Listener) {
+// accept takes the links of the copy that runs as uid, and nothing from any
+// other account.
+func (s *Helper) accept(listener net.Listener, uid int) {
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
 			return
 		}
+		if !fromUID(conn, uid) {
+			conn.Close()
+			continue
+		}
 		go s.Greet(conn)
 	}
 }
 
-// Greet takes the copy's links from the copy it started, and nothing else
-// from anybody: the window's two, and the screen's and the keys', which the
-// service asks on and holds.
+// Greet takes one of the copy's links: the window's two, and the screen's and
+// the keys', which the service asks on and holds.
 func (s *Helper) Greet(conn net.Conn) {
-	conn, h, ok := readHello(conn)
+	conn, role, ok := readHello(conn)
 	if !ok {
 		return
 	}
 	s.mu.Lock()
-	ours := s.secret != "" && h.secret == s.secret &&
-		(windowRole(h.role) || h.role == RoleFrames || h.role == RoleInput)
+	ours := windowRole(role) || role == RoleFrames || role == RoleInput
 	account, chat := s.account, s.chat
 	if ours {
 		s.links = append(s.links, conn)
 		s.tries = 0
-		switch h.role {
+		switch role {
 		case RoleFrames:
 			s.frames = newLink(conn, nil)
 			defer s.moved.say()
@@ -259,13 +255,13 @@ func (s *Helper) Greet(conn net.Conn) {
 	switch {
 	case !ours:
 		conn.Close()
-	case h.role == RoleChat:
+	case role == RoleChat:
 		s.chats.Add(1)
 		go func() {
 			defer s.chats.Add(-1)
 			serveChat(conn, chat)
 		}()
-	case h.role == RoleApprove:
+	case role == RoleApprove:
 		Desk.Join(conn, account, true)
 	}
 }
@@ -309,4 +305,4 @@ func (s *Helper) Unpin()            {}
 func (s *Helper) Stop()             {}
 
 // TrayLink is none: trays are Windows'.
-func (s *Helper) TrayLink() (string, string) { return "", "" }
+func (s *Helper) TrayLink() string { return "" }

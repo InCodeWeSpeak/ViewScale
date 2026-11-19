@@ -26,17 +26,16 @@ func RunAgent(r role.Role, address string, secure bool) int {
 	ctx, end := context.WithCancel(context.Background())
 	defer end()
 	audit.Use(audit.Open(host.SystemDir(), nil))
-	secret := bridge.LaunchSecret()
-	frames, err := bridge.Dial(address, secret, bridge.RoleFrames)
+	frames, err := bridge.Dial(address, bridge.RoleFrames)
 	if err != nil {
 		return 0
 	}
-	input, err := bridge.Dial(address, secret, bridge.RoleInput)
+	input, err := bridge.Dial(address, bridge.RoleInput)
 	if err != nil {
 		frames.Close()
 		return 0
 	}
-	approve, err := bridge.Dial(address, secret, bridge.RoleApprove)
+	approve, err := bridge.Dial(address, bridge.RoleApprove)
 	if err != nil {
 		frames.Close()
 		input.Close()
@@ -45,13 +44,13 @@ func RunAgent(r role.Role, address string, secure bool) int {
 	// The window is drawn here, the chat in it and the questions in its bar: the
 	// service is in a session with no desktop in it.
 	window.ChatDraws = true
-	if chat, err := bridge.Dial(address, secret, bridge.RoleChat); err == nil {
+	if chat, err := bridge.Dial(address, bridge.RoleChat); err == nil {
 		bridge.ChatUp = chat
 		go window.WatchChat(ctx)
 	}
 	// The sound is captured here too: the service's session has none. A address
 	// that does not open leaves the screen and everything else as they are.
-	if heard, err := bridge.Dial(address, secret, bridge.RoleSound); err == nil {
+	if heard, err := bridge.Dial(address, bridge.RoleSound); err == nil {
 		go sound.AnswerSound(heard)
 	}
 	// The tray, for the same reason and with the same caveat: a Device installed

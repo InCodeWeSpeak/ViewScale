@@ -1,14 +1,15 @@
 package bridge
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"bufio"
 	"encoding/json"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"net"
 	"slices"
+	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
-
 )
 
 // ---- asking every window, and taking the first answer ---- A question from
@@ -117,6 +118,9 @@ func (link *Approver) say(kind byte, body []byte) {
 // the answer is that nobody is there to give one. Its wait is fixed when it is
 // asked, since whoever asked waits for it no longer; the windows run out with
 // it, and this a moment after, for a window's word that it ran out to arrive.
+// questions numbers each question, so an answer is matched to its own.
+var questions atomic.Uint64
+
 func (d *ApprovalDesk) Ask(q wire.Question, wait time.Duration, gone <-chan struct{}) (said wire.Choice, by string, asked bool) {
 	everybody := d.everybody()
 	if q.Connecting() {
@@ -125,10 +129,7 @@ func (d *ApprovalDesk) Ask(q wire.Question, wait time.Duration, gone <-chan stru
 	if len(everybody) == 0 {
 		return wire.ChoiceNobody, "", false
 	}
-	id, err := newSecret()
-	if err != nil {
-		return wire.ChoiceNone, "", true
-	}
+	id := strconv.FormatUint(questions.Add(1), 10)
 	body, err := json.Marshal(ApproveAsk{ID: id, Question: q, WaitMS: int(wait / time.Millisecond)})
 	if err != nil {
 		return wire.ChoiceNone, "", true

@@ -4,11 +4,12 @@ import (
 	"encoding/json"
 	"net"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/screen"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wayland"
@@ -43,20 +44,19 @@ func TestWaylandSeatThroughCopy(t *testing.T) {
 	}
 
 	// The service's side: once the copy has linked its screen and keys, the
-	// screen is asked of the copy. The links are real ones over loopback,
+	// screen is asked of the copy. The links are real ones over a Unix socket,
 	// greeted as the copy greets them.
 	seat := bridge.NewHelper()
 	service := desktop.New(role.Role{Kind: role.Service}, seat)
 	unlink := seat.Unlink
 	t.Cleanup(unlink)
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := net.Listen("unix", filepath.Join(t.TempDir(), "link"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { listener.Close() })
-	seat.ExpectSecret("secret")
 	linked := func(role string, answer func(kind byte, body []byte) ([]byte, error)) {
-		theirs, err := bridge.Dial(listener.Addr().String(), "secret", role)
+		theirs, err := bridge.Dial(listener.Addr().String(), role)
 		if err != nil {
 			t.Fatal(err)
 		}

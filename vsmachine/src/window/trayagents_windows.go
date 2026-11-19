@@ -2,7 +2,6 @@ package window
 
 import (
 	"context"
-	"strconv"
 	"sync"
 	"unsafe"
 
@@ -27,10 +26,10 @@ var trays = trayCrew{drawn: map[uint32]windows.Handle{}}
 
 // FollowTrays is called wherever the helper is followed: at start, and on
 // every logon, logoff and remote connect the service is told about. A tray
-// dials link and says secret, the helper's (bridge.Helper.TrayLink).
-func FollowTrays(link, secret string) { trays.follow(link, secret) }
+// dials link, the helper's (bridge.Helper.TrayLink).
+func FollowTrays(link string) { trays.follow(link) }
 
-func (c *trayCrew) follow(link, secret string) {
+func (c *trayCrew) follow(link string) {
 	// An elevated session is the one session's, not everybody's.
 	if host.ElevatedInstall.Load() {
 		return
@@ -56,7 +55,7 @@ func (c *trayCrew) follow(link, secret string) {
 		if link != "" {
 			line += " --link " + link
 		}
-		process, err := host.LaunchAsSystemIn(session, `winsta0\default`, line, secret)
+		process, err := host.LaunchAsSystemIn(session, `winsta0\default`, line)
 		if err != nil {
 			continue
 		}
@@ -124,23 +123,16 @@ func RunTrayOnly(address string) {
 	ctx, end := context.WithCancel(context.Background())
 	defer end()
 	audit.Use(audit.Open(host.SystemDir(), nil))
-	secret := ""
 	if address != "" {
-		secret = bridge.LaunchSecret()
-	}
-	if secret != "" {
-		var here uint32
-		windows.ProcessIdToSessionId(windows.GetCurrentProcessId(), &here)
-		said := " " + strconv.Itoa(int(here))
 		ChatDraws = true
-		if chat, err := bridge.Dial(address, secret, bridge.RoleChat); err == nil {
+		if chat, err := bridge.Dial(address, bridge.RoleChat); err == nil {
 			bridge.ChatUp = chat
 			go WatchChat(ctx)
 		} else {
 			audit.System("Error: Chat window not started.")
 		}
 		// Asked here as readily as in the console session.
-		if approve, err := bridge.Dial(address, secret, bridge.RoleApprove+said); err == nil {
+		if approve, err := bridge.Dial(address, bridge.RoleApprove); err == nil {
 			go AnswerApprove(approve)
 		} else {
 			audit.System("Error: Approval prompt not started.")

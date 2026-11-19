@@ -2,7 +2,6 @@ package bridge
 
 import (
 	"bufio"
-	"crypto/rand"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -19,9 +18,10 @@ import (
 // ---- the links ---- The computer's Device is a service with no desktop of
 // its own -- SYSTEM in session 0 on Windows, root with no session on Linux --
 // so a copy of this program it starts in somebody's session draws what
-// somebody there sees, and links back to it over loopback. Each link opens
-// with a line naming the secret the copy was started with and which link it
-// is; after that, asks and answers cross it as frames.
+// somebody there sees, and links back to it over a Unix socket or a named
+// pipe only it can open (socket_linux.go, pipe_windows.go). Each link opens
+// with a line naming which link it is; after that, asks and answers cross it
+// as frames.
 //
 // Every copy that draws the window holds two links, on both systems: chat,
 // which the window asks on, and approve, which the service asks on. A copy in
@@ -71,7 +71,7 @@ const (
 )
 
 // windowRole is whether a role is one of the window's own, which is all a
-// secret handed to a window and nothing else opens.
+// tray opens.
 func windowRole(role string) bool { return role == RoleChat || role == RoleApprove }
 
 const linkFrameCap = 64 << 20
@@ -262,56 +262,36 @@ func linkError(body string) error {
 	return errors.New(body)
 }
 
-func newSecret() (string, error) {
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
-	return wire.B64.EncodeToString(raw), nil
-}
-
 // ---- the greeting ----
 
-func Dial(link, secret, role string) (net.Conn, error) {
-	conn, err := net.Dial("tcp", link)
+// Dial opens a link to the service and says which link it is.
+func Dial(link, role string) (net.Conn, error) {
+	conn, err := dialLink(link)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := conn.Write([]byte(secret + " " + role + "\n")); err != nil {
+	if _, err := conn.Write([]byte(role + "\n")); err != nil {
 		conn.Close()
 		return nil, err
 	}
 	return conn, nil
 }
 
-// hello is the line a link opens with: the secret its copy was started with,
-// which link it is, and, from a Windows tray, the session the tray is in.
-type hello struct {
-	secret, role, session string
-}
-
-// readHello reads a link's greeting, closing the link when there is none. The
-// link is read through the reader that took the greeting from then on.
-// Whatever arrived behind the greeting is already in its buffer: a chat
-// window's first ask follows its greeting at once, and reading the socket
-// directly lost it -- the window then waited on an answer that never came, and
-// every ask after it waited behind that one.
-func readHello(conn net.Conn) (net.Conn, hello, bool) {
+// readHello reads a link's greeting, which link it is, closing the link when
+// there is none. The link is read through the reader that took the greeting
+// from then on. Whatever arrived behind the greeting is already in its buffer:
+// a chat window's first ask follows its greeting at once, and reading the
+// socket directly lost it -- the window then waited on an answer that never
+// came, and every ask after it waited behind that one.
+func readHello(conn net.Conn) (net.Conn, string, bool) {
 	reader := bufio.NewReader(conn)
 	line, err := reader.ReadString('\n')
-	fields := strings.Fields(strings.TrimSpace(line))
-	if err != nil || len(fields) == 0 {
+	role := strings.TrimSpace(line)
+	if err != nil || role == "" {
 		conn.Close()
-		return nil, hello{}, false
+		return nil, "", false
 	}
-	h := hello{secret: fields[0]}
-	if len(fields) > 1 {
-		h.role = fields[1]
-	}
-	if len(fields) > 2 {
-		h.session = fields[2]
-	}
-	return bufferedConn{Conn: conn, reader: reader}, h, true
+	return bufferedConn{Conn: conn, reader: reader}, role, true
 }
 
 // ---- the chat link ---- The window is on the desktop and the socket is in the

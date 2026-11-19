@@ -2,9 +2,6 @@ package session
 
 import (
 	"context"
-	"bufio"
-	"os"
-	"strings"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
@@ -15,16 +12,12 @@ import (
 // RunAgent is the copy the service starts for the person on the seat, linked
 // back until the service lets go of it: the screen and the keys of a Wayland
 // session, and the window, for chat and approval, where GTK loads and the
-// display opens. One without the other still links. It is handed the secret
-// on its standard input, and ends when any of its links
-// closes, which is the service letting go of all of them.
+// display opens. One without the other still links. It ends when any of its
+// links closes, which is the service letting go of all of them.
 func RunAgent(r role.Role, address string, _ bool) int {
 	ctx, end := context.WithCancel(context.Background())
 	defer end()
-	in := bufio.NewReader(os.Stdin)
-	secret, _ := in.ReadString('\n')
-	secret = strings.TrimSpace(secret)
-	if address == "" || secret == "" {
+	if address == "" {
 		return 1
 	}
 	ended := make(chan struct{}, 3)
@@ -37,8 +30,8 @@ func RunAgent(r role.Role, address string, _ bool) int {
 		}()
 	}
 	if wayland.On(r) {
-		if frames, err := bridge.Dial(address, secret, bridge.RoleFrames); err == nil {
-			if input, err := bridge.Dial(address, secret, bridge.RoleInput); err == nil {
+		if frames, err := bridge.Dial(address, bridge.RoleFrames); err == nil {
+			if input, err := bridge.Dial(address, bridge.RoleInput); err == nil {
 				f := frameServer{role: r}
 				s := inputServer{role: r}
 				hold(func() {
@@ -55,8 +48,8 @@ func RunAgent(r role.Role, address string, _ bool) int {
 		}
 	}
 	if window.TheChatWindow.Open(false) {
-		if chat, err := bridge.Dial(address, secret, bridge.RoleChat); err == nil {
-			if approve, err := bridge.Dial(address, secret, bridge.RoleApprove); err == nil {
+		if chat, err := bridge.Dial(address, bridge.RoleChat); err == nil {
+			if approve, err := bridge.Dial(address, bridge.RoleApprove); err == nil {
 				bridge.ChatUp = chat
 				go window.WatchChat(ctx)
 				hold(func() { window.AnswerApprove(approve) })

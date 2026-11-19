@@ -2,11 +2,8 @@ package bridge
 
 import (
 	"context"
-	"bufio"
 	"net"
-	"os"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,16 +27,13 @@ const (
 // copy holds. The children supervisor owns the one there is.
 type Helper struct {
 	mu       sync.Mutex
-	listener net.Listener
-	secret   string
+	listener *pipeListener
 	session  uint32
 	regime   int
 	process  windows.Handle
 	frames   *Link
 	input    *Link
 	sound    *Link
-	// What a tray says to be let on.
-	traySecret string
 	// chat is the daemon each window's chat link reaches.
 	chat Chat
 	// How many times running the helper could not open the screen.
@@ -74,17 +68,13 @@ func (a *Helper) Chatting() bool { return false }
 func (a *Helper) Changed() <-chan struct{} { return a.moved.next() }
 
 func (a *Helper) start(ctx context.Context) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := listenPipe()
 	if err != nil {
-		return
-	}
-	secret, err := newSecret()
-	if err != nil {
-		listener.Close()
+		audit.System("Error: Session helper did not start.")
 		return
 	}
 	a.mu.Lock()
-	a.listener, a.traySecret = listener, secret
+	a.listener = listener
 	a.mu.Unlock()
 	go a.accept(listener)
 	go func() {
@@ -94,39 +84,33 @@ func (a *Helper) start(ctx context.Context) {
 	a.follow()
 }
 
-// Each connection says the secret it was launched with and which of the two it
-// is: a keystroke never waits behind a grab in flight.
-func (a *Helper) accept(listener net.Listener) {
+// Each connection says which link it is: a keystroke never waits behind a
+// grab in flight.
+func (a *Helper) accept(listener *pipeListener) {
 	for {
-		conn, err := listener.Accept()
+		conn, session, err := listener.accept()
 		if err != nil {
 			return
 		}
-		go a.greet(conn)
+		go a.greet(conn, session)
 	}
 }
 
-func (a *Helper) greet(conn net.Conn) {
-	conn, h, ok := readHello(conn)
+// greet takes a link from a copy of this program in session: the screen, the
+// keys and the sound only from the session being drawn, where the helper is,
+// and the window's two from it or from a tray in any other.
+func (a *Helper) greet(conn net.Conn, session uint32) {
+	conn, role, ok := readHello(conn)
 	if !ok {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	// A tray says which session it is in, because a tray is the only thing here
-	// the service did not put in one place on purpose.
-	session := a.session
-	if n, err := strconv.Atoi(h.session); err == nil {
-		session = uint32(n)
-	}
-	// A tray's secret opens the window's two links, and refuses the screen and
-	// the keyboard.
-	fromTray := h.secret == a.traySecret && windowRole(h.role)
-	if h.secret != a.secret && !fromTray {
+	if session != a.session && !windowRole(role) {
 		conn.Close()
 		return
 	}
-	switch h.role {
+	switch role {
 	case RoleFrames:
 		a.frames = newLink(conn, a.broke)
 		defer a.moved.say()
@@ -156,12 +140,12 @@ func (a *Helper) follow() {
 	session, regime := a.drawnSession()
 	a.mu.Lock()
 	same := regime != drawNone && session == a.session && regime == a.regime && a.process != 0
-	port := 0
+	link := ""
 	if a.listener != nil {
-		port = a.listener.Addr().(*net.TCPAddr).Port
+		link = a.listener.name
 	}
 	a.mu.Unlock()
-	if same || port == 0 {
+	if same || link == "" {
 		return
 	}
 	a.drop()
@@ -169,19 +153,15 @@ func (a *Helper) follow() {
 		return
 	}
 
-	secret, err := newSecret()
-	if err != nil {
-		return
-	}
 	a.mu.Lock()
-	a.secret, a.session, a.regime = secret, session, regime
+	a.session, a.regime = session, regime
 	a.mu.Unlock()
 	// Always SYSTEM, signed in or not.
 	desktop := `winsta0\default`
 	if regime == drawConsoleSecure {
 		desktop = `winsta0\Winlogon`
 	}
-	a.launchSecure(session, port, secret, desktop)
+	a.launchSecure(session, link, desktop)
 }
 
 var procGetTickCount64 = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetTickCount64")
@@ -231,14 +211,14 @@ func (a *Helper) drawnSession() (uint32, int) {
 	return console, drawConsoleSecure
 }
 
-// TrayLink is where a tray dials and what it says.
-func (a *Helper) TrayLink() (string, string) {
+// TrayLink is where a tray dials.
+func (a *Helper) TrayLink() string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.listener == nil || a.traySecret == "" {
-		return "", ""
+	if a.listener == nil {
+		return ""
 	}
-	return "127.0.0.1:" + strconv.Itoa(a.listener.Addr().(*net.TCPAddr).Port), a.traySecret
+	return a.listener.name
 }
 
 // watch notices the copy ending with its session and looks for the next one.
@@ -285,7 +265,7 @@ func (a *Helper) Opened(err error) {
 func (a *Helper) drop() {
 	a.mu.Lock()
 	process, frames, input, sound := a.process, a.frames, a.input, a.sound
-	a.process, a.frames, a.input, a.sound, a.session, a.regime, a.secret = 0, nil, nil, nil, 0, drawNone, ""
+	a.process, a.frames, a.input, a.sound, a.session, a.regime = 0, nil, nil, nil, 0, drawNone
 	a.mu.Unlock()
 	if frames != nil || input != nil {
 		a.moved.say()
@@ -357,21 +337,14 @@ func whoIsIn(session uint32) (string, bool) {
 	return account, true
 }
 
-// LaunchSecret is the first line of standard input, which is where the service
-// writes the secret it launched this copy with.
-func LaunchSecret() string {
-	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
-	return strings.TrimSpace(line)
-}
-
 // launchSecure starts that helper.
-func (a *Helper) launchSecure(consoleSession uint32, port int, secret, desktop string) {
+func (a *Helper) launchSecure(consoleSession uint32, link, desktop string) {
 	self, err := host.SelfPath()
 	if err != nil {
 		return
 	}
-	line := `"` + self + `" agent --link 127.0.0.1:` + strconv.Itoa(port) + " --secure"
-	process, err := host.LaunchAsSystemIn(consoleSession, desktop, line, secret)
+	line := `"` + self + `" agent --link ` + link + " --secure"
+	process, err := host.LaunchAsSystemIn(consoleSession, desktop, line)
 	if err != nil {
 		audit.System("Error: Session helper did not start.")
 		return

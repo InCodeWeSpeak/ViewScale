@@ -1,15 +1,16 @@
 package desktop_test
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"encoding/json"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"net"
+	"path/filepath"
 	"testing"
 
 	"errors"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/screen"
 	"sync/atomic"
@@ -26,7 +27,7 @@ func TestHelperReplacedMidSession(t *testing.T) {
 	seat := bridge.NewHelper()
 	unlink := seat.Unlink
 	t.Cleanup(unlink)
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := net.Listen("unix", filepath.Join(t.TempDir(), "link"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,9 +38,8 @@ func TestHelperReplacedMidSession(t *testing.T) {
 	// opens at width, and its keys, whose clipboard holds clip and which count
 	// what they are asked to type into injected.
 	helper := func(secret string, width int, clip string, injected *atomic.Int32) {
-		seat.ExpectSecret(secret)
 		linked := func(role string, answer func(kind byte, body []byte) ([]byte, error)) {
-			theirs, err := bridge.Dial(listener.Addr().String(), secret, role)
+			theirs, err := bridge.Dial(listener.Addr().String(), role)
 			if err != nil {
 				t.Fatal(err)
 			}
