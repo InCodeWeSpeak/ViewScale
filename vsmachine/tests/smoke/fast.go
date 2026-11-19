@@ -285,6 +285,14 @@ func doorChecks(t *table, acc *account) {
 				headers = append(headers, upgradeHeaders()...)
 			}
 			a, err := acc.person.do(c.method, c.path, map[string]any{"label": "smoke"}, headers...)
+			// A socket's upgrade that never reached the app server comes back
+			// from a proxy in front with no error of ours in it (a 502 page or an empty 403)
+			// while the hostile-input check is sending upgrades at the same
+			// time. That is the proxy, not the answer: ask again.
+			for try := 0; err == nil && c.upgrade && a.said() == "" && try < 4; try++ {
+				time.Sleep(time.Second)
+				a, err = acc.person.do(c.method, c.path, map[string]any{"label": "smoke"}, headers...)
+			}
 			if err != nil {
 				return err
 			}
