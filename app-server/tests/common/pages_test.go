@@ -49,29 +49,26 @@ func TestServe(t *testing.T) {
 		location     string
 		cache        string
 	}{
-		{"GET", "/web/join", 200, "", "max-age=60"},
-		{"HEAD", "/web/join", 200, "", "max-age=60"},
-		{"GET", "/web/join.html", 307, "/web/join", ""},
-		{"GET", "/web/join.html?code=1", 307, "/web/join?code=1", ""},
-		{"GET", "/web/join/", 307, "/web/join", ""},
-		{"GET", "/web/index.html", 307, "/web/", ""},
-		{"GET", "/web", 307, "/web/", ""},
-		{"GET", "/web/", 200, "", "max-age=60"},
-		{"GET", "/web/docs", 307, "/web/docs/", ""},
-		{"GET", "/web/docs/", 200, "", "max-age=60"},
-		{"GET", "/web/docs/index.html", 307, "/web/docs/", ""},
-		{"GET", "/web/app.js", 200, "", "max-age=60"},
-		{"GET", "/app.js", 404, "", ""},
-		{"GET", "/join", 404, "", ""},
+		{"GET", "/join", 200, "", "max-age=60"},
+		{"HEAD", "/join", 200, "", "max-age=60"},
+		{"GET", "/join.html", 307, "/join", ""},
+		{"GET", "/join.html?code=1", 307, "/join?code=1", ""},
+		{"GET", "/join/", 307, "/join", ""},
+		{"GET", "/index.html", 307, "/", ""},
+		{"GET", "/docs", 307, "/docs/", ""},
+		{"GET", "/docs/", 200, "", "max-age=60"},
+		{"GET", "/docs/index.html", 307, "/docs/", ""},
+		{"GET", "/app.js", 200, "", "max-age=60"},
+		{"GET", "/web/app.js", 404, "", ""},
+		{"GET", "/web/join", 404, "", ""},
 		{"GET", "/api/daemon/downloads/manifest.json", 200, "", "no-store"},
 		{"GET", "/api/daemon/downloads/vsmachine", 200, "", "max-age=60"},
-		{"GET", "/web/api/daemon/downloads/vsmachine", 404, "", ""},
 		{"GET", "/downloads/manifest.json", 404, "", ""},
-		{"GET", "/web/check-ui.mjs", 404, "", ""},
-		{"GET", "/web/_headers", 404, "", ""},
-		{"GET", "/web/.assetsignore", 404, "", ""},
-		{"GET", "/web/nothing", 404, "", ""},
-		{"POST", "/web/join", 405, "", ""},
+		{"GET", "/check-ui.mjs", 404, "", ""},
+		{"GET", "/_headers", 404, "", ""},
+		{"GET", "/.assetsignore", 404, "", ""},
+		{"GET", "/nothing", 404, "", ""},
+		{"POST", "/join", 405, "", ""},
 	} {
 		w := httptest.NewRecorder()
 		s.ServeHTTP(w, httptest.NewRequest(c.method, c.path, nil))
@@ -86,7 +83,7 @@ func TestServe(t *testing.T) {
 func TestNoRevalidate(t *testing.T) {
 	s := testSite(t)
 	w := httptest.NewRecorder()
-	s.ServeHTTP(w, httptest.NewRequest("GET", "/web/app.js", nil))
+	s.ServeHTTP(w, httptest.NewRequest("GET", "/app.js", nil))
 	if w.Code != http.StatusOK || w.Header().Get("ETag") != "" || w.Header().Get("Last-Modified") != "" {
 		t.Fatalf("answered %d, ETag %q, Last-Modified %q", w.Code, w.Header().Get("ETag"), w.Header().Get("Last-Modified"))
 	}

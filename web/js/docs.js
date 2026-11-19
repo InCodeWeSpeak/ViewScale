@@ -246,7 +246,7 @@ https://&lt;your host&gt;/api/devices</code></pre>
   <li>xterm.js and its fit addon, on the Connect page — MIT</li>
   <li>On Linux: jezek/xgb — BSD 3-Clause; godbus/dbus — BSD 2-Clause; and the computer's own PipeWire library — MIT</li>
 </ul>
-<p>Some icons are drawn after <a class="link" href="https://feathericons.com">Feather</a> (MIT) and <a class="link" href="https://lucide.dev">Lucide</a> (ISC). The full licence of each, with its exact version, is in <a class="link" href="/web/licenses.txt">licenses.txt</a>.</p>
+<p>Some icons are drawn after <a class="link" href="https://feathericons.com">Feather</a> (MIT) and <a class="link" href="https://lucide.dev">Lucide</a> (ISC). The full licence of each, with its exact version, is in <a class="link" href="/licenses.txt">licenses.txt</a>.</p>
 <h3 id="trademarks">Trademarks</h3>
 <p>InCodeWeSpeak® is a registered trademark of its owner. Windows and Microsoft are trademarks of Microsoft Corporation; Apple is a trademark of Apple Inc.; Google is a trademark of Google LLC; Linux® is the registered trademark of Linus Torvalds. Their use here names what ViewScale works with, and implies no endorsement.</p>`],
 ];

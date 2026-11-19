@@ -389,7 +389,7 @@ CREATE INDEX mcp_sessions_held    ON mcp_sessions (held_machine_id) WHERE held_m
    invites there and closes the invitees' channels, "Host disconnected.";
    Remove ends one the same way. The Machine going offline ends nothing. A
    member invite is reach: an open one lets that member, and their agents, onto
-   the Machine as a Segment would. A guest invite is a link, /web/guest/<token>,
+   the Machine as a Segment would. A guest invite is a link, /guest/<token>,
    shown once; only the token's hash is kept. It opens once: the first browser
    claims it and comes back by its cookie, and any other is refused. */
 CREATE TABLE machine_invites (

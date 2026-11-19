@@ -24,7 +24,7 @@ const fail = (file, msg) => { console.error(`${file}: ${msg}`); bad++; };
 
 /* The script files a page runs: each local <script src>, as web/js/<name>.
    Inline blocks are part of the page's own text already. */
-const filesOf = (html) => [...html.matchAll(/<script\b[^>]*\ssrc="\/web\/js\/([\w.-]+\.js)"/g)]
+const filesOf = (html) => [...html.matchAll(/<script\b[^>]*\ssrc="\/js\/([\w.-]+\.js)"/g)]
   .map(m => readFileSync(`web/js/${m[1]}`, 'utf8'));
 const inlineOf = (html) => [...html.matchAll(/<script(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]);
 

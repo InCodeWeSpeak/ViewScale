@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Sign in — ViewScale</title>
 <link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%234cc2ff"><rect x="1.5" y="1.5" width="21" height="21" rx="5.5" stroke-width="1.6"/><path d="M7.4 8.2L12 16.2L16.6 8.2" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>'>
-<link rel="stylesheet" href="/web/css/common.css">
+<link rel="stylesheet" href="/css/common.css">
 </head>
 <body>
 <div class="pub">
@@ -40,9 +40,9 @@
     </div>
     <div id="said" class="hint"></div>
   </form>
-  <p class="m centre beside"><a href="/web/join" class="link">Have a Join Code?</a></p>
+  <p class="m centre beside"><a href="/join" class="link">Have a Join Code?</a></p>
 </div>
-<script src="/web/js/common.js"></script>
+<script src="/js/common.js"></script>
 <script>
 const form=document.getElementById('form'),
       email=document.getElementById('email'),
@@ -90,7 +90,7 @@ async function send(body){
       body:JSON.stringify(body)});
     const b=await r.json().catch(()=>({}));
     if(!r.ok){said.textContent=b.error||`HTTP ${r.status} ${r.statusText}.`;return}
-    if(!b.step){location.href=NEXT||'/web/';return}
+    if(!b.step){location.href=NEXT||'/';return}
     STEP=b.step;
     const setup=b.next==='setup',mailed=b.next==='email';
     document.getElementById('setup').hidden=!setup;

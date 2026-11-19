@@ -4,18 +4,18 @@
 
 // ---- the page ----
 
-// Which Device: it is in the address, /web/connect/<device>.
-// A guest link, /web/guest/<device>/<invite>/<token>, is this page too: it
+// Which Device: it is in the address, /connect/<device>.
+// A guest link, /guest/<device>/<invite>/<token>, is this page too: it
 // joins the invite with the token, which gives this browser a guest
 // Connection, and goes on to the Device, with ?guest=<invite> on the address,
 // which is how this page knows it is a guest's. A guest is nobody's member:
 // the page reads its Device and its invite at /api/guests/<invite> alone, and
 // it shows no link into the console.
 const PATH_PARTS=location.pathname.split('/').map(x=>decodeURIComponent(x||''));
-const GUEST_LINK=PATH_PARTS[2]==='guest'?{device:PATH_PARTS[3]||'',invite:PATH_PARTS[4]||'',token:PATH_PARTS[5]||''}:null;
+const GUEST_LINK=PATH_PARTS[1]==='guest'?{device:PATH_PARTS[2]||'',invite:PATH_PARTS[3]||'',token:PATH_PARTS[4]||''}:null;
 const GUEST_TOKEN=GUEST_LINK?GUEST_LINK.token:'';
 const GUEST=GUEST_TOKEN?'':new URLSearchParams(location.search).get('guest')||'';
-const DEVICE_ID=GUEST_TOKEN?'':PATH_PARTS[3]||'';
+const DEVICE_ID=GUEST_TOKEN?'':PATH_PARTS[2]||'';
 let DEVICE,POLICY=null,GROUP=null,BOOTED=false,FAULT='';
 // The account signed in, from readMe: chat and People tell its own from
 // everybody else's by it. A guest's is their invite, which the Device names
@@ -30,10 +30,10 @@ const R=id=>GROUP&&GROUP.id===id?GROUP:null;
 // The Segment this Device is in, for the line written on it for people.
 let SEGMENT=null;
 // The console's own screens are one page away.
-const consoleAt=page=>`/web/${page}`;
+const consoleAt=page=>`/${page}`;
 // Back to the list this page was opened from, as it was left: its search, sort,
 // page and scroll are on that history entry, and a fresh link would lose them.
-const LIST_PAGE=/^\/web\/(devices(\/[^/]*)?)?$/;
+const LIST_PAGE=/^\/(devices(\/[^/]*)?)?$/;
 function backToList(e){
   try{
     const from=new URL(document.referrer);
@@ -70,7 +70,7 @@ async function startGuest(){
     // address it was on goes from the history with it.
     try{
       await guestApi(`/${encodeURIComponent(GUEST_LINK.invite)}/join`,{method:'POST',body:{token:GUEST_TOKEN}});
-      location.replace(`/web/connect/${encodeURIComponent(GUEST_LINK.device)}?`+qs({guest:GUEST_LINK.invite}));
+      location.replace(`/connect/${encodeURIComponent(GUEST_LINK.device)}?`+qs({guest:GUEST_LINK.invite}));
       return;
     }catch(e){FAULT=e.message}
   }else{
@@ -88,11 +88,11 @@ async function startGuest(){
 
 async function start(){
   if(GUEST_TOKEN||GUEST)return startGuest();
-  if(!DEVICE_ID){location.replace('/web/');return}
+  if(!DEVICE_ID){location.replace('/');return}
   try{
     // The account and its role.
     ME_USER=await readMe();
-    if(!ME_USER.role){location.replace('/web/');return}
+    if(!ME_USER.role){location.replace('/');return}
     // The Device with its Policy, Group and Segment beside it.
     const one=await api(`/devices?`+qs({id:DEVICE_ID,resolve:true}));
     const row=(one.devices||[])[0];

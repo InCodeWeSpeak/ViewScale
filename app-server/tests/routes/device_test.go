@@ -508,7 +508,7 @@ func TestInviteEndsWithItsHost(t *testing.T) {
 	link := made["link"].(string)
 	token := link[strings.LastIndex(link, "/")+1:]
 	invite := made["id"].(string)
-	if want := "/web/guest/" + id + "/" + invite + "/" + token; !strings.HasSuffix(link, want) {
+	if want := "/guest/" + id + "/" + invite + "/" + token; !strings.HasSuffix(link, want) {
 		t.Fatalf("the link is %s", link)
 	}
 	own := "/api/guests/" + invite

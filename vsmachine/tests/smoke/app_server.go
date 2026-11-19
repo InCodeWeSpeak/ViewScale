@@ -16,7 +16,7 @@ import (
 func appServerSuite(s *session) {
 	const suite = "app-server"
 
-	for _, page := range []string{"/", "/web/", "/web/login", "/web/join", "/web/js/app.js", "/web/js/connect.js", "/web/js/common.js", "/web/css/common.css", "/web/css/connect.css", "/web/licenses.txt"} {
+	for _, page := range []string{"/", "/login", "/join", "/js/app.js", "/js/connect.js", "/js/common.js", "/css/common.css", "/css/connect.css", "/licenses.txt"} {
 		check(suite, "page "+page, func() error {
 			res, err := web.Get(*appServer + page)
 			if err != nil {
@@ -31,7 +31,7 @@ func appServerSuite(s *session) {
 	}
 
 	// Signed in nowhere, the bare address is the sign-in, not the join page:
-	// /web/join is the address read out at a computer joining.
+	// /join is the address read out at a computer joining.
 	check(suite, "the bare address, signed out, is the sign-in", func() error {
 		res, err := web.Get(*appServer + "/")
 		if err != nil {
@@ -45,12 +45,12 @@ func appServerSuite(s *session) {
 		return nil
 	})
 
-	// Each page is its own file, loading its scripts from /web/js.
+	// Each page is its own file, loading its scripts from /js.
 	for page, script := range map[string]string{
-		"/web/devices":          `src="/web/js/devices.js"`,
-		"/web/team/connections": `src="/web/js/connections.js"`,
-		"/web/login":            `src="/web/js/common.js"`,
-		"/web/connect/mch_x1":   `src="/web/js/connect.js"`,
+		"/devices":          `src="/js/devices.js"`,
+		"/team/connections": `src="/js/connections.js"`,
+		"/login":            `src="/js/common.js"`,
+		"/connect/mch_x1":   `src="/js/connect.js"`,
 	} {
 		check(suite, "page "+page, func() error {
 			res, err := web.Get(*appServer + page)
@@ -130,7 +130,7 @@ func appServerSuite(s *session) {
 	// Accounts are added by an Admin: the page offers nothing else, and an
 	// address nobody added is answered as any address is and made nothing.
 	check(suite, "the sign-in page has no Sign up", func() error {
-		res, err := web.Get(*appServer + "/web/login")
+		res, err := web.Get(*appServer + "/login")
 		if err != nil {
 			return err
 		}
@@ -645,9 +645,9 @@ func appServerSuite(s *session) {
 	// helpdesk can show a Device's screen; the console by none.
 	check(suite, "a page says who may frame it", func() error {
 		for page, want := range map[string]string{
-			"/web/devices":           "frame-ancestors 'none'",
-			"/web/connect/mch_smoke": "frame-ancestors *",
-			"/web/login":             "frame-ancestors *",
+			"/devices":           "frame-ancestors 'none'",
+			"/connect/mch_smoke": "frame-ancestors *",
+			"/login":             "frame-ancestors *",
 		} {
 			res, err := web.Get(*appServer + page)
 			if err != nil {

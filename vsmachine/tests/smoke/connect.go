@@ -2323,7 +2323,7 @@ func joinPage(s *session) error {
 			return fmt.Errorf("%s does not carry the code and this app server", script)
 		}
 	}
-	page, err := fetch("/web/join")
+	page, err := fetch("/join")
 	if err != nil {
 		return err
 	}
@@ -3049,7 +3049,7 @@ func edgeFromHere(n int) edgeTimes {
 			},
 		}
 		ctx, cancel := context.WithTimeout(httptrace.WithClientTrace(context.Background(), trace), 10*time.Second)
-		req, _ := http.NewRequestWithContext(ctx, "GET", *appServer+"/web/", nil)
+		req, _ := http.NewRequestWithContext(ctx, "GET", *appServer+"/", nil)
 		resp, err := (&http.Client{Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: ws.AnyCertificate}}).Do(req)
 		if err == nil {
 			io.Copy(io.Discard, resp.Body)

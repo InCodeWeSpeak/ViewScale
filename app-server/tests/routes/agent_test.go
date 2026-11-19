@@ -48,7 +48,7 @@ func (w *world) signIn(scope string) (string, map[string]any) {
 	r.Host = host
 	rec := httptest.NewRecorder()
 	w.h.ServeHTTP(rec, r)
-	if loc := rec.Header().Get("Location"); rec.Code != 302 || !strings.HasPrefix(loc, "/web/login?next=%2Fapi%2Fmcp%2Foauth%2Fauthorize") {
+	if loc := rec.Header().Get("Location"); rec.Code != 302 || !strings.HasPrefix(loc, "/login?next=%2Fapi%2Fmcp%2Foauth%2Fauthorize") {
 		w.t.Fatalf("signed out: %d %q", rec.Code, loc)
 	}
 	r = httptest.NewRequest("GET", "/api/mcp/oauth/authorize?"+q.Encode(), nil)

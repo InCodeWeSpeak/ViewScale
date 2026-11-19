@@ -316,7 +316,7 @@ func (o *Oauth) consent(w http.ResponseWriter, r *http.Request) error {
 		if r.URL.RawQuery != "" {
 			back += "?" + r.URL.RawQuery
 		}
-		w.Header().Set("Location", common.Web+"/login?next="+component(back))
+		w.Header().Set("Location", "/login?next="+component(back))
 		w.WriteHeader(http.StatusFound)
 		return nil
 	}
@@ -414,7 +414,7 @@ func (o *Oauth) approve(w http.ResponseWriter, r *http.Request) error {
 				again.Set(k, f.Get(k))
 			}
 		}
-		w.Header().Set("Location", common.Web+"/login?next="+component("/api/mcp/oauth/authorize?"+again.Encode()))
+		w.Header().Set("Location", "/login?next="+component("/api/mcp/oauth/authorize?"+again.Encode()))
 		w.WriteHeader(http.StatusFound)
 		return nil
 	}
@@ -578,7 +578,7 @@ func shell(w http.ResponseWriter, title, body string, status int) error {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>%s — ViewScale</title>
 <link rel="icon" href='%s'>
-<link rel="stylesheet" href="/web/css/common.css">
+<link rel="stylesheet" href="/css/common.css">
 </head>
 <body>
 <div class="pub">

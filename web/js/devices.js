@@ -104,7 +104,7 @@ const permanentSet=(key,value)=>{if(PERMANENT)PERMANENT[key]=value};
 function closePermanent(){PERMANENT=null;close_()}
 // The code and its Join Page as Add Device shows them, under the Segment and
 // Policy it seats Devices in.
-const joinPage=code=>field('Join Page',`<div class="code" data-copy="${esc(location.origin)}/web/join?code=${esc(code)}"><span><span class="m">${esc(location.protocol)}//</span>${esc(location.host)}/web/join</span></div>`);
+const joinPage=code=>field('Join Page',`<div class="code" data-copy="${esc(location.origin)}/join?code=${esc(code)}"><span><span class="m">${esc(location.protocol)}//</span>${esc(location.host)}/join</span></div>`);
 const permanentShown=c=>modal({title:'Permanent Code',size:'medium',save:null,
   danger:can.power()?btn('Revoke','d',call('revokeCode',c.code)):'',
   body:panel(
@@ -163,7 +163,7 @@ function saveDeviceSettings(){
 // A list of Policy ids as choices, each shown by its Policy's name.
 const POLICY_IDS={value:x=>x,label:x=>(P(x)||{name:'?'}).name};
 // The Connect page is its own page, named by the Device.
-const connectUrl=id=>`/web/connect/${encodeURIComponent(id)}`;
+const connectUrl=id=>`/connect/${encodeURIComponent(id)}`;
 
 // A Device's own instructions, read when their tab is opened.
 const DEVICE_SAID={};

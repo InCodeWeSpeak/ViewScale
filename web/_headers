@@ -13,5 +13,5 @@
   Content-Type: application/json; charset=utf-8
 
 # The licences of what ships in the programs, linked from the About page of the Docs.
-/web/licenses.txt
+/licenses.txt
   Content-Type: text/plain; charset=utf-8

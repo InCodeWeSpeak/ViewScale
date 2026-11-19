@@ -85,7 +85,7 @@ func (g *Guests) channel(w http.ResponseWriter, r *http.Request) error {
 }
 
 // join is a guest link's secret, exchanged for a guest Connection, once: the
-// link is /web/guest/<device>/<invite>/<token>, and its page hands the token
+// link is /guest/<device>/<invite>/<token>, and its page hands the token
 // here.
 // The first browser to open it claims it; opened again there while the
 // invite is open, its Connection is the one it already has, and opened

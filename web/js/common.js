@@ -170,7 +170,7 @@ function signInFor(){
   const who=typeof ME_USER!=='undefined'&&ME_USER&&ME_USER.email;
   if(who)q.set('email',who);
   q.set('next',location.pathname+location.search+location.hash);
-  location.replace('/web/login?'+q);
+  location.replace('/login?'+q);
 }
 
 // What every list is narrowed to, on its way to the app server. Every list is asked

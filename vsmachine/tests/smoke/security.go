@@ -326,7 +326,7 @@ func securitySuite(s *session) {
 	// The pages say who may frame them and how to read them; the API's
 	// answers are JSON and say so. Neither is handed to another site.
 	check(suite, "security headers on pages and API answers, and no CORS for another site", func() error {
-		for _, page := range []string{"/", "/web/", "/web/join", "/web/devices", "/web/login", "/web/js/app.js"} {
+		for _, page := range []string{"/", "/join", "/devices", "/login", "/js/app.js"} {
 			res, err := web.Get(*appServer + page)
 			if err != nil {
 				return err
@@ -374,14 +374,13 @@ func securitySuite(s *session) {
 		escaped := url.PathEscape(marker)
 		q := url.QueryEscape(marker)
 		for _, p := range []string{
-			"/web/login?next=" + q + "&email=" + q,
-			"/web/connect/" + escaped,
-			"/web/guest/mch_smokenone00/inv_smokenone00/" + escaped,
-			"/web/join?code=" + q,
+			"/login?next=" + q + "&email=" + q,
+			"/connect/" + escaped,
+			"/guest/mch_smokenone00/inv_smokenone00/" + escaped,
+			"/join?code=" + q,
 			"/api/daemon/downloads/join.sh?code=" + q,
 			"/api/daemon/downloads/join.ps1?code=" + q,
 			"/" + escaped,
-			"/web/" + escaped,
 			"/api/" + escaped,
 			"/api/guests/" + escaped,
 			"/api/devices?" + q + "=1",
@@ -439,7 +438,7 @@ func securitySuite(s *session) {
 		}
 		res.Body.Close()
 		where := res.Header.Get("Location")
-		prefix := "/web/login?next="
+		prefix := "/login?next="
 		if res.StatusCode != 302 || !strings.HasPrefix(where, prefix) {
 			return fmt.Errorf("the consent screen signed out answered %d to %q", res.StatusCode, where)
 		}

@@ -300,16 +300,13 @@ func agentCall(parts []string) bool {
 // Session: the cookie is Partitioned, kept apart for each site a frame is
 // on.
 func framable(parts []string) bool {
-	if len(parts) < 2 || parts[0] != "web" {
-		return false
-	}
 	switch len(parts) {
+	case 1:
+		return parts[0] == "login"
 	case 2:
-		return parts[1] == "login"
-	case 3:
-		return parts[1] == "connect"
-	case 5:
-		return parts[1] == "guest"
+		return parts[0] == "connect"
+	case 4:
+		return parts[0] == "guest"
 	}
 	return false
 }
@@ -439,18 +436,9 @@ func (s *Server) routes() {
 		})
 	}
 
-	// The bare address is the web app's.
+	// The bare address is the sign-in for somebody signed out, and Devices
+	// once signed in.
 	s.Handle("GET /{$}", func(w http.ResponseWriter, r *http.Request) error {
-		http.Redirect(w, r, common.Web+"/", http.StatusTemporaryRedirect)
-		return nil
-	})
-	// The web app's own address, /web/, is the sign-in for somebody signed
-	// out, and Devices once signed in. The routes see it without its slash.
-	s.Handle("GET /web", func(w http.ResponseWriter, r *http.Request) error {
-		if original(r).URL.Path != common.Web+"/" {
-			http.Redirect(w, r, common.Web+"/", http.StatusTemporaryRedirect)
-			return nil
-		}
 		_, err := common.Person(r.Context(), s.db, r)
 		if err != nil && !errors.Is(err, common.ErrSignIn) {
 			s.log.Error("signed in?", "err", err)
@@ -464,11 +452,11 @@ func (s *Server) routes() {
 	// A Device's Connect page, and a guest link, which is the Connect page
 	// too; and each section of the console, with a record open or not, on
 	// one of its tabs or not.
-	s.Handle("GET /web/connect/{device}", s.page("/connect"))
-	s.Handle("GET /web/guest/{device}/{invite}/{secret}", s.page("/connect"))
+	s.Handle("GET /connect/{device}", s.page("/connect"))
+	s.Handle("GET /guest/{device}/{invite}/{secret}", s.page("/connect"))
 	for _, name := range common.Sections {
 		h := s.sectionPage()
-		at := common.Web + "/" + name
+		at := "/" + name
 		s.Handle(at, h)
 		s.Handle(at+"/{id}", h)
 		for _, tab := range common.Tabs[name] {

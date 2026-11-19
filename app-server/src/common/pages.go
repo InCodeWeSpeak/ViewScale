@@ -1,6 +1,6 @@
-// Site: serves the web app's files under /web: a page is held in html/ and
-// answers at /web/<name> without .html, the console's sections with a record
-// open as well, and each file is sent with the headers _headers gives it.
+// Site: serves the web app's files: a page is held in html/ and answers at its
+// name without .html, the console's sections with a record open as well, and
+// each file is sent with the headers _headers gives it.
 
 package common
 
@@ -16,9 +16,8 @@ import (
 	"time"
 )
 
-// Site is the files, by the path they are served at: a file of html/ at /web,
-// anything else of the web app's under /web where it is, and a mounted
-// folder's under its path. Each
+// Site is the files, by the path they are served at: a file of html/ at the
+// root, anything else where it is, and a mounted folder's under its path. Each
 // is read from the folder it came from as it is asked for.
 type Site struct {
 	fsys  fs.FS
@@ -83,37 +82,34 @@ func (s *Site) add(fsys fs.FS, prefix string, own bool) error {
 		}
 		at := prefix + name
 		if own {
-			at = Web + "/" + strings.TrimPrefix(name, "html/")
+			at = "/" + strings.TrimPrefix(name, "html/")
 		}
 		s.files[at] = &file{fsys: fsys, name: name, kind: kindOf(name)}
 		return nil
 	})
 }
 
-// Web is where the web app's own files are served.
-const Web = "/web"
-
 // Page answers the page at name, such as /login for login.html, whatever
 // address it was asked for at.
 func (s *Site) Page(w http.ResponseWriter, r *http.Request, name string) error {
-	f := s.files[Web+name+".html"]
+	f := s.files[name+".html"]
 	if name == "/" {
-		f = s.files[Web+"/index.html"]
+		f = s.files["/index.html"]
 	}
 	if f == nil {
 		return fmt.Errorf("no page %s", name)
 	}
-	return s.serve(w, r, Web+name, f)
+	return s.serve(w, r, name, f)
 }
 
 // Sections are the sections of the console, all drawn by html/index.html, as
-// the address names them: /web/<name>, and /web/<name>/<record> with a record
-// open or /web/<name>/<tab> with a tab of it shown.
+// the address names them: /<name>, and /<name>/<record> with a record open or
+// /<name>/<tab> with a tab of it shown.
 var Sections = []string{"devices", "groups", "segments", "policy", "instructions", "team",
 	"audit", "agents", "docs", "profile"}
 
-// Tabs are the tabs of a section past its first, each /web/<name>/<tab>, and
-// /web/<name>/<tab>/<record> with a record open. Each is drawn by its section's
+// Tabs are the tabs of a section past its first, each /<name>/<tab>, and
+// /<name>/<tab>/<record> with a record open. Each is drawn by its section's
 // page.
 var Tabs = map[string][]string{
 	"devices": {"personal", "join-codes", "settings"},

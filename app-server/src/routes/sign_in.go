@@ -425,7 +425,7 @@ func (a *Auth) landing(w http.ResponseWriter, r *http.Request, userID, via strin
 
 	w.Header().Add("Set-Cookie", common.Cookie(token))
 	if redirect {
-		w.Header().Set("Location", common.Reached(r)+common.Web+"/")
+		w.Header().Set("Location", common.Reached(r)+"/")
 		w.WriteHeader(http.StatusFound)
 		return nil
 	}

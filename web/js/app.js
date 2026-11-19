@@ -603,8 +603,7 @@ const tabsShown=view=>tabsOf(pageOfView(view)).filter(([v])=>tabSeen(v));
 // that is no page of the console has none. A tab's two-part address is tried
 // first.
 const routeOf=({pathname,search})=>{
-  if(!pathname.startsWith('/web/'))return '';
-  const parts=pathname.slice(5).split('/');
+  const parts=pathname.slice(1).split('/');
   const tab=parts.slice(0,2).join('/');
   if(parts.length>1&&VIEWS[tab])return [VIEWS[tab],...parts.slice(2)].join('/')+search;
   return VIEWS[parts[0]]?[VIEWS[parts[0]],...parts.slice(1)].join('/')+search:'';
@@ -612,7 +611,7 @@ const routeOf=({pathname,search})=>{
 const routePath=()=>routeOf(location)||'devices'+location.search;
 const addressOf=route=>{
   const view=route.split(/[/?]/)[0];
-  return '/web/'+SECTIONS[view]+route.slice(view.length);
+  return '/'+SECTIONS[view]+route.slice(view.length);
 };
 const hereNow=()=>location.pathname+location.search;
 
@@ -1101,7 +1100,7 @@ function render(){
     // which buttons a page has depends on the role, and the role is not known
     // yet.
     if(BOOTING){paint(app,VIEW,'','');document.body.style.overflow='';return}
-    location.replace('/web/login');return;
+    location.replace('/login');return;
   }
 
   // Signed in with no role: an account that is not a member.

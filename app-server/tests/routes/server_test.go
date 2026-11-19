@@ -98,31 +98,31 @@ func TestPages(t *testing.T) {
 		path, body, frame string
 		status            int
 	}{
-		{"/web/", "login", "'none'", 200},
-		{"/web/login", "login", "*", 200},
-		{"/web/connect/mch_1", "connect", "*", 200},
-		{"/web/guest/mch_1/inv_1/secret", "connect", "*", 200},
-		{"/web/guest/secret", "", "", 404},
-		{"//web//login", "login", "*", 200},
+		{"/", "login", "'none'", 200},
+		{"/login", "login", "*", 200},
+		{"/connect/mch_1", "connect", "*", 200},
+		{"/guest/mch_1/inv_1/secret", "connect", "*", 200},
+		{"/guest/secret", "", "", 404},
+		{"//login", "login", "*", 200},
 		// Every section of the console is its one document.
-		{"/web/devices", "console", "'none'", 200},
-		{"/web/devices/mch_1", "console", "'none'", 200},
-		{"/web/devices/mch_1/other", "", "", 404},
-		{"/web/devices/join-codes", "console", "'none'", 200},
-		{"/web/team/connections/ses_1", "console", "'none'", 200},
-		{"/web/audit/settings", "console", "'none'", 200},
-		{"/web/connections", "", "", 404},
-		{"/web/other/thing", "", "", 404},
-		// Nothing of the web app's is outside /web.
-		{"/login", "", "", 404},
-		{"/devices", "", "", 404},
-		{"/connect/mch_1", "", "", 404},
-		{"/app.js", "", "", 404},
+		{"/devices", "console", "'none'", 200},
+		{"/devices/mch_1", "console", "'none'", 200},
+		{"/devices/mch_1/other", "", "", 404},
+		{"/devices/join-codes", "console", "'none'", 200},
+		{"/team/connections/ses_1", "console", "'none'", 200},
+		{"/audit/settings", "console", "'none'", 200},
+		{"/connections", "", "", 404},
+		{"/other/thing", "", "", 404},
+		// Nothing of the web app's is under /web.
+		{"/web", "", "", 404},
+		{"/web/login", "", "", 404},
+		{"/web/devices", "", "", 404},
+		{"/web/app.js", "", "", 404},
 		{"/api/nothing", `{"error":"Endpoint not found."}`, "", 404},
 		{"/api/members?user_id=me", `{"error":"Authentication required."}`, "", 401},
 		{"/api/guests/inv_1", `{"error":"Authentication required."}`, "", 401},
 		{"/.well-known/security.txt", `{"error":"Endpoint not found."}`, "'none'", 404},
-		{"/web/app.js", "1", "'none'", 200},
+		{"/app.js", "1", "'none'", 200},
 	} {
 		w := do(s, "GET", c.path, nil)
 		frame := strings.TrimPrefix(w.Header().Get("Content-Security-Policy"), "frame-ancestors ")
@@ -133,10 +133,7 @@ func TestPages(t *testing.T) {
 			t.Errorf("GET %s: no nosniff", c.path)
 		}
 	}
-	if w := do(s, "GET", "/", nil); w.Code != 307 || w.Header().Get("Location") != "/web/" {
-		t.Errorf("the bare address: %d to %q", w.Code, w.Header().Get("Location"))
-	}
-	if w := do(s, "get", "/web/devices", nil); w.Code != 200 {
+	if w := do(s, "get", "/devices", nil); w.Code != 200 {
 		t.Errorf("a method in lower case: %d", w.Code)
 	}
 	if w := do(s, "GET", "/api/mcp", nil); w.Code != 405 {
@@ -145,7 +142,7 @@ func TestPages(t *testing.T) {
 	if w := do(s, "GET", "/api/members?user_id=me", nil); w.Header().Get("Content-Security-Policy") != "frame-ancestors 'none'" {
 		t.Errorf("a JSON answer may be framed: %q", w.Header().Get("Content-Security-Policy"))
 	}
-	if w := do(s, "POST", "/web/devices", nil); w.Code != 405 || w.Body.String() != `{"error":"Method not allowed."}` {
+	if w := do(s, "POST", "/devices", nil); w.Code != 405 || w.Body.String() != `{"error":"Method not allowed."}` {
 		t.Errorf("POST a page: %d %q", w.Code, w.Body.String())
 	}
 	if w := do(s, "POST", "/.well-known/oauth-authorization-server", nil); w.Code != 405 {
@@ -194,7 +191,7 @@ func TestAnotherSite(t *testing.T) {
 		{"POST", "/api/members/me", origin, "vs_session=t", false},
 		{"POST", "/api/members/me", "https://evil.example", "", false},
 		{"POST", "/api/members/me", "https://evil.example", "my_vs_session=t", false},
-		{"GET", "/web/devices", "https://evil.example", "vs_session=t", false},
+		{"GET", "/devices", "https://evil.example", "vs_session=t", false},
 	} {
 		w := do(s, c.method, c.path, strings.NewReader("{}"), "Origin", c.origin, "Cookie", c.cookie)
 		if got := w.Code == 403 && w.Body.String() == refused; got != c.refused {
@@ -288,17 +285,17 @@ func seed(t *testing.T, db *sql.DB, via string) string {
 func TestSignedIn(t *testing.T) {
 	s, db := testServer(t)
 	token := seed(t, db, "password")
-	if w := do(s, "GET", "/web/", nil, "Cookie", "vs_session="+token); w.Body.String() != "console" {
-		t.Errorf("signed in, /web/ answered %q", w.Body.String())
+	if w := do(s, "GET", "/", nil, "Cookie", "vs_session="+token); w.Body.String() != "console" {
+		t.Errorf("signed in, / answered %q", w.Body.String())
 	}
-	if w := do(s, "GET", "/web/", nil, "Cookie", "vs_session=wrong"); w.Body.String() != "login" {
-		t.Errorf("a wrong token, /web/ answered %q", w.Body.String())
+	if w := do(s, "GET", "/", nil, "Cookie", "vs_session=wrong"); w.Body.String() != "login" {
+		t.Errorf("a wrong token, / answered %q", w.Body.String())
 	}
 	if _, err := db.Exec("UPDATE sessions SET revoked_at=1"); err != nil {
 		t.Fatal(err)
 	}
-	if w := do(s, "GET", "/web/", nil, "Cookie", "vs_session="+token); w.Body.String() != "login" {
-		t.Errorf("an ended Session, /web/ answered %q", w.Body.String())
+	if w := do(s, "GET", "/", nil, "Cookie", "vs_session="+token); w.Body.String() != "login" {
+		t.Errorf("an ended Session, / answered %q", w.Body.String())
 	}
 }
 
