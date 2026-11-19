@@ -22,6 +22,8 @@ Open `https://localhost:8080`.
 
 ## Data
 
+### App Server
+
 Everything lives in `/data`. Back it up whole.
 
 | Path | What |
@@ -29,6 +31,8 @@ Everything lives in `/data`. Back it up whole.
 | `app-server.db` | Database. |
 | `server.key` | Encrypts SSO and TOTP secrets in the database and signs device updates. Lose it and every device must be reinstalled and every TOTP enrolled again. |
 | `tls/` | Self-signed certificate, when you give none. |
+
+### Device
 
 Each device keeps its own folder: `/var/lib/viewscale/<id>/` on Linux, `%ProgramData%\ViewScale\<id>\` on Windows.
 
