@@ -52,7 +52,7 @@ async function checkCode(c){
   ASKED=c;SAID=null;
   let said;
   try{
-    const r=await fetch(`/api/join-codes/${encodeURIComponent(c)}`);
+    const r=await fetch(`/api/daemon/join-codes?code=${encodeURIComponent(c)}`);
     const body=await r.json().catch(()=>({}));
     said=r.ok?(body.live?'':'Join code expired or used.'):(body.error||`HTTP ${r.status} ${r.statusText}.`);
   }catch(e){said='Server unreachable.'}

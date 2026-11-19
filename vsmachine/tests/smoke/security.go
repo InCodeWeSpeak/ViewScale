@@ -461,7 +461,7 @@ func joinLimitCrossed() error {
 		var said []string
 		var other error
 		parallel(10, 10, func(int) {
-			got, err := caller{who: "nobody"}.do("GET", "/api/join-codes/x", nil)
+			got, err := caller{who: "nobody"}.do("GET", "/api/daemon/join-codes?code=x", nil)
 			mu.Lock()
 			defer mu.Unlock()
 			switch {

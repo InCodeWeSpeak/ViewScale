@@ -375,7 +375,7 @@ func judged(got answer, err error, refuse bool) string {
 // rateLimited is a route counted against a limit per address, which a sweep
 // would use up for everybody at this address.
 func rateLimited(path string) bool {
-	for _, p := range []string{"/api/sessions", "/api/mcp/oauth/register", "/api/daemon", "/api/join-codes/{{code}}"} {
+	for _, p := range []string{"/api/sessions", "/api/mcp/oauth/register", "/api/daemon", "/api/daemon/join-codes"} {
 		if path == p {
 			return true
 		}

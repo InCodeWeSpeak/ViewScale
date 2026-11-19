@@ -111,7 +111,7 @@ var routeList = []route{
 	{method: "GET", path: "/api/daemon/{{deviceId}}/connect"},
 	{method: "GET", path: "/api/daemon/downloads/join.ps1", query: []string{"code"}},
 	{method: "GET", path: "/api/daemon/downloads/join.sh", query: []string{"code"}},
-	{method: "GET", path: "/api/join-codes/{{code}}"},
+	{method: "GET", path: "/api/daemon/join-codes", query: []string{"code"}},
 	{method: "GET", path: "/api/guests/{{inviteId}}"},
 	{method: "POST", path: "/api/guests/{{inviteId}}/join", body: "{\n  \"token\": \"\"\n}"},
 	{method: "GET", path: "/api/guests/{{inviteId}}/connect", query: []string{"viewerKey"}},
@@ -133,12 +133,12 @@ func madeUp(name string) string {
 }
 
 // needsCredential is whether a route answers only somebody signed in: every
-// route under /api but the Device's own, the join check and the ones a sign-in
+// route under /api but the Device's own (the join check among them) and the ones a sign-in
 // starts from. The agent endpoint is under /api too.
 func (r route) needsCredential() bool {
 	p := r.path
 	switch {
-	case p == "/api/daemon" || strings.HasPrefix(p, "/api/daemon/"), r.method == "GET" && strings.HasPrefix(p, "/api/join-codes/"):
+	case p == "/api/daemon" || strings.HasPrefix(p, "/api/daemon/"):
 		return false
 	// Signing in is how a credential is had.
 	case strings.HasPrefix(p, "/api/sign-in"), r.method == "POST" && p == "/api/sessions":

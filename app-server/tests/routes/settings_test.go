@@ -1069,12 +1069,12 @@ func TestJoinCodesAndKeys(t *testing.T) {
 	live := w.want(201, "", o, "POST", w.path("/join-codes"), map[string]any{"kind": "permanent", "segment_id": w.segment(), "policy_id": w.policy()})
 	plain := text(live["code"])
 	for _, asked := range []string{plain, plain[:3] + "-" + plain[3:6] + "-" + plain[6:]} {
-		if got := w.want(200, "", "", "GET", w.path("/join-codes/"+asked), nil); got["live"] != true {
+		if got := w.want(200, "", "", "GET", "/api/daemon/join-codes?code="+asked, nil); got["live"] != true {
 			t.Fatalf("a live code %s reads %v", asked, got)
 		}
 	}
 	for _, asked := range []string{"000-000", "012345", "12345"} {
-		if got := w.want(200, "", "", "GET", w.path("/join-codes/"+asked), nil); got["live"] != false {
+		if got := w.want(200, "", "", "GET", "/api/daemon/join-codes?code="+asked, nil); got["live"] != false {
 			t.Fatalf("no code %s reads %v", asked, got)
 		}
 	}

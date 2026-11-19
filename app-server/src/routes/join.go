@@ -2,8 +2,9 @@
 //
 // Joinscript: is /api/daemon/downloads/join.ps1 and /api/daemon/downloads/join.sh, the install scripts, with a
 // join code written in when the query string carries one, so the line a
-// person pastes is the line they can read; and /api/join-codes/<code>, whether
-// a code is live, for the join page.
+// person pastes is the line they can read; and /api/daemon/join-codes?code=,
+// whether a code is live, for the join page. Both are a joining computer's, so
+// they sit with the rest of what Devices call.
 
 package routes
 
@@ -20,19 +21,12 @@ import (
 // Joincodes is the join codes.
 type Joincodes struct {
 	DB *sql.DB
-	// Check is whether a code is live, a GET of one, which is anybody's.
-	Check answerer
 }
 
 // Register adds the routes.
 func (j *Joincodes) Register(handle common.Handle) {
 	handle("/api/join-codes", j.codes)
-	handle("/api/join-codes/{code}", func(w http.ResponseWriter, r *http.Request) error {
-		if r.Method == http.MethodGet {
-			return j.Check(w, r)
-		}
-		return j.codes(w, r)
-	})
+	handle("/api/join-codes/{code}", j.codes)
 }
 
 // never is when a permanent code expires: the column is NOT NULL, so it is
@@ -51,7 +45,7 @@ func (j *Joincodes) codes(w http.ResponseWriter, r *http.Request) error {
 	// else, an admin included, is shown it or may cancel it. Below admin, a
 	// member is shown a permanent code only where it seats a Segment they are
 	// let into.
-	case r.Method == http.MethodGet:
+	case r.Method == http.MethodGet && code == "":
 		if err := data.JoinCodesSweep(ctx, j.DB, common.Now()); err != nil {
 			return err
 		}
@@ -212,6 +206,7 @@ type Joinscript struct {
 func (j *Joinscript) Register(handle common.Handle) {
 	handle("/api/daemon/downloads/join.ps1", j.script)
 	handle("/api/daemon/downloads/join.sh", j.script)
+	handle("/api/daemon/join-codes", j.check)
 }
 
 // script is what each script falls back to when nothing gave it a code, and
@@ -274,11 +269,14 @@ func (j *Joinscript) check(w http.ResponseWriter, r *http.Request) error {
 	if r.Method != http.MethodGet {
 		return common.NotAllowed()
 	}
+	if err := common.Known(r.URL, "code"); err != nil {
+		return err
+	}
 	if err := j.Limits.JoinIP.Take(common.From(r.Context()).IP); err != nil {
 		return err
 	}
 	live := false
-	if asked, ok := common.JoinCode(r.PathValue("code")); ok {
+	if asked, ok := common.JoinCode(r.URL.Query().Get("code")); ok {
 		kind, expires, found, err := data.JoinCodeExpiry(r.Context(), j.DB, asked)
 		if err != nil {
 			return err

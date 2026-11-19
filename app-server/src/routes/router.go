@@ -405,7 +405,7 @@ func (s *Server) routes() {
 	(&Audit{DB: s.db}).Register(s.Handle)
 	joinscript := &Joinscript{DB: s.db, Site: s.site, Limits: s.limits}
 	joinscript.Register(s.Handle)
-	(&Joincodes{DB: s.db, Check: joinscript.check}).Register(s.Handle)
+	(&Joincodes{DB: s.db}).Register(s.Handle)
 	(&Daemon{DB: s.db, Hub: s.hub, Limits: s.limits, ServerPublicKey: s.serverPublicKey()}).Register(s.Handle)
 	(&Devices{DB: s.db, Hub: s.hub}).Register(s.Handle)
 	gate := &Connect{DB: s.db, Cfg: s.cfg, Hub: s.hub}

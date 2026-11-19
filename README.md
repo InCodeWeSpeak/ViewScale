@@ -60,6 +60,7 @@ Then bypass only the features used from outside:
 | Device daemon | `/api/daemon/*` |
 | MCP clients | `/api/mcp/*`, `/.well-known/*` |
 | Guest invites | `/web/*`, `/api/guests/*` |
+| Join page | `/web/*`, `/api/daemon/*` |
 
 ## License
 
