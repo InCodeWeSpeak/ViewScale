@@ -41,8 +41,6 @@ Each device keeps its own folder: `/var/lib/viewscale/<id>/` on Linux, `%Program
 
 ## Hardening
 
-Every route checks its own credentials: members sign in (password or SSO, then 2FA), devices use their keys, MCP clients use OAuth and guests use their invite link.
-
 ### Routes
 
 | Feature | Routes |
