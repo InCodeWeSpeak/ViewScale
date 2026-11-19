@@ -1,0 +1,8 @@
+# An X server and an RDP client of the tests' own, for a computer that has
+# neither installed: tests/xvfb starts Xvfb from it, and the smoke's full tier
+# runs xfreerdp in it against the lab's Windows VM. Built on first use as
+# localhost/viewscale-test-x11.
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends xvfb x11-xserver-utils freerdp3-x11 xdotool x11-utils ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
