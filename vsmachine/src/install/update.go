@@ -22,7 +22,7 @@ import (
 )
 
 // buildFiles is the file each platform's build is served as under
-// /daemon/downloads, the same table as the app server's common.Builds: the manifest
+// /api/daemon/downloads, the same table as the app server's common.Builds: the manifest
 // names a build by platform and hash alone.
 var buildFiles = map[string]string{
 	"linux-amd64":   "vsmachine-linux-amd64",
@@ -93,7 +93,7 @@ func updateOnce(appServer, serverPublicKey string) (bool, error) {
 		return false, errors.New("no build is made for this platform")
 	}
 	temporary := self + ".new"
-	if err := download(appServer+"/daemon/downloads/"+name, temporary, described.SHA256); err != nil {
+	if err := download(appServer+"/api/daemon/downloads/"+name, temporary, described.SHA256); err != nil {
 		os.Remove(temporary)
 		return false, fmt.Errorf("downloading the new build: %w", err)
 	}
@@ -136,11 +136,11 @@ func swapBinary(self, temporary string) error {
 // describedBuild refuses any manifest it cannot show to be genuine.
 func describedBuild(appServer, serverPublicKey string) (build, error) {
 	var none build
-	body, err := fetch(appServer + "/daemon/downloads/manifest.json")
+	body, err := fetch(appServer + "/api/daemon/downloads/manifest.json")
 	if err != nil {
 		return none, err
 	}
-	signature, err := fetch(appServer + "/daemon/downloads/manifest.sig")
+	signature, err := fetch(appServer + "/api/daemon/downloads/manifest.sig")
 	if err != nil {
 		return none, fmt.Errorf("%w: %v", errUnsigned, err)
 	}

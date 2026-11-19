@@ -328,7 +328,7 @@ func (d *Daemon) serve(ctx context.Context) {
 }
 
 func (d *Daemon) connect(ctx context.Context) (ended error) {
-	conn, response, err := ws.Dial(ctx, d.appServer+"/daemon/"+d.deviceID+"/connect", d.signedConnect())
+	conn, response, err := ws.Dial(ctx, d.appServer+"/api/daemon/"+d.deviceID+"/connect", d.signedConnect())
 	if err != nil {
 		if response != nil && response.StatusCode == http.StatusGone {
 			return errGone

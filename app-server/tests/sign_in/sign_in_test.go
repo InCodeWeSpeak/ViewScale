@@ -314,7 +314,7 @@ func ssoSignIn(h http.Handler, address string) routesAnswer {
 	was := http.DefaultTransport
 	http.DefaultTransport = provider{"sub-" + address, address}
 	defer func() { http.DefaultTransport = was }()
-	return call(h, "GET", "/oauth/callback?code=c&state=s", nil, "Cookie", "vs_oidc=sso:s:v")
+	return call(h, "GET", "/api/sign-in/sso/callback?code=c&state=s", nil, "Cookie", "vs_oidc=sso:s:v")
 }
 
 // Single sign-on proves an address, and makes no account for it. An address

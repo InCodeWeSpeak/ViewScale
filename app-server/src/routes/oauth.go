@@ -1,4 +1,4 @@
-// Oauth: is /oauth: how an agent gets a token. Standard OAuth 2.1,
+// Oauth: is /api/mcp/oauth: how an agent gets a token. Standard OAuth 2.1,
 // registration included, so a client that has never been configured here can
 // name itself and connect without anyone editing a list. This is the
 // direction where the app server is the authorization server; single sign-on
@@ -31,7 +31,7 @@ const (
 	clientLife = 600
 )
 
-// Oauth is /oauth.
+// Oauth is /api/mcp/oauth.
 type Oauth struct {
 	DB     *sql.DB
 	Hub    *common.Hub
@@ -50,16 +50,16 @@ func (o *Oauth) Register(handle common.Handle) {
 			return h(w, r)
 		}
 	}
-	handle("/mcp/oauth/register", post(o.register))
-	handle("/mcp/oauth/token", post(o.token))
-	handle("/mcp/oauth/revoke", post(o.revoke))
-	handle("/mcp/oauth/jwks", func(w http.ResponseWriter, r *http.Request) error {
+	handle("/api/mcp/oauth/register", post(o.register))
+	handle("/api/mcp/oauth/token", post(o.token))
+	handle("/api/mcp/oauth/revoke", post(o.revoke))
+	handle("/api/mcp/oauth/jwks", func(w http.ResponseWriter, r *http.Request) error {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			return common.NotAllowed()
 		}
 		return common.JSON(w, http.StatusOK, map[string]any{"keys": []any{}})
 	})
-	handle("/mcp/oauth/authorize", func(w http.ResponseWriter, r *http.Request) error {
+	handle("/api/mcp/oauth/authorize", func(w http.ResponseWriter, r *http.Request) error {
 		switch r.Method {
 		case http.MethodGet:
 			return o.consent(w, r)
@@ -71,15 +71,15 @@ func (o *Oauth) Register(handle common.Handle) {
 }
 
 // Discovery is what a client reads before it registers. The issuer and the
-// resource are /mcp, and their metadata is only at the root addresses RFC 8414
-// and 9728 build for them: /.well-known/<name>/mcp. A refused call names the
-// resource's (RFC 9728). A proxy in front lets /mcp and /.well-known through
-// and can keep the rest behind its own sign-in.
+// resource are /api/mcp, and their metadata is only at the root addresses RFC
+// 8414 and 9728 build for them: /.well-known/<name>/api/mcp. A refused call
+// names the resource's (RFC 9728). A proxy in front lets /api/mcp and
+// /.well-known through and can keep the rest behind its own sign-in.
 // The address is built from the app server's own, so a person on a deployment of
 // their own is not handed somebody else's app server.
 func (o *Oauth) Discovery(w http.ResponseWriter, r *http.Request, what string) error {
 	at := common.Reached(r)
-	issuer := at + "/mcp"
+	issuer := at + "/api/mcp"
 	switch what {
 	case "oauth-authorization-server", "openid-configuration":
 		doc := map[string]any{
@@ -114,11 +114,12 @@ func (o *Oauth) Discovery(w http.ResponseWriter, r *http.Request, what string) e
 	return oauthNoRoute
 }
 
-// RootDiscovery is the root /.well-known addresses with /mcp inserted after
-// the name, as RFC 8414 and 9728 build them for an issuer and a resource at /mcp.
+// RootDiscovery is the root /.well-known addresses with /api/mcp inserted
+// after the name, as RFC 8414 and 9728 build them for an issuer and a resource
+// at /api/mcp.
 func (o *Oauth) RootDiscovery(w http.ResponseWriter, r *http.Request) error {
 	parts := common.From(r.Context()).Parts[1:]
-	if len(parts) == 2 && parts[1] == "mcp" {
+	if len(parts) == 3 && parts[1] == "api" && parts[2] == "mcp" {
 		return o.Discovery(w, r, parts[0])
 	}
 	return oauthNoRoute
@@ -126,13 +127,13 @@ func (o *Oauth) RootDiscovery(w http.ResponseWriter, r *http.Request) error {
 
 // ResourceMetadata is where a client that was refused reads how to sign in.
 func ResourceMetadata(r *http.Request) string {
-	return common.Reached(r) + "/.well-known/oauth-protected-resource/mcp"
+	return common.Reached(r) + "/.well-known/oauth-protected-resource/api/mcp"
 }
 
 // resourceHere is nil when resource is the agent endpoint on this app server.
 // Anything else is not something a token here is for.
 func (o *Oauth) resourceHere(r *http.Request, resource string) error {
-	if resource != common.Reached(r)+"/mcp" {
+	if resource != common.Reached(r)+"/api/mcp" {
 		return common.NotFound("resource")
 	}
 	return nil
@@ -311,11 +312,11 @@ func (o *Oauth) consent(w http.ResponseWriter, r *http.Request) error {
 	if errors.Is(err, common.ErrSignIn) {
 		// The path is written out rather than read off the request, so a
 		// doubled slash in front cannot make it another host's address.
-		back := "/mcp/oauth/authorize"
+		back := "/api/mcp/oauth/authorize"
 		if r.URL.RawQuery != "" {
 			back += "?" + r.URL.RawQuery
 		}
-		w.Header().Set("Location", "/login?next="+component(back))
+		w.Header().Set("Location", common.Web+"/login?next="+component(back))
 		w.WriteHeader(http.StatusFound)
 		return nil
 	}
@@ -351,7 +352,7 @@ func (o *Oauth) consent(w http.ResponseWriter, r *http.Request) error {
 	if resource != "" {
 		resourceField = hidden("resource", resource)
 	}
-	return shell(w, "Connect "+c.name, `<form class="card" method="post" action="/mcp/oauth/authorize">
+	return shell(w, "Connect "+c.name, `<form class="card" method="post" action="/api/mcp/oauth/authorize">
 <h2>Connect `+esc(c.name)+`</h2>
 <div class="rows">`+fact("Access", esc(strings.Join(words, ", ")))+fact("Site", esc(site))+`</div>
 `+hidden("client_id", c.id)+hidden("redirect_uri", redirect)+hidden("scope", strings.Join(scopes, " "))+`
@@ -413,7 +414,7 @@ func (o *Oauth) approve(w http.ResponseWriter, r *http.Request) error {
 				again.Set(k, f.Get(k))
 			}
 		}
-		w.Header().Set("Location", "/login?next="+component("/mcp/oauth/authorize?"+again.Encode()))
+		w.Header().Set("Location", common.Web+"/login?next="+component("/api/mcp/oauth/authorize?"+again.Encode()))
 		w.WriteHeader(http.StatusFound)
 		return nil
 	}
@@ -577,7 +578,7 @@ func shell(w http.ResponseWriter, title, body string, status int) error {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>%s — ViewScale</title>
 <link rel="icon" href='%s'>
-<link rel="stylesheet" href="/css/common.css">
+<link rel="stylesheet" href="/web/css/common.css">
 </head>
 <body>
 <div class="pub">

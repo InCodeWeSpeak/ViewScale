@@ -334,29 +334,16 @@ type Guest struct {
 const GuestCookieName = "vs_guest"
 
 // GuestCookie is the header that sets it, with a Session cookie's flags, for
-// the same reasons.
+// the same reasons, sent only to a guest's own routes.
 func GuestCookie(token string) string {
-	return GuestCookieName + "=" + url.PathEscape(token) + "; Path=/; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=" + strconv.Itoa(Days*86400)
+	return GuestCookieName + "=" + url.PathEscape(token) + "; Path=/api/guests; HttpOnly; Secure; SameSite=None; Partitioned; Max-Age=" + strconv.Itoa(Days*86400)
 }
 
 // RequireGuest is the guest Connection r carries: its own cookie, a live
 // Session of kind guest, and an invite still open. Require never reads that
-// cookie and never takes that kind, so a guest reaches nothing in the web app;
-// the Connect channel of the invite's Device and the guest's own read are the
-// only callers. No cookie, or one for no live Connection, is 401 in a guest's
-// words; an ended invite is 410.
-// GuestOnly is whether r carries a guest's cookie and no other credential:
-// a guest reading the lists open to them.
-func GuestOnly(r *http.Request) bool {
-	if c, err := r.Cookie(GuestCookieName); err != nil || c.Value == "" {
-		return false
-	}
-	if c, err := r.Cookie(CookieName); err == nil && c.Value != "" {
-		return false
-	}
-	return r.Header.Get("Authorization") == ""
-}
-
+// cookie and never takes that kind, so a guest reaches nothing in /api but
+// /api/guests, its only caller. No cookie, or one for no live Connection, is
+// 401 in a guest's words; an ended invite is 410.
 func RequireGuest(ctx context.Context, db *sql.DB, r *http.Request) (*Guest, error) {
 	open := ErrSignIn
 	c, err := r.Cookie(GuestCookieName)

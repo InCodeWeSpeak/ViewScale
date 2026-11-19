@@ -1,4 +1,4 @@
-// Package mcp is /mcp: the tools an agent calls. Every one of
+// Package mcp is /api/mcp: the tools an agent calls. Every one of
 // them travels through this one POST as JSON-RPC, over a bearer token.
 //
 // An agent may do what the person whose token it holds may do in the web app,
@@ -43,7 +43,7 @@ type MCP struct {
 
 // Register adds the route.
 func (m *MCP) Register(handle common.Handle) {
-	handle("/mcp", m.serve)
+	handle("/api/mcp", m.serve)
 }
 
 var gone = common.ErrMCPSession

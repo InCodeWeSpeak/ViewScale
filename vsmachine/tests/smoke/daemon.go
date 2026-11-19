@@ -166,7 +166,7 @@ func startDaemon(s *session) (*realDaemon, error) {
 		d.remove()
 		return nil, err
 	}
-	joined, err := (caller{who: "the daemon"}).do("POST", "/daemon", map[string]any{
+	joined, err := (caller{who: "the daemon"}).do("POST", "/api/daemon", map[string]any{
 		"code": d.code, "publicKey": ident.SigningPublic(), "hostname": "smoke-daemon", "os": "windows",
 		"osVersion": "smoke", "arch": "amd64", "vsmachineVersion": "0.0.0", "installed": true, "runAs": "user"})
 	if err != nil {

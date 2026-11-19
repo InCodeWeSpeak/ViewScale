@@ -431,7 +431,7 @@ func enrol(keys host.Store, appServer, code string, installed bool) (*host.Confi
 	if err != nil {
 		return nil, nil, err
 	}
-	response, err := (&http.Client{Timeout: 30 * time.Second, Transport: ws.AnyCertificateTransport}).Post(appServer+"/daemon", "application/json", bytes.NewReader(body))
+	response, err := (&http.Client{Timeout: 30 * time.Second, Transport: ws.AnyCertificateTransport}).Post(appServer+"/api/daemon", "application/json", bytes.NewReader(body))
 	if err != nil {
 		return nil, nil, err
 	}

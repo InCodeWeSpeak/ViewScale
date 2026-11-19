@@ -108,9 +108,10 @@ func (r *rolesRun) sharing() error {
 		return p.err()
 	}
 	stranger := caller{who: "a guest"}
-	join := invites + "/" + guest + "/join"
+	own := "/api/guests/" + guest
+	join := own + "/join"
 	p.no(stranger, 404, "Invite not found.", "POST", join, map[string]any{"token": random()})
-	p.no(stranger, 404, "Invite not found.", "POST", invites+"/inv_smokenone00/join", map[string]any{"token": guestToken})
+	p.no(stranger, 404, "Invite not found.", "POST", "/api/guests/inv_smokenone00/join", map[string]any{"token": guestToken})
 	opened, err := stranger.do("POST", join, map[string]any{"token": guestToken})
 	if err != nil || opened.status != 200 {
 		p.add(fmt.Errorf("opening the guest link answered %d %q: %v", opened.status, opened.said(), err))
@@ -118,8 +119,8 @@ func (r *rolesRun) sharing() error {
 	}
 	drawnDevice := func(out map[string]any) map[string]any { m, _ := out["device"].(map[string]any); return m }
 	p.must(fmt.Sprint(drawnDevice(opened.body)["id"]) == r.a, "the guest link goes to %v", opened.body["device"])
-	if who, ok := opened.body["guest"].(map[string]any); p.must(ok, "the guest link names no guest") {
-		p.must(who["name"] == "smoke guest" && who["invite_id"] == guest, "the guest reads as %v", who)
+	if who, ok := opened.body["invite"].(map[string]any); p.must(ok, "the guest link names no invite") {
+		p.must(who["name"] == "smoke guest" && who["id"] == guest, "the guest reads as %v", who)
 	}
 	jar := strings.SplitN(opened.header.Get("Set-Cookie"), ";", 2)[0]
 	p.must(strings.HasPrefix(jar, "vs_guest="), "the guest's cookie is %q", jar)
@@ -129,26 +130,26 @@ func (r *rolesRun) sharing() error {
 	again := p.ok(g, 200, "POST", join, map[string]any{"token": guestToken})
 	p.must(fmt.Sprint(drawnDevice(again)["id"]) == r.a, "the guest link opened again goes to %v", again["device"])
 	p.no(stranger, 410, "Invite expired or used.", "POST", join, map[string]any{"token": guestToken})
-	// Its own rows through the lists: the Device, with its person levels and
-	// nothing written on it, and its own invite.
-	if rows := firstList(p.ok(g, 200, "GET", "/api/devices?resolve=true&id="+r.a, nil)); p.must(len(rows) == 1, "the guest reads %d Devices", len(rows)) {
-		m := rows[0].(map[string]any)
+	// Its own read: the Device, with its person levels and nothing written
+	// on it, and its own invite. Another invite is not there to it.
+	read := p.ok(g, 200, "GET", own, nil)
+	if m := drawnDevice(read); p.must(m != nil, "the guest reads no Device") {
 		_, notes := m["person_notes"]
 		policy, _ := m["policy"].(map[string]any)
 		p.must(m["id"] == r.a && !notes && policy["person_connect"] != nil, "the guest reads the Device as %v", m)
 	}
-	if rows := firstList(p.ok(g, 200, "GET", invites, nil)); p.must(len(rows) == 1, "the guest reads %d invites", len(rows)) {
-		m := rows[0].(map[string]any)
-		p.must(m["id"] == guest && m["name"] == "smoke guest", "the guest reads its invite as %v", m)
+	if who, ok := read["invite"].(map[string]any); p.must(ok, "the guest reads no invite") {
+		p.must(who["id"] == guest && who["name"] == "smoke guest", "the guest reads its invite as %v", who)
 	}
-	// Every other console route refuses a guest's Connection: it reads no
-	// member's cookie, and a guest has none.
-	for _, path := range []string{"/api/members?limit=1", "/api/members?user_id=me", "/api/me", "/api/segments", "/api/sessions"} {
+	p.no(g, 404, "Invite not found.", "GET", "/api/guests/inv_smokenone00", nil)
+	// Every route outside /api/guests refuses a guest's Connection: it reads
+	// no member's cookie, and a guest has none.
+	for _, path := range []string{"/api/devices?id=" + r.a, invites, "/api/members?limit=1", "/api/members?user_id=me", "/api/me", "/api/segments", "/api/sessions"} {
 		p.no(g, 401, "Authentication required.", "GET", path, nil)
 	}
 	// Removed: the link and the Connection both say so.
 	p.ok(r.owner, 204, "DELETE", invites+"/"+guest, nil)
-	p.no(g, 410, "Invite expired or used.", "GET", "/api/devices?id="+r.a, nil)
+	p.no(g, 410, "Invite expired or used.", "GET", own, nil)
 	p.no(stranger, 410, "Invite expired or used.", "POST", join, map[string]any{"token": guestToken})
 	return p.err()
 }

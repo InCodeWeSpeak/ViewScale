@@ -57,7 +57,7 @@
       {device_id:{type:'string'}},
       ({device_id})=>{
         if(!/^[a-z0-9_]+$/.test(String(device_id)))throw new Error('device_id must be a Device id.');
-        location.href=`/connect/${encodeURIComponent(device_id)}`;
+        location.href=`/web/connect/${encodeURIComponent(device_id)}`;
         return {opened:device_id};
       },read,['device_id']);
 
@@ -66,7 +66,7 @@
       async({kind,segment_id,policy_id})=>{
         const segment=segment_id||(typeof devicesSegment==='function'?devicesSegment():'')||undefined;
         const c=await api(`/join-codes`,{method:'POST',body:{kind:kind||'temporary',segment_id:segment,policy_id:policy_id||undefined}});
-        return {code:c.code,kind:c.kind,join:`${location.origin}/join?code=${encodeURIComponent(c.code)}`};
+        return {code:c.code,kind:c.kind,join:`${location.origin}/web/join?code=${encodeURIComponent(c.code)}`};
       },acts,['policy_id']);
   }
 

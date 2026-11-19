@@ -389,7 +389,7 @@ CREATE INDEX mcp_sessions_held    ON mcp_sessions (held_machine_id) WHERE held_m
    invites there and closes the invitees' channels, "Host disconnected.";
    Remove ends one the same way. The Machine going offline ends nothing. A
    member invite is reach: an open one lets that member, and their agents, onto
-   the Machine as a Segment would. A guest invite is a link, /guest/<token>,
+   the Machine as a Segment would. A guest invite is a link, /web/guest/<token>,
    shown once; only the token's hash is kept. It opens once: the first browser
    claims it and comes back by its cookie, and any other is refused. */
 CREATE TABLE machine_invites (
@@ -446,7 +446,7 @@ CREATE TABLE audit (
   status        INTEGER NOT NULL,
   -- The body as it was sent, capped. A channel's row is the connect gate's,
   -- the same for every kind, and its payload the kind of client that opened
-  -- it: {"client":"browser"}, "api" or "agent". A tool call on /mcp is kept as
+  -- it: {"client":"browser"}, "api" or "agent". A tool call on /api/mcp is kept as
   -- the tool, the Machine and the argument names, never a command, chat text
   -- or a file's content. A secret is withheld by name.
   payload       TEXT,

@@ -7,7 +7,7 @@ import (
 )
 
 func TestPayloadOf(t *testing.T) {
-	agent := []string{"mcp"}
+	agent := []string{"api", "mcp"}
 	other := []string{"api", "members"}
 	for _, c := range []struct {
 		name  string

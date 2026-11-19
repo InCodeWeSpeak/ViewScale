@@ -2314,7 +2314,7 @@ func joinPage(s *session) error {
 	}
 	c := joinCodeOf(code["code"])
 	defer s.call("DELETE", "/api/join-codes/"+c, nil)
-	for _, script := range []string{"/daemon/downloads/join.ps1", "/daemon/downloads/join.sh"} {
+	for _, script := range []string{"/api/daemon/downloads/join.ps1", "/api/daemon/downloads/join.sh"} {
 		body, err := fetch(script + "?code=" + c)
 		if err != nil {
 			return err
@@ -2323,13 +2323,13 @@ func joinPage(s *session) error {
 			return fmt.Errorf("%s does not carry the code and this app server", script)
 		}
 	}
-	page, err := fetch("/join")
+	page, err := fetch("/web/join")
 	if err != nil {
 		return err
 	}
 	lower := strings.ToLower(string(page))
-	// A link into /daemon/downloads, a download attribute, or a control reading Download.
-	if regexp.MustCompile(`<a[^>]+href="[^"]*/daemon/downloads/|<a[^>]*\sdownload[\s=>]|>\s*download\s*<`).MatchString(lower) {
+	// A link into /api/daemon/downloads, a download attribute, or a control reading Download.
+	if regexp.MustCompile(`<a[^>]+href="[^"]*/api/daemon/downloads/|<a[^>]*\sdownload[\s=>]|>\s*download\s*<`).MatchString(lower) {
 		return errors.New("the join page offers a download")
 	}
 	return nil
@@ -3049,7 +3049,7 @@ func edgeFromHere(n int) edgeTimes {
 			},
 		}
 		ctx, cancel := context.WithTimeout(httptrace.WithClientTrace(context.Background(), trace), 10*time.Second)
-		req, _ := http.NewRequestWithContext(ctx, "GET", *appServer+"/", nil)
+		req, _ := http.NewRequestWithContext(ctx, "GET", *appServer+"/web/", nil)
 		resp, err := (&http.Client{Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: ws.AnyCertificate}}).Do(req)
 		if err == nil {
 			io.Copy(io.Discard, resp.Body)

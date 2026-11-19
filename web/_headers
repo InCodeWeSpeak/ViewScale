@@ -8,10 +8,10 @@
   Content-Security-Policy: frame-ancestors 'none'
 
 # A Device reads the manifest to find an update, so it is never kept.
-/daemon/downloads/manifest.json
+/api/daemon/downloads/manifest.json
   Cache-Control: no-store
   Content-Type: application/json; charset=utf-8
 
 # The licences of what ships in the programs, linked from the About page of the Docs.
-/licenses.txt
+/web/licenses.txt
   Content-Type: text/plain; charset=utf-8

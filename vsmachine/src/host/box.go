@@ -22,7 +22,7 @@ func IdentityFrom(seed []byte) (*Identity, error) {
 	return &Identity{Sign: ed25519.NewKeyFromSeed(seed)}, nil
 }
 
-// SigningPublic is what POST /daemon enrols.
+// SigningPublic is what POST /api/daemon enrols.
 func (i *Identity) SigningPublic() string {
 	return wire.B64.EncodeToString(i.Sign.Public().(ed25519.PublicKey))
 }

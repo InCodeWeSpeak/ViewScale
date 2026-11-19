@@ -63,9 +63,6 @@ func (m *Devices) list(w http.ResponseWriter, r *http.Request) error {
 		return common.NotAllowed()
 	}
 	ctx := r.Context()
-	if common.GuestOnly(r) {
-		return m.guestList(w, r)
-	}
 	c, err := common.Require(ctx, m.DB, r, common.Limited)
 	if err != nil {
 		return err
@@ -79,38 +76,6 @@ func (m *Devices) list(w http.ResponseWriter, r *http.Request) error {
 	// Anybody may still narrow by it.
 	admin := c.Role.Rank() >= common.Admin.Rank()
 	return common.ListAnswer(ctx, w, r, m.DB, data.DeviceList(c, admin))
-}
-
-// guestList is the Devices list as a guest reads it: the one Device their
-// invite is to, as their page draws it, ?id= naming it or nothing. With
-// ?resolve=true the person levels of its Policy are beside it, as policy.
-func (m *Devices) guestList(w http.ResponseWriter, r *http.Request) error {
-	ctx := r.Context()
-	if err := common.Known(r.URL, "id", "resolve", "limit", "page"); err != nil {
-		return err
-	}
-	resolve, err := common.Resolving(r)
-	if err != nil {
-		return err
-	}
-	guest, err := common.RequireGuest(ctx, m.DB, r)
-	if err != nil {
-		return err
-	}
-	rows := []*common.Row{}
-	if id := r.URL.Query().Get("id"); id == "" || id == guest.DeviceID {
-		d, policy, err := guestDevice(ctx, m.DB, guest.DeviceID)
-		if err != nil {
-			return err
-		}
-		if d != nil {
-			if resolve {
-				d.Set("policy", policy)
-			}
-			rows = append(rows, d)
-		}
-	}
-	return common.JSON(w, http.StatusOK, map[string]any{"devices": rows, "total": len(rows), "page": 0, "size": len(rows)})
 }
 
 // sweep archives the installed Devices offline longer than the settings allow,
@@ -492,67 +457,64 @@ func (c *Connect) Register(handle common.Handle) {
 	handle("/api/devices/{device}/connect", c.channel)
 }
 
-// channel is a client's one channel to a Device: a WebSocket upgrade, not
-// JSON. A person opens it with their Session cookie, a script with an API
-// key, a guest with their link's Connection. What it is used for travels
-// sealed on it, and the Device checks each use against the Policy, so none
-// of it is decided or seen here.
+// channel is a member's or a script's one channel to a Device: a WebSocket
+// upgrade, not JSON. A person opens it with their Session cookie, a script
+// with an API key; a guest opens theirs at /api/guests. What it is used for
+// travels sealed on it, and the Device checks each use against the Policy, so
+// none of it is decided or seen here.
 func (c *Connect) channel(w http.ResponseWriter, r *http.Request) error {
-	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
-		return common.ErrUpgrade
-	}
-	if err := common.Known(r.URL, "viewerKey", "guest"); err != nil {
+	viewerKey, err := channelAsked(r)
+	if err != nil {
 		return err
-	}
-	// A person is always encrypted: a browser holds a key, so there is no
-	// keyless channel here.
-	q := r.URL.Query()
-	viewerKey := q.Get("viewerKey")
-	if viewerKey == "" {
-		return common.Required("viewerKey")
-	}
-	// A guest's page says it is one, so a browser holding both a member's
-	// sign-in and a guest link opens the one it was asked to.
-	guest := q.Has("guest")
-	if guest && q.Get("guest") != "true" {
-		return common.MustBe("guest", "true or omitted")
 	}
 	ctx := r.Context()
 	call := common.From(ctx)
-	// The row below is this request's, so nothing else writes one for it.
-	call.Unrecorded = true
-	deviceID := r.PathValue("device")
 
 	// Who. An API key comes in through Require, which refuses an agent's
-	// token. A refused credential leaves no row.
-	var caller *common.Caller
-	var g *common.Guest
-	var err error
+	// token. A refused credential leaves no row. A Limited member comes in
+	// too, to the Devices listed for them.
+	caller, err := common.Require(ctx, c.DB, r, common.Limited)
+	if err != nil {
+		return err
+	}
 	client := "browser"
-	if guest {
-		// Nothing a member's sign-in in the same browser says counts here. An
-		// ended invite is refused before anything is opened.
-		if g, err = common.RequireGuest(ctx, c.DB, r); err != nil {
-			return err
-		}
-	} else {
-		// A Limited member comes in too, to the Devices listed for them.
-		if caller, err = common.Require(ctx, c.DB, r, common.Limited); err != nil {
-			return err
-		}
-		if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
-			client = "api"
-		}
+	if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		client = "api"
 	}
+	// What: the Device the path names.
+	m, err := caller.Reached(ctx, c.DB, r.PathValue("device"), false, true)
+	return c.open(w, r, m, err, client, viewerKey, func(open *common.Open) {
+		open.UserID, open.Session, open.Email, open.Who = caller.UserID, caller.Session.ID, call.ActorEmail, call.ActorName
+		if open.Who == "" {
+			open.Who = "Somebody"
+		}
+	})
+}
 
-	// What. A client names a Device by the id in the path; a guest only
-	// their invite's.
-	var m *common.Row
-	if g != nil {
-		m, err = c.invitedTo(ctx, g, deviceID)
-	} else {
-		m, err = caller.Reached(ctx, c.DB, deviceID, false, true)
+// channelAsked is the viewer key a channel is asked for with, once it is
+// known to be a socket's upgrade. A person is always encrypted: a browser
+// holds a key, so there is no keyless channel here. The row the opening
+// writes is its own, so nothing else writes one for it.
+func channelAsked(r *http.Request) (string, error) {
+	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+		return "", common.ErrUpgrade
 	}
+	if err := common.Known(r.URL, "viewerKey"); err != nil {
+		return "", err
+	}
+	viewerKey := r.URL.Query().Get("viewerKey")
+	if viewerKey == "" {
+		return "", common.Required("viewerKey")
+	}
+	common.From(r.Context()).Unrecorded = true
+	return viewerKey, nil
+}
+
+// open is the channel to Device m, read as err says, for a client who says
+// who is on it. An archived or offline Device is refused. The opening, or its
+// refusal, is written either way.
+func (c *Connect) open(w http.ResponseWriter, r *http.Request, m *common.Row, err error, client, viewerKey string, who func(*common.Open)) error {
+	ctx := r.Context()
 	if err == nil {
 		if archived, _ := m.Get("archived_at"); archived != nil {
 			err = common.InState("Device", "archived")
@@ -569,22 +531,13 @@ func (c *Connect) channel(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	channel := common.UUID()
 	open := common.Open{
-		Channel: channel, Audience: "person", ViewerKey: viewerKey, Client: client,
+		Channel: common.UUID(), Audience: "person", ViewerKey: viewerKey, Client: client,
 		ICE: c.iceServers(),
 	}
 	// Who is on it travels with it, and everybody on the Device sees who
-	// else is. A guest is the name they were invited under, said to be a
-	// guest, with no address, and their invite stands in for an account.
-	if g != nil {
-		open.UserID, open.Session, open.Who = g.InviteID, g.SessionID, g.Name+" (guest)"
-	} else {
-		open.UserID, open.Session, open.Email, open.Who = caller.UserID, caller.Session.ID, call.ActorEmail, call.ActorName
-		if open.Who == "" {
-			open.Who = "Somebody"
-		}
-	}
+	// else is.
+	who(&open)
 	// An Appliance has nothing of its own to open a channel on: the Device
 	// carrying it opens one, and holds it to this Device's Policy.
 	on := id
@@ -596,25 +549,6 @@ func (c *Connect) channel(w http.ResponseWriter, r *http.Request) error {
 		c.written(ctx, id, client, statusOf(err))
 	}
 	return err
-}
-
-// invitedTo is the one Device a guest's invite is for, read without reach: a
-// guest has no membership to reach anything with. Any other is not there to
-// them.
-func (c *Connect) invitedTo(ctx context.Context, g *common.Guest, deviceID string) (*common.Row, error) {
-	var m *common.Row
-	var err error
-	if deviceID == g.DeviceID {
-		m, err = data.ConnectGuestDevice(ctx, c.DB, deviceID)
-	}
-	if err != nil {
-		return nil, err
-	}
-	if m == nil {
-		return nil, common.NotFound("Device")
-	}
-	common.From(ctx).DeviceID = deviceID
-	return m, nil
 }
 
 func statusOf(err error) int {
@@ -887,11 +821,11 @@ func (c *Connect) iceServers() []any {
 	return []any{map[string]any{"urls": c.Cfg.STUNURLs}}
 }
 
-// Invites is a Device's invites.
+// Invites is a Device's invites, as its members make them. A guest's own
+// routes are Guests'.
 type Invites struct {
-	DB     *sql.DB
-	Hub    *common.Hub
-	Limits *common.Limits
+	DB  *sql.DB
+	Hub *common.Hub
 }
 
 // Register adds the routes.
@@ -910,12 +844,6 @@ func (i *Invites) Register(handle common.Handle) {
 			return common.NotAllowed()
 		}
 		return i.remove(w, r)
-	})
-	handle("/api/devices/{device}/invites/{invite}/join", func(w http.ResponseWriter, r *http.Request) error {
-		if r.Method != http.MethodPost {
-			return common.NotAllowed()
-		}
-		return i.join(w, r)
 	})
 }
 
@@ -953,20 +881,9 @@ func inviteHost(ctx context.Context, db *sql.DB, r *http.Request, deviceID strin
 }
 
 // listed is a Device's invites, read as every list is: ?ended_at= is the
-// open ones. Anybody who reaches the Device reads them; a guest reads their
-// own invite alone.
+// open ones. Anybody who reaches the Device reads them.
 func (i *Invites) listed(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	if common.GuestOnly(r) {
-		guest, err := common.RequireGuest(ctx, i.DB, r)
-		if err != nil {
-			return err
-		}
-		if guest.DeviceID != r.PathValue("device") {
-			return common.NotFound("Device")
-		}
-		return common.ListAnswer(ctx, w, r, i.DB, data.DeviceGuestInviteList(guest.DeviceID, guest.InviteID))
-	}
 	c, err := common.Require(ctx, i.DB, r, common.Limited)
 	if err != nil {
 		return err
@@ -1044,7 +961,7 @@ func (i *Invites) invite(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if token != "" {
-		made.Set("link", common.Reached(r)+"/guest/"+url.PathEscape(deviceID)+"/"+url.PathEscape(id)+"/"+token)
+		made.Set("link", common.Reached(r)+common.Web+"/guest/"+url.PathEscape(deviceID)+"/"+url.PathEscape(id)+"/"+token)
 	}
 	return common.JSON(w, http.StatusCreated, made)
 }
@@ -1087,130 +1004,4 @@ func (i *Invites) remove(w http.ResponseWriter, r *http.Request) error {
 		i.Hub.Settle(ctx, deviceID)
 	}
 	return common.Empty(w)
-}
-
-// join is a guest link's secret, exchanged for a guest Connection, once: the
-// link is /guest/<device>/<invite>/<token>, and its page hands the token here.
-// The first browser to open it claims it; opened again there while the
-// invite is open, its Connection is the one it already has, and opened
-// anywhere else it is 410. The Connection ends with the invite, and reaches
-// the Connect channel of that one Device and nothing else. The answer is what
-// the guest's Connect page draws. The token is withheld from the trail by
-// name. A guest is a person to the Device.
-func (i *Invites) join(w http.ResponseWriter, r *http.Request) error {
-	ctx := r.Context()
-	c := common.From(ctx)
-	// Another site cannot hand this browser a Connection of its choosing, as
-	// it cannot sign it in.
-	if o := r.Header.Get("Origin"); o != "" && o != common.Reached(r) {
-		return common.ErrCrossOrigin
-	}
-	// The join check's limiter, counted apart: guessing at join codes does
-	// not use up an address's guest links, nor the other way round.
-	if err := i.Limits.JoinIP.Take("guest:" + c.IP); err != nil {
-		return err
-	}
-	b, err := common.ParseBody(c.Body)
-	if err != nil {
-		return err
-	}
-	token, _ := b["token"].(string)
-	if len(token) > 100 {
-		token = ""
-	}
-	noLink := common.NotFound("Invite")
-	if token == "" {
-		return noLink
-	}
-	inv, err := data.GuestInviteOf(ctx, i.DB, common.SessionHash(token))
-	if err != nil {
-		return err
-	}
-	if inv == nil || inv.ID != r.PathValue("invite") || inv.DeviceID != r.PathValue("device") {
-		return noLink
-	}
-	// The row is the Device's, under the guest's name.
-	c.Trailed, c.DeviceID, c.ActorType, c.ActorName = true, inv.DeviceID, "guest", inv.Name
-	if inv.Ended.Valid {
-		return common.ExpiredOrUsed(http.StatusGone, "Invite")
-	}
-
-	// The browser that claimed it, back: the Connection it has is its own.
-	if had, err := r.Cookie(common.GuestCookieName); err == nil && had.Value != "" {
-		if v, err := url.PathUnescape(had.Value); err == nil {
-			id, err := data.GuestSessionID(ctx, i.DB, common.SessionHash(v), inv.ID, common.Now())
-			if err != nil {
-				return err
-			}
-			if id != "" {
-				c.SessionID = id
-				return i.drawn(w, r, inv)
-			}
-		}
-	}
-	// Claimed in the same statement that checks it, so two openings at once
-	// cannot both have it.
-	claimed, err := data.GuestInviteClaim(ctx, i.DB, inv.ID, common.Now())
-	if err != nil {
-		return err
-	}
-	if !claimed {
-		return common.ExpiredOrUsed(http.StatusGone, "Invite")
-	}
-
-	id, held := common.NewID("ses"), common.Secret(32)
-	now := common.Now()
-	var agent any
-	if ua := r.UserAgent(); ua != "" {
-		agent = ua
-	}
-	if err := data.GuestSessionCreate(ctx, i.DB, data.GuestSessionNew{
-		ID: id, TokenHash: common.SessionHash(held), IP: c.IP, UserAgent: agent,
-		CreatedAt: now, ExpiresAt: now + common.Days*86400, InviteID: inv.ID,
-	}); err != nil {
-		return err
-	}
-	c.SessionID = id
-	w.Header().Add("Set-Cookie", common.GuestCookie(held))
-	return i.drawn(w, r, inv)
-}
-
-// drawn is what a guest's Connect page draws itself with: the guest's name and
-// invite, the Device as the guest reads it, and the person levels of its
-// Policy, which are a guest's.
-func (i *Invites) drawn(w http.ResponseWriter, r *http.Request, inv *data.GuestInvite) error {
-	ctx := r.Context()
-	m, policy, err := guestDevice(ctx, i.DB, inv.DeviceID)
-	if err != nil {
-		return err
-	}
-	if m == nil {
-		return common.ExpiredOrUsed(http.StatusGone, "Invite")
-	}
-	m.Set("policy", policy)
-	return common.JSON(w, http.StatusOK, map[string]any{
-		"guest":  map[string]string{"invite_id": inv.ID, "name": inv.Name},
-		"device": m,
-	})
-}
-
-// guestDevice is the Device as a guest reads it, what it is called, what it
-// runs and whether it is there, and nothing written on its record, with the
-// person levels of its Policy; nil when it is gone.
-func guestDevice(ctx context.Context, db *sql.DB, deviceID string) (*common.Row, *common.Row, error) {
-	m, err := data.GuestDevice(ctx, db, deviceID)
-	if err != nil || m == nil {
-		return nil, nil, err
-	}
-	policyID, _ := m.String("policy_id")
-	// The Policy is read for its levels; the Device is answered without it.
-	n := len(m.Cols) - 1
-	m = &common.Row{Cols: m.Cols[:n], Vals: m.Vals[:n]}
-	var policy *common.Row
-	if policyID != "" {
-		if policy, err = data.GuestPolicy(ctx, db, policyID); err != nil {
-			return nil, nil, err
-		}
-	}
-	return m, policy, nil
 }

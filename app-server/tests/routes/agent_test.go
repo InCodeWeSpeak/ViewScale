@@ -34,24 +34,24 @@ func form(w *world, cookie, path string, v url.Values) *httptest.ResponseRecorde
 // code exchanged. It answers the client's id and the token's answer.
 func (w *world) signIn(scope string) (string, map[string]any) {
 	w.t.Helper()
-	reg := w.want(201, "", "", "POST", "/mcp/oauth/register", map[string]any{"client_name": "An app", "redirect_uris": []string{"http://127.0.0.1:53999/callback"}})
+	reg := w.want(201, "", "", "POST", "/api/mcp/oauth/register", map[string]any{"client_name": "An app", "redirect_uris": []string{"http://127.0.0.1:53999/callback"}})
 	client := reg["client_id"].(string)
 	sum := sha256.Sum256([]byte(verifier))
 	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
-	resource := origin + "/mcp"
+	resource := origin + "/api/mcp"
 	q := url.Values{"client_id": {client}, "redirect_uri": {"http://127.0.0.1:61000/callback"}, "scope": {scope}, "state": {"st"},
 		"code_challenge": {challenge}, "code_challenge_method": {"S256"}, "resource": {resource}}
 
 	// Signed out, the consent screen sends the person to sign in, on this
 	// site, and back.
-	r := httptest.NewRequest("GET", "/mcp/oauth/authorize?"+q.Encode(), nil)
+	r := httptest.NewRequest("GET", "/api/mcp/oauth/authorize?"+q.Encode(), nil)
 	r.Host = host
 	rec := httptest.NewRecorder()
 	w.h.ServeHTTP(rec, r)
-	if loc := rec.Header().Get("Location"); rec.Code != 302 || !strings.HasPrefix(loc, "/login?next=%2Fmcp%2Foauth%2Fauthorize") {
+	if loc := rec.Header().Get("Location"); rec.Code != 302 || !strings.HasPrefix(loc, "/web/login?next=%2Fapi%2Fmcp%2Foauth%2Fauthorize") {
 		w.t.Fatalf("signed out: %d %q", rec.Code, loc)
 	}
-	r = httptest.NewRequest("GET", "/mcp/oauth/authorize?"+q.Encode(), nil)
+	r = httptest.NewRequest("GET", "/api/mcp/oauth/authorize?"+q.Encode(), nil)
 	r.Host = host
 	r.Header.Set("Cookie", w.cookies[w.owner])
 	rec = httptest.NewRecorder()
@@ -61,7 +61,7 @@ func (w *world) signIn(scope string) (string, map[string]any) {
 	}
 
 	q.Set("decision", "allow")
-	rec = form(w, w.cookies[w.owner], "/mcp/oauth/authorize", q)
+	rec = form(w, w.cookies[w.owner], "/api/mcp/oauth/authorize", q)
 	to, err := url.Parse(rec.Header().Get("Location"))
 	if rec.Code != 302 || err != nil || to.Query().Get("state") != "st" {
 		w.t.Fatalf("approved: %d %q", rec.Code, rec.Header().Get("Location"))
@@ -69,14 +69,14 @@ func (w *world) signIn(scope string) (string, map[string]any) {
 	code := to.Query().Get("code")
 	exchange := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "client_id": {client},
 		"redirect_uri": {"http://127.0.0.1:61000/callback"}, "code_verifier": {verifier}}
-	rec = form(w, "", "/mcp/oauth/token", exchange)
+	rec = form(w, "", "/api/mcp/oauth/token", exchange)
 	var token map[string]any
 	json.Unmarshal(rec.Body.Bytes(), &token)
 	if rec.Code != 200 || token["access_token"] == nil {
 		w.t.Fatalf("exchanged: %d %s", rec.Code, rec.Body)
 	}
 	// A code answered twice is not a code.
-	if again := form(w, "", "/mcp/oauth/token", exchange); again.Code != 400 {
+	if again := form(w, "", "/api/mcp/oauth/token", exchange); again.Code != 400 {
 		w.t.Fatalf("a code spent twice: %d", again.Code)
 	}
 	return client, token
@@ -86,7 +86,7 @@ func (w *world) signIn(scope string) (string, map[string]any) {
 func (w *world) rpc(token, window string, body map[string]any) (*httptest.ResponseRecorder, map[string]any) {
 	w.t.Helper()
 	b, _ := json.Marshal(body)
-	r := httptest.NewRequest("POST", "/mcp", bytes.NewReader(b))
+	r := httptest.NewRequest("POST", "/api/mcp", bytes.NewReader(b))
 	r.Header.Set("Authorization", "Bearer "+token)
 	if window != "" {
 		r.Header.Set("Mcp-Session-Id", window)
@@ -132,13 +132,13 @@ func TestOAuthAndItsTokens(t *testing.T) {
 
 	// Refreshing gives a new pair, and the old refresh token is spent.
 	refresh := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {token["refresh_token"].(string)}}
-	rec := form(w, "", "/mcp/oauth/token", refresh)
+	rec := form(w, "", "/api/mcp/oauth/token", refresh)
 	var next map[string]any
 	json.Unmarshal(rec.Body.Bytes(), &next)
 	if rec.Code != 200 || next["access_token"] == access {
 		t.Fatalf("refreshed: %d %s", rec.Code, rec.Body)
 	}
-	if again := form(w, "", "/mcp/oauth/token", refresh); again.Code != 400 {
+	if again := form(w, "", "/api/mcp/oauth/token", refresh); again.Code != 400 {
 		t.Fatalf("a refresh token used twice: %d", again.Code)
 	}
 	if old, _ := w.rpc(access, "", map[string]any{"id": 1, "method": "initialize"}); old.Code != 401 {
@@ -147,7 +147,7 @@ func TestOAuthAndItsTokens(t *testing.T) {
 
 	// Revoked, the Session is what ends: the token stops with it.
 	fresh := next["access_token"].(string)
-	if rec := form(w, "", "/mcp/oauth/revoke", url.Values{"token": {next["refresh_token"].(string)}}); rec.Code != 200 {
+	if rec := form(w, "", "/api/mcp/oauth/revoke", url.Values{"token": {next["refresh_token"].(string)}}); rec.Code != 200 {
 		t.Fatalf("revoked: %d", rec.Code)
 	}
 	if gone, _ := w.rpc(fresh, "", map[string]any{"id": 1, "method": "initialize"}); gone.Code != 401 || !strings.Contains(gone.Header().Get("WWW-Authenticate"), "resource_metadata=") {
@@ -157,21 +157,21 @@ func TestOAuthAndItsTokens(t *testing.T) {
 
 func TestAWrongVerifierGetsNothing(t *testing.T) {
 	w := newWorld(t)
-	reg := w.want(201, "", "", "POST", "/mcp/oauth/register", map[string]any{"redirect_uris": []string{"https://app.example/cb"}})
+	reg := w.want(201, "", "", "POST", "/api/mcp/oauth/register", map[string]any{"redirect_uris": []string{"https://app.example/cb"}})
 	client := reg["client_id"].(string)
 	sum := sha256.Sum256([]byte(verifier))
 	v := url.Values{"client_id": {client}, "redirect_uri": {"https://app.example/cb"}, "scope": {"devices:read"}, "decision": {"allow"},
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"}}
-	rec := form(w, w.cookies[w.owner], "/mcp/oauth/authorize", v)
+	rec := form(w, w.cookies[w.owner], "/api/mcp/oauth/authorize", v)
 	to, _ := url.Parse(rec.Header().Get("Location"))
-	bad := form(w, "", "/mcp/oauth/token", url.Values{"grant_type": {"authorization_code"}, "code": {to.Query().Get("code")}, "client_id": {client},
+	bad := form(w, "", "/api/mcp/oauth/token", url.Values{"grant_type": {"authorization_code"}, "code": {to.Query().Get("code")}, "client_id": {client},
 		"redirect_uri": {"https://app.example/cb"}, "code_verifier": {"wrong"}})
 	if bad.Code != 400 || !strings.Contains(bad.Body.String(), "code_verifier does not match code_challenge.") {
 		t.Fatalf("%d %s", bad.Code, bad.Body)
 	}
 	// A redirect nobody registered is refused before anything is shown.
 	v.Set("redirect_uri", "https://evil.example/cb")
-	if rec := form(w, w.cookies[w.owner], "/mcp/oauth/authorize", v); rec.Code != 400 {
+	if rec := form(w, w.cookies[w.owner], "/api/mcp/oauth/authorize", v); rec.Code != 400 {
 		t.Fatalf("an unregistered redirect: %d", rec.Code)
 	}
 }
@@ -230,7 +230,7 @@ func TestToolsGoThroughTheRoutes(t *testing.T) {
 		t.Fatalf("group: %v", made)
 	}
 	var payload string
-	w.db.QueryRow("SELECT payload FROM audit WHERE path LIKE '%/mcp' ORDER BY id DESC LIMIT 1").Scan(&payload)
+	w.db.QueryRow("SELECT payload FROM audit WHERE path LIKE '%/api/mcp' ORDER BY id DESC LIMIT 1").Scan(&payload)
 	if !strings.Contains(payload, `"tool":"groups_create"`) || strings.Contains(payload, "secret words") {
 		t.Fatalf("the trail keeps %q", payload)
 	}
@@ -280,7 +280,7 @@ func TestToolsGoThroughTheRoutes(t *testing.T) {
 	}
 
 	// Ending the window ends it.
-	r := httptest.NewRequest(http.MethodDelete, "/mcp", nil)
+	r := httptest.NewRequest(http.MethodDelete, "/api/mcp", nil)
 	r.Header.Set("Authorization", "Bearer "+access)
 	r.Header.Set("Mcp-Session-Id", win)
 	rec := httptest.NewRecorder()
@@ -417,7 +417,7 @@ func TestAConnectOutlastsItsCaller(t *testing.T) {
 	w.tool(access, win, "instructions_list", map[string]any{"device": id})
 	body, _ := json.Marshal(map[string]any{"id": 2, "method": "tools/call", "params": map[string]any{"name": "connect", "arguments": map[string]any{"device": id}}})
 	ctx, cancel := context.WithCancel(context.Background())
-	r := httptest.NewRequest("POST", "/mcp", bytes.NewReader(body)).WithContext(ctx)
+	r := httptest.NewRequest("POST", "/api/mcp", bytes.NewReader(body)).WithContext(ctx)
 	r.Header.Set("Authorization", "Bearer "+access)
 	r.Header.Set("Mcp-Session-Id", win)
 	done := make(chan struct{})
@@ -437,7 +437,7 @@ func TestAConnectOutlastsItsCaller(t *testing.T) {
 	if held.String != open.Params["channel_id"] {
 		t.Fatalf("the window holds %q, the Device opened %v", held.String, open.Params["channel_id"])
 	}
-	form(w, "", "/mcp/oauth/revoke", url.Values{"token": {access}})
+	form(w, "", "/api/mcp/oauth/revoke", url.Values{"token": {access}})
 	if c := d.next("channel.close"); c.Params["channel_id"] != open.Params["channel_id"] {
 		t.Fatalf("the Device was told %+v", c)
 	}

@@ -15,7 +15,6 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -151,7 +150,7 @@ func (s *Server) admit(w http.ResponseWriter, r *http.Request, c *common.Call, p
 	if !common.Addressed(r) {
 		return common.MustBe("Request path", "a valid path")
 	}
-	own := len(parts) > 0 && slices.Contains([]string{"api", "oauth", "daemon", "mcp"}, parts[0])
+	own := len(parts) > 0 && parts[0] == "api"
 
 	// A Session cookie crosses sites, so a framed page can use it. A request
 	// carrying one from another site, as a form, a fetch or a socket some
@@ -289,9 +288,9 @@ func unescaped(parts []string) []string {
 	return out
 }
 
-// agentCall is the agent endpoint, /mcp.
+// agentCall is the agent endpoint, /api/mcp.
 func agentCall(parts []string) bool {
-	return len(parts) == 1 && parts[0] == "mcp"
+	return len(parts) == 2 && parts[0] == "api" && parts[1] == "mcp"
 }
 
 // framable is whether any site may show the page in a frame: the Connect
@@ -301,13 +300,16 @@ func agentCall(parts []string) bool {
 // Session: the cookie is Partitioned, kept apart for each site a frame is
 // on.
 func framable(parts []string) bool {
+	if len(parts) < 2 || parts[0] != "web" {
+		return false
+	}
 	switch len(parts) {
-	case 1:
-		return parts[0] == "login"
 	case 2:
-		return parts[0] == "connect"
-	case 4:
-		return parts[0] == "guest"
+		return parts[1] == "login"
+	case 3:
+		return parts[1] == "connect"
+	case 5:
+		return parts[1] == "guest"
 	}
 	return false
 }
@@ -412,10 +414,19 @@ func (s *Server) routes() {
 	agents.Register(s.Handle)
 	s.agent = &MCP{DB: s.db, Hub: s.hub, Connect: gate, Mux: s.mux, Log: s.log}
 	s.agent.Register(s.Handle)
-	(&Invites{DB: s.db, Hub: s.hub, Limits: s.limits}).Register(s.Handle)
-	for _, p := range []string{"/api", "/api/", "/oauth", "/oauth/", "/mcp/"} {
-		s.Handle(p, func(http.ResponseWriter, *http.Request) error { return noRoute })
-	}
+	(&Invites{DB: s.db, Hub: s.hub}).Register(s.Handle)
+	(&Guests{DB: s.db, Hub: s.hub, Limits: s.limits, Connect: gate}).Register(s.Handle)
+	// The daemon's builds, its manifest and its join scripts are files, served
+	// as the web app's are. Matched here rather than as a route of their own,
+	// which /api/daemon/{device}/connect would overlap.
+	s.Handle("/api", func(http.ResponseWriter, *http.Request) error { return noRoute })
+	s.Handle("/api/", func(w http.ResponseWriter, r *http.Request) error {
+		if strings.HasPrefix(r.URL.Path, "/api/daemon/downloads/") {
+			s.site.ServeHTTP(w, original(r))
+			return nil
+		}
+		return noRoute
+	})
 
 	// What an agent's client that looks only at the root reads before it
 	// registers itself.
@@ -428,9 +439,18 @@ func (s *Server) routes() {
 		})
 	}
 
-	// The bare address is the sign-in for somebody signed out, and Devices
-	// once signed in.
+	// The bare address is the web app's.
 	s.Handle("GET /{$}", func(w http.ResponseWriter, r *http.Request) error {
+		http.Redirect(w, r, common.Web+"/", http.StatusTemporaryRedirect)
+		return nil
+	})
+	// The web app's own address, /web/, is the sign-in for somebody signed
+	// out, and Devices once signed in. The routes see it without its slash.
+	s.Handle("GET /web", func(w http.ResponseWriter, r *http.Request) error {
+		if original(r).URL.Path != common.Web+"/" {
+			http.Redirect(w, r, common.Web+"/", http.StatusTemporaryRedirect)
+			return nil
+		}
 		_, err := common.Person(r.Context(), s.db, r)
 		if err != nil && !errors.Is(err, common.ErrSignIn) {
 			s.log.Error("signed in?", "err", err)
@@ -444,15 +464,16 @@ func (s *Server) routes() {
 	// A Device's Connect page, and a guest link, which is the Connect page
 	// too; and each section of the console, with a record open or not, on
 	// one of its tabs or not.
-	s.Handle("GET /connect/{device}", s.page("/connect"))
-	s.Handle("GET /guest/{device}/{invite}/{secret}", s.page("/connect"))
+	s.Handle("GET /web/connect/{device}", s.page("/connect"))
+	s.Handle("GET /web/guest/{device}/{invite}/{secret}", s.page("/connect"))
 	for _, name := range common.Sections {
 		h := s.sectionPage()
-		s.Handle("/"+name, h)
-		s.Handle("/"+name+"/{id}", h)
+		at := common.Web + "/" + name
+		s.Handle(at, h)
+		s.Handle(at+"/{id}", h)
 		for _, tab := range common.Tabs[name] {
-			s.Handle("/"+name+"/"+tab, h)
-			s.Handle("/"+name+"/"+tab+"/{id}", h)
+			s.Handle(at+"/"+tab, h)
+			s.Handle(at+"/"+tab+"/{id}", h)
 		}
 	}
 

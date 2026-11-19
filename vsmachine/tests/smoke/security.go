@@ -275,7 +275,7 @@ func securitySuite(s *session) {
 	})
 
 	check(suite, "manifest.sig verifies against the app server's public key", func() error {
-		pub, err := fetch("/daemon/downloads/server_public_key.pub")
+		pub, err := fetch("/api/daemon/downloads/server_public_key.pub")
 		if err != nil {
 			return err
 		}
@@ -283,11 +283,11 @@ func securitySuite(s *session) {
 		if err != nil || len(key) != ed25519.PublicKeySize {
 			return errors.New("the server public key does not read")
 		}
-		body, err := fetch("/daemon/downloads/manifest.json")
+		body, err := fetch("/api/daemon/downloads/manifest.json")
 		if err != nil {
 			return err
 		}
-		sig, err := fetch("/daemon/downloads/manifest.sig")
+		sig, err := fetch("/api/daemon/downloads/manifest.sig")
 		if err != nil {
 			return err
 		}
@@ -326,7 +326,7 @@ func securitySuite(s *session) {
 	// The pages say who may frame them and how to read them; the API's
 	// answers are JSON and say so. Neither is handed to another site.
 	check(suite, "security headers on pages and API answers, and no CORS for another site", func() error {
-		for _, page := range []string{"/", "/join", "/devices", "/login", "/js/app.js"} {
+		for _, page := range []string{"/", "/web/", "/web/join", "/web/devices", "/web/login", "/web/js/app.js"} {
 			res, err := web.Get(*appServer + page)
 			if err != nil {
 				return err
@@ -339,7 +339,7 @@ func securitySuite(s *session) {
 		}
 		evil := "https://evil.example"
 		var bare []string
-		for _, p := range []string{"/api/members?user_id=me", "/api/devices", "/api/sign-in", "/mcp/oauth/register"} {
+		for _, p := range []string{"/api/members?user_id=me", "/api/devices", "/api/sign-in", "/api/mcp/oauth/register"} {
 			got, err := caller{who: "nobody"}.do("GET", p, nil, "Origin", evil)
 			if err != nil {
 				return err
@@ -374,21 +374,23 @@ func securitySuite(s *session) {
 		escaped := url.PathEscape(marker)
 		q := url.QueryEscape(marker)
 		for _, p := range []string{
-			"/login?next=" + q + "&email=" + q,
-			"/connect/" + escaped,
-			"/guest/mch_smokenone00/inv_smokenone00/" + escaped,
-			"/join?code=" + q,
-			"/daemon/downloads/join.sh?code=" + q,
-			"/daemon/downloads/join.ps1?code=" + q,
+			"/web/login?next=" + q + "&email=" + q,
+			"/web/connect/" + escaped,
+			"/web/guest/mch_smokenone00/inv_smokenone00/" + escaped,
+			"/web/join?code=" + q,
+			"/api/daemon/downloads/join.sh?code=" + q,
+			"/api/daemon/downloads/join.ps1?code=" + q,
 			"/" + escaped,
+			"/web/" + escaped,
 			"/api/" + escaped,
+			"/api/guests/" + escaped,
 			"/api/devices?" + q + "=1",
 			"/api/devices?sort=" + q,
 			"/api/devices/" + escaped + "/connect",
 			"/api/sign-in?" + q + "=1",
-			"/mcp/oauth/authorize?client_id=" + q + "&redirect_uri=" + q + "&state=" + q,
+			"/api/mcp/oauth/authorize?client_id=" + q + "&redirect_uri=" + q + "&state=" + q,
 			"/api/sign-in/" + escaped,
-			"/.well-known/" + escaped + "/mcp",
+			"/.well-known/" + escaped + "/api/mcp",
 		} {
 			got, err := s.do("GET", p, nil)
 			if err != nil {
@@ -430,19 +432,19 @@ func securitySuite(s *session) {
 		// The client seeded for the run takes one loopback redirect.
 		ask := url.Values{"client_id": {s.seed.client}, "redirect_uri": {"http://127.0.0.1:53999/callback"}, "response_type": {"code"},
 			"code_challenge": {"smoke"}, "code_challenge_method": {"S256"}, "state": {"smoke"},
-			"resource": {*appServer + "/mcp"}}
-		res, err := noFollow.Get(*appServer + "/mcp/oauth/authorize?" + ask.Encode())
+			"resource": {*appServer + "/api/mcp"}}
+		res, err := noFollow.Get(*appServer + "/api/mcp/oauth/authorize?" + ask.Encode())
 		if err != nil {
 			return err
 		}
 		res.Body.Close()
 		where := res.Header.Get("Location")
-		prefix := "/login?next="
+		prefix := "/web/login?next="
 		if res.StatusCode != 302 || !strings.HasPrefix(where, prefix) {
 			return fmt.Errorf("the consent screen signed out answered %d to %q", res.StatusCode, where)
 		}
 		next, _ := url.QueryUnescape(strings.TrimPrefix(where, prefix))
-		if !strings.HasPrefix(next, "/mcp/oauth/authorize?") || strings.HasPrefix(next, "//") || strings.Contains(next, `\`) {
+		if !strings.HasPrefix(next, "/api/mcp/oauth/authorize?") || strings.HasPrefix(next, "//") || strings.Contains(next, `\`) {
 			return fmt.Errorf("next is %q", next)
 		}
 		return nil

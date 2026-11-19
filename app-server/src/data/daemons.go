@@ -1,4 +1,4 @@
-// Daemons: the statements behind /daemon: a Device's daemon joining and
+// Daemons: the statements behind /api/daemon: a Device's daemon joining and
 // staying connected.
 
 package data

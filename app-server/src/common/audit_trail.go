@@ -199,9 +199,9 @@ func PayloadOf(c *Call) (*string, bool) {
 // something the agent wrote, and not kept.
 var named = regexp.MustCompile(`^[a-z_]{1,40}$`)
 
-// agentCall is the agent endpoint, /mcp, matched on the whole path.
+// agentCall is the agent endpoint, /api/mcp, matched on the whole path.
 func agentCall(parts []string) bool {
-	return len(parts) == 1 && parts[0] == "mcp"
+	return len(parts) == 2 && parts[0] == "api" && parts[1] == "mcp"
 }
 
 // DeviceIn is the Device a path names: /.../devices/mch_...

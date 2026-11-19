@@ -16,7 +16,7 @@ import (
 func appServerSuite(s *session) {
 	const suite = "app-server"
 
-	for _, page := range []string{"/", "/login", "/join", "/js/app.js", "/js/connect.js", "/js/common.js", "/css/common.css", "/css/connect.css"} {
+	for _, page := range []string{"/", "/web/", "/web/login", "/web/join", "/web/js/app.js", "/web/js/connect.js", "/web/js/common.js", "/web/css/common.css", "/web/css/connect.css", "/web/licenses.txt"} {
 		check(suite, "page "+page, func() error {
 			res, err := web.Get(*appServer + page)
 			if err != nil {
@@ -31,7 +31,7 @@ func appServerSuite(s *session) {
 	}
 
 	// Signed in nowhere, the bare address is the sign-in, not the join page:
-	// /join is the address read out at a computer joining.
+	// /web/join is the address read out at a computer joining.
 	check(suite, "the bare address, signed out, is the sign-in", func() error {
 		res, err := web.Get(*appServer + "/")
 		if err != nil {
@@ -45,12 +45,12 @@ func appServerSuite(s *session) {
 		return nil
 	})
 
-	// Each page is its own file, loading its scripts from /js.
+	// Each page is its own file, loading its scripts from /web/js.
 	for page, script := range map[string]string{
-		"/devices":          `src="/js/devices.js"`,
-		"/team/connections": `src="/js/connections.js"`,
-		"/login":            `src="/js/common.js"`,
-		"/connect/mch_x1":   `src="/js/connect.js"`,
+		"/web/devices":          `src="/web/js/devices.js"`,
+		"/web/team/connections": `src="/web/js/connections.js"`,
+		"/web/login":            `src="/web/js/common.js"`,
+		"/web/connect/mch_x1":   `src="/web/js/connect.js"`,
 	} {
 		check(suite, "page "+page, func() error {
 			res, err := web.Get(*appServer + page)
@@ -72,12 +72,12 @@ func appServerSuite(s *session) {
 	// The agent endpoint: refused without a token, saying where sign-in starts,
 	// and that says the endpoint is the resource.
 	check(suite, "the agent endpoint says where to sign in", func() error {
-		res, err := web.Post(*appServer+"/mcp", "application/json", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+		res, err := web.Post(*appServer+"/api/mcp", "application/json", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 		if err != nil {
 			return err
 		}
 		res.Body.Close()
-		meta := *appServer + "/.well-known/oauth-protected-resource/mcp"
+		meta := *appServer + "/.well-known/oauth-protected-resource/api/mcp"
 		if got := res.Header.Get("WWW-Authenticate"); res.StatusCode != 401 || !strings.Contains(got, `resource_metadata="`+meta+`"`) {
 			return fmt.Errorf("answered %d, WWW-Authenticate %q", res.StatusCode, got)
 		}
@@ -91,7 +91,7 @@ func appServerSuite(s *session) {
 		}
 		json.NewDecoder(res.Body).Decode(&doc)
 		res.Body.Close()
-		if doc.Resource != *appServer+"/mcp" || len(doc.Servers) != 1 || doc.Servers[0] != *appServer+"/mcp" {
+		if doc.Resource != *appServer+"/api/mcp" || len(doc.Servers) != 1 || doc.Servers[0] != *appServer+"/api/mcp" {
 			return fmt.Errorf("the resource reads %+v", doc)
 		}
 		return nil
@@ -105,7 +105,7 @@ func appServerSuite(s *session) {
 		if m.Version == "" || len(m.Builds) == 0 {
 			return fmt.Errorf("manifest has version %q and %d builds", m.Version, len(m.Builds))
 		}
-		res, err := web.Get(*appServer + "/daemon/downloads/manifest.sig")
+		res, err := web.Get(*appServer + "/api/daemon/downloads/manifest.sig")
 		if err != nil {
 			return err
 		}
@@ -130,7 +130,7 @@ func appServerSuite(s *session) {
 	// Accounts are added by an Admin: the page offers nothing else, and an
 	// address nobody added is answered as any address is and made nothing.
 	check(suite, "the sign-in page has no Sign up", func() error {
-		res, err := web.Get(*appServer + "/login")
+		res, err := web.Get(*appServer + "/web/login")
 		if err != nil {
 			return err
 		}
@@ -510,7 +510,7 @@ func appServerSuite(s *session) {
 		}
 		code := joinCodeOf(temp["code"])
 		defer s.call("DELETE", "/api/join-codes/"+code, nil)
-		if err := daemon.refused(409, "A temporary code requires installed false.", "POST", "/daemon", join(code, true)); err != nil {
+		if err := daemon.refused(409, "A temporary code requires installed false.", "POST", "/api/daemon", join(code, true)); err != nil {
 			return err
 		}
 		found, err := s.want(200, "GET", "/api/join-codes?code="+code, nil)
@@ -526,7 +526,7 @@ func appServerSuite(s *session) {
 		}
 		permanent := joinCodeOf(perm["code"])
 		defer s.call("DELETE", "/api/join-codes/"+permanent, nil)
-		return daemon.refused(409, "A permanent code requires installed true.", "POST", "/daemon", join(permanent, false))
+		return daemon.refused(409, "A permanent code requires installed true.", "POST", "/api/daemon", join(permanent, false))
 	})
 
 	// A temporary session is listed with every other Device, marked; the mark
@@ -617,7 +617,7 @@ func appServerSuite(s *session) {
 			return fmt.Errorf("the key answered %d: %v", got, err)
 		}
 		// A key is a program's, not an agent's: the agent endpoint refuses it.
-		req, _ := http.NewRequest("POST", *appServer+"/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+		req, _ := http.NewRequest("POST", *appServer+"/api/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
 		req.Header.Set("Authorization", "Bearer "+fmt.Sprint(made["key"]))
 		req.Header.Set("Content-Type", "application/json")
 		res, err := web.Do(req)
@@ -645,9 +645,9 @@ func appServerSuite(s *session) {
 	// helpdesk can show a Device's screen; the console by none.
 	check(suite, "a page says who may frame it", func() error {
 		for page, want := range map[string]string{
-			"/devices":           "frame-ancestors 'none'",
-			"/connect/mch_smoke": "frame-ancestors *",
-			"/login":             "frame-ancestors *",
+			"/web/devices":           "frame-ancestors 'none'",
+			"/web/connect/mch_smoke": "frame-ancestors *",
+			"/web/login":             "frame-ancestors *",
 		} {
 			res, err := web.Get(*appServer + page)
 			if err != nil {
@@ -719,7 +719,7 @@ type release struct {
 
 func manifest() (release, error) {
 	var m release
-	res, err := web.Get(*appServer + "/daemon/downloads/manifest.json")
+	res, err := web.Get(*appServer + "/api/daemon/downloads/manifest.json")
 	if err != nil {
 		return m, err
 	}

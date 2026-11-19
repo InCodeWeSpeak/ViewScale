@@ -56,7 +56,7 @@ h2{font-size:var(--fs3);font-weight:600;margin:var(--s5) 0 var(--s3)}
 .btn[disabled]{opacity:.4;cursor:default}
 
 /* Sized to its own labels, never to whatever holds it. Without align-self, a
-   flex-column parent (a dialog's .mbody, .stack on /join) stretches this to
+   flex-column parent (a dialog's .mbody, .stack on /web/join) stretches this to
    the full column width by default -- and since nothing inside pushes back,
    all of the leftover space lands after the last label, which has no border
    between it and that space, so the last option alone reads as huge. */
@@ -68,7 +68,7 @@ h2{font-size:var(--fs3);font-weight:600;margin:var(--s5) 0 var(--s3)}
 .seg button.on{color:var(--fg);background:var(--band)}
 
 /* An OS picker, not a toolbar filter: it stands in for the icon-button row
-   next to it (Add Device, /join), so it takes the same full
+   next to it (Add Device, /web/join), so it takes the same full
    width and splits it evenly instead of hugging its own labels. */
 .seg.wide{display:flex;align-self:stretch;width:100%}
 .seg.wide button{flex:1;text-align:center}

@@ -32,7 +32,7 @@ func (w *world) joined(srv *httptest.Server) (string, ed25519.PrivateKey) {
 	w.t.Helper()
 	code := w.want(201, "", w.owner, "POST", w.path("/join-codes"), map[string]any{"kind": "permanent", "segment_id": w.segment(), "policy_id": w.policy()})["code"]
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	out := w.want(200, "", "", "POST", "/daemon", map[string]any{
+	out := w.want(200, "", "", "POST", "/api/daemon", map[string]any{
 		"code": code, "installed": true, "hostname": "desk", "os": "linux", "arch": "amd64", "publicKey": b64.EncodeToString(pub),
 	})
 	return out["deviceId"].(string), priv
@@ -54,7 +54,7 @@ func connectDaemon(t *testing.T, srv *httptest.Server, id string, key ed25519.Pr
 	h.Set("X-Device-Time", at)
 	h.Set("X-Device-Signature", b64.EncodeToString(ed25519.Sign(key, []byte("viewscale-connect-1\n"+id+"\n"+at))))
 	h.Set("X-Device-Facts", b64.EncodeToString(facts))
-	c, res, err := dial(t, srv, "/daemon/"+id+"/connect", h)
+	c, res, err := dial(t, srv, "/api/daemon/"+id+"/connect", h)
 	if err != nil {
 		return nil, res, err
 	}
@@ -318,7 +318,7 @@ func TestDeviceIsGivenTheServerPublicKey(t *testing.T) {
 	defer srv.Close()
 	code := w.want(201, "", w.owner, "POST", w.path("/join-codes"), map[string]any{"kind": "permanent", "segment_id": w.segment(), "policy_id": w.policy()})["code"]
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	out := w.want(200, "", "", "POST", "/daemon", map[string]any{
+	out := w.want(200, "", "", "POST", "/api/daemon", map[string]any{
 		"code": code, "installed": true, "hostname": "desk", "os": "linux", "arch": "amd64", "publicKey": b64.EncodeToString(pub),
 	})
 	if out["serverPublicKey"] != w.release || w.release == "" {
@@ -508,15 +508,16 @@ func TestInviteEndsWithItsHost(t *testing.T) {
 	link := made["link"].(string)
 	token := link[strings.LastIndex(link, "/")+1:]
 	invite := made["id"].(string)
-	if want := "/guest/" + id + "/" + invite + "/" + token; !strings.HasSuffix(link, want) {
+	if want := "/web/guest/" + id + "/" + invite + "/" + token; !strings.HasSuffix(link, want) {
 		t.Fatalf("the link is %s", link)
 	}
-	join := w.path("/devices/" + id + "/invites/" + invite + "/join")
+	own := "/api/guests/" + invite
+	join := own + "/join"
 
 	// The link is joined once, for a Connection that reaches this one Device
 	// and nothing else; the token at another invite is no link.
 	wrong := httptest.NewRecorder()
-	w.h.ServeHTTP(wrong, httptest.NewRequest("POST", w.path("/devices/"+id+"/invites/inv_none/join"), strings.NewReader(`{"token":"`+token+`"}`)))
+	w.h.ServeHTTP(wrong, httptest.NewRequest("POST", "/api/guests/inv_none/join", strings.NewReader(`{"token":"`+token+`"}`)))
 	if wrong.Code != 404 {
 		t.Fatalf("another invite's path: %d %s", wrong.Code, wrong.Body)
 	}
@@ -532,8 +533,8 @@ func TestInviteEndsWithItsHost(t *testing.T) {
 	if again.Code != 410 || !strings.Contains(again.Body.String(), "Invite expired or used.") {
 		t.Fatalf("opened elsewhere: %d %s", again.Code, again.Body)
 	}
-	// Its own rows, through the lists: the Device, with its person levels,
-	// and its invite; nothing else.
+	// Its own read: the Device, with its person levels, and its invite;
+	// nothing else.
 	guestGet := func(path string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", path, nil)
 		r.Header.Set("Cookie", cookie)
@@ -541,25 +542,40 @@ func TestInviteEndsWithItsHost(t *testing.T) {
 		w.h.ServeHTTP(rec, r)
 		return rec
 	}
-	if drawn := guestGet(w.path("/devices?resolve=true&id=" + id)); drawn.Code != 200 || !strings.Contains(drawn.Body.String(), `"person_connect"`) ||
-		!strings.Contains(drawn.Body.String(), `"total":1`) || strings.Contains(drawn.Body.String(), "public_key") {
-		t.Fatalf("the Device read %d %s", drawn.Code, drawn.Body)
+	if drawn := guestGet(own); drawn.Code != 200 || !strings.Contains(drawn.Body.String(), `"person_connect"`) ||
+		!strings.Contains(drawn.Body.String(), `"id":"`+id+`"`) || !strings.Contains(drawn.Body.String(), `"name":"Pat"`) ||
+		strings.Contains(drawn.Body.String(), "public_key") {
+		t.Fatalf("the guest's read %d %s", drawn.Code, drawn.Body)
 	}
-	if mine := guestGet(w.path("/devices/" + id + "/invites")); mine.Code != 200 || !strings.Contains(mine.Body.String(), `"name":"Pat"`) || !strings.Contains(mine.Body.String(), `"total":1`) {
-		t.Fatalf("the invite read %d %s", mine.Code, mine.Body)
+	if other := guestGet("/api/guests/inv_other"); other.Code != 404 {
+		t.Fatalf("another invite read %d %s", other.Code, other.Body)
 	}
-	if other := guestGet(w.path("/devices?id=mch_other")); other.Code != 200 || !strings.Contains(other.Body.String(), `"total":0`) {
-		t.Fatalf("another Device read %d %s", other.Code, other.Body)
+	// Its channel, at its own invite and nowhere else, opens on the Device as
+	// the guest. A member's channel route refuses it.
+	if _, res, err := dial(t, srv, "/api/guests/inv_other/connect?viewerKey=key", http.Header{"Cookie": {cookie}}); err == nil || res == nil || res.StatusCode != 404 {
+		t.Fatalf("another invite's channel: %v %v", res, err)
 	}
-	for _, path := range []string{"/members", "/segments", "/sessions", "/devices/mch_other/invites"} {
-		if console := guestGet(w.path(path)); console.Code != 401 && console.Code != 404 {
+	if _, res, err := dial(t, srv, w.path("/devices/"+id+"/connect")+"?viewerKey=key", http.Header{"Cookie": {cookie}}); err == nil || res == nil || res.StatusCode != 401 {
+		t.Fatalf("a member's channel route, as a guest: %v %v", res, err)
+	}
+	g, _, err := dial(t, srv, own+"/connect?viewerKey=key", http.Header{"Cookie": {cookie}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.CloseNow()
+	if opened := d.next("channel.open"); opened.Params["who"] != "Pat (guest)" || opened.Params["user_id"] != invite {
+		t.Fatalf("the guest's channel opened as %v", opened.Params)
+	}
+	// Every route outside /api/guests refuses a guest's Connection.
+	for _, path := range []string{"/devices?id=" + id, "/devices/" + id + "/invites", "/members", "/segments", "/sessions", "/devices/mch_other/invites"} {
+		if console := guestGet(w.path(path)); console.Code != 401 {
 			t.Fatalf("a guest read %s: %d %s", path, console.Code, console.Body)
 		}
 	}
 
 	// Remove ends it, and the guest's Connection with it.
 	w.want(204, "", w.owner, "DELETE", w.path("/devices/"+id+"/invites/"+made["id"].(string)), nil)
-	if ended := guestGet(w.path("/devices?id=" + id)); ended.Code != 410 {
+	if ended := guestGet(own); ended.Code != 410 {
 		t.Fatalf("an ended invite: %d %s", ended.Code, ended.Body)
 	}
 }
@@ -616,11 +632,11 @@ func TestASessionCannotCallItselfInstalled(t *testing.T) {
 	defer srv.Close()
 	code := w.want(201, "", w.owner, "POST", w.path("/join-codes"), map[string]any{"segment_id": w.segment(), "policy_id": w.policy()})["code"]
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	id := w.want(200, "", "", "POST", "/daemon", map[string]any{
+	id := w.want(200, "", "", "POST", "/api/daemon", map[string]any{
 		"code": code, "hostname": "desk", "os": "linux", "arch": "amd64", "publicKey": b64.EncodeToString(pub),
 	})["deviceId"].(string)
 	// A temporary code is spent: the second join finds it gone.
-	w.want(404, "Join code not found.", "", "POST", "/daemon", map[string]any{
+	w.want(404, "Join code not found.", "", "POST", "/api/daemon", map[string]any{
 		"code": code, "hostname": "desk", "os": "linux", "arch": "amd64", "publicKey": b64.EncodeToString(pub),
 	})
 	d, _, err := connectDaemon(t, srv, id, priv)

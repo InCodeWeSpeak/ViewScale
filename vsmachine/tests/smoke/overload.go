@@ -177,7 +177,7 @@ func overloadSuite(s *session) {
 			limited := rateLimited(r.path)
 			// A body read into memory is capped before anything else, on every
 			// route.
-			if write && !strings.HasSuffix(r.path, "/mcp") {
+			if write && !strings.HasSuffix(r.path, "/api/mcp") {
 				asks = append(asks, ask{r.method, path, "oversized", oversized, nil, true})
 			}
 			if limited {
@@ -190,7 +190,7 @@ func overloadSuite(s *session) {
 			// A body of the wrong shape, on every route that reads one: a DELETE
 			// reads none, but for the one that asks for a name typed back.
 			readsBody := r.method == "POST" || r.method == "PATCH" || (r.method == "DELETE" && strings.HasSuffix(r.path, "/devices/{{deviceId}}"))
-			if readsBody && !strings.HasSuffix(r.path, "/mcp") && !strings.HasPrefix(r.path, "/mcp/") && !strings.HasPrefix(r.path, "/oauth/") {
+			if readsBody && !strings.HasSuffix(r.path, "/api/mcp") && !strings.HasPrefix(r.path, "/api/mcp/") {
 				asks = append(asks,
 					ask{r.method, path, "an array 10000 deep", deepArray, nil, true},
 					ask{r.method, path, "a list", "[]", nil, true},
@@ -224,7 +224,7 @@ func overloadSuite(s *session) {
 				}
 			}
 			// A verb the route does not take.
-			if !strings.HasSuffix(r.path, "/mcp") && !strings.HasPrefix(r.path, "/mcp/") && !strings.HasPrefix(r.path, "/oauth/") {
+			if !strings.HasSuffix(r.path, "/api/mcp") && !strings.HasPrefix(r.path, "/api/mcp/") {
 				asks = append(asks, ask{"PUT", path, "PUT", "{}", nil, true})
 			}
 		}
@@ -375,7 +375,7 @@ func judged(got answer, err error, refuse bool) string {
 // rateLimited is a route counted against a limit per address, which a sweep
 // would use up for everybody at this address.
 func rateLimited(path string) bool {
-	for _, p := range []string{"/api/sessions", "/mcp/oauth/register", "/daemon", "/api/join-codes/{{code}}"} {
+	for _, p := range []string{"/api/sessions", "/api/mcp/oauth/register", "/api/daemon", "/api/join-codes/{{code}}"} {
 		if path == p {
 			return true
 		}

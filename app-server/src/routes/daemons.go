@@ -1,4 +1,4 @@
-// Daemon: is /daemon: what a Device's daemon calls to join and
+// Daemon: is /api/daemon: what a Device's daemon calls to join and
 // to stay connected, named for the caller rather than for the Device it
 // becomes. Both sit outside the session check: the daemon has no cookie and,
 // at join, no id.
@@ -20,7 +20,7 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/app-server/src/data"
 )
 
-// Daemon is /daemon.
+// Daemon is /api/daemon.
 type Daemon struct {
 	DB     *sql.DB
 	Hub    *common.Hub
@@ -34,13 +34,13 @@ type Daemon struct {
 
 // Register adds the routes.
 func (d *Daemon) Register(handle common.Handle) {
-	handle("/daemon", func(w http.ResponseWriter, r *http.Request) error {
+	handle("/api/daemon", func(w http.ResponseWriter, r *http.Request) error {
 		if r.Method != http.MethodPost {
 			return daemonNoRoute
 		}
 		return d.join(w, r)
 	})
-	handle("/daemon/{device}/connect", func(w http.ResponseWriter, r *http.Request) error {
+	handle("/api/daemon/{device}/connect", func(w http.ResponseWriter, r *http.Request) error {
 		if r.Method != http.MethodGet {
 			return daemonNoRoute
 		}

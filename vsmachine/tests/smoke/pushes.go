@@ -192,7 +192,7 @@ func (m *fakeDevice) dial() error {
 	h.Set("X-Device-Facts", wire.B64.EncodeToString(facts))
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	conn, _, err := ws.Dial(ctx, strings.Replace(*appServer, "http", "ws", 1)+"/daemon/"+url.PathEscape(m.id)+"/connect", h)
+	conn, _, err := ws.Dial(ctx, strings.Replace(*appServer, "http", "ws", 1)+"/api/daemon/"+url.PathEscape(m.id)+"/connect", h)
 	if err != nil {
 		return fmt.Errorf("connecting as the stand-in Device: %v", err)
 	}

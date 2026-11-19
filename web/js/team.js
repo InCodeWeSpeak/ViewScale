@@ -328,7 +328,7 @@ S.signin=()=>{
       under('sso',pickRow('Client ID',`<input id="setSsoClient" value="${esc(st.ssoClient)}" ${off}>`)),
       under('sso',pickRow('Client Secret',`<input id="setSsoSecret" type="password" autocomplete="off"
         placeholder="${st.ssoClient?'Unchanged':''}" ${off}>`)),
-      under('sso',fact('Redirect URI',`<span class="code mono">${esc(location.origin+'/oauth/callback')}</span>`))),
+      under('sso',fact('Redirect URI',`<span class="code mono">${esc(location.origin+'/api/sign-in/sso/callback')}</span>`))),
     'saveSignIn()');
 };
 // 2FA first: a change of method signs out every Session opened the other way,

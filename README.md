@@ -46,26 +46,26 @@ Each device keeps its own folder: `/var/lib/viewscale/<id>/` on Linux, `%Program
 | Feature | Routes |
 | --- | --- |
 | App Server | `/*` |
-| Sign-in | `/login`, `/api/sign-in*`, `/oauth/callback` (SSO) |
-| Devices | `/daemon/*` |
-| MCP clients | `/mcp/*`, `/.well-known/*` |
-| Guest invites | `/guest/*`, `/api/devices*`, `/js/*`, `/css/*` |
+| Web | `/web/*` |
+| Devices | `/api/daemon/*` |
+| MCP clients | `/api/mcp/*`, `/.well-known/*` |
+| Guest invites | `/api/guests/*` |
 
 ### Example: Cloudflare Access with Remote Devices
 
-Require a sign-in on the core route, or restrict it to your network or VPN:
+Require a sign-in on the API, or restrict it to your network or VPN. `/web/*` holds no data and stays open:
 
 | Feature | Restrict |
 | --- | --- |
-| App Server | `/*` |
+| App Server | `/api/*` |
 
 Then bypass only the features used from outside:
 
 | Feature | Bypass |
 | --- | --- |
-| Devices | `/daemon/*` |
-| MCP clients | `/mcp/*`, `/.well-known/*` |
-| Guest invites | `/guest/*`, `/api/devices*`, `/js/*`, `/css/*` |
+| Devices | `/api/daemon/*` |
+| MCP clients | `/api/mcp/*`, `/.well-known/*` |
+| Guest invites | `/api/guests/*` |
 
 ## License
 

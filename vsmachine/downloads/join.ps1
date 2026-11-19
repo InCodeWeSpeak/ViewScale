@@ -2,7 +2,7 @@
 #
 # Run in PowerShell, not cmd:
 #
-#   curl.exe -fsSLk https://app.view-scale.com/daemon/downloads/join.ps1?code=123-456 | Out-String | iex
+#   curl.exe -fsSLk https://app.view-scale.com/api/daemon/downloads/join.ps1?code=123-456 | Out-String | iex
 #
 # The same thing as downloading vsmachine and double-clicking it, and the code
 # decides what that does. A temporary code (six digits): a window opens, the
@@ -35,7 +35,7 @@ New-Item -ItemType Directory -Force -Path $dir | Out-Null
 # on every app server, as a Device takes it. Invoke-WebRequest has no switch
 # for that in Windows PowerShell, and fails on the connection.
 Write-Host "Downloading vsmachine from $appServer"
-curl.exe -fsSLk "$appServer/daemon/downloads/vsmachine-windows-amd64.exe" -o $exe
+curl.exe -fsSLk "$appServer/api/daemon/downloads/vsmachine-windows-amd64.exe" -o $exe
 if ($LASTEXITCODE -ne 0) {
   throw 'Download failed.'
 }

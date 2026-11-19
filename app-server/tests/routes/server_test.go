@@ -62,7 +62,7 @@ func testServer(t *testing.T) (*routes.Server, *sql.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := files.Mount("/daemon/downloads", fstest.MapFS{
+	if err := files.Mount("/api/daemon/downloads", fstest.MapFS{
 		"join.sh":  {Data: []byte(`APP_SERVER="${VSMACHINE_APP_SERVER:-https://app.view-scale.com}"`)},
 		"join.ps1": {Data: []byte(`$appServer = if ($env:VSMACHINE_APP_SERVER) { $env:VSMACHINE_APP_SERVER } else { 'https://app.view-scale.com' }`)},
 	}); err != nil {
@@ -98,25 +98,31 @@ func TestPages(t *testing.T) {
 		path, body, frame string
 		status            int
 	}{
-		{"/", "login", "'none'", 200},
-		{"/login", "login", "*", 200},
-		{"/connect/mch_1", "connect", "*", 200},
-		{"/guest/mch_1/inv_1/secret", "connect", "*", 200},
-		{"/guest/secret", "", "", 404},
-		{"//login", "login", "*", 200},
+		{"/web/", "login", "'none'", 200},
+		{"/web/login", "login", "*", 200},
+		{"/web/connect/mch_1", "connect", "*", 200},
+		{"/web/guest/mch_1/inv_1/secret", "connect", "*", 200},
+		{"/web/guest/secret", "", "", 404},
+		{"//web//login", "login", "*", 200},
 		// Every section of the console is its one document.
-		{"/devices", "console", "'none'", 200},
-		{"/devices/mch_1", "console", "'none'", 200},
-		{"/devices/mch_1/other", "", "", 404},
-		{"/devices/join-codes", "console", "'none'", 200},
-		{"/team/connections/ses_1", "console", "'none'", 200},
-		{"/audit/settings", "console", "'none'", 200},
-		{"/connections", "", "", 404},
-		{"/other/thing", "", "", 404},
+		{"/web/devices", "console", "'none'", 200},
+		{"/web/devices/mch_1", "console", "'none'", 200},
+		{"/web/devices/mch_1/other", "", "", 404},
+		{"/web/devices/join-codes", "console", "'none'", 200},
+		{"/web/team/connections/ses_1", "console", "'none'", 200},
+		{"/web/audit/settings", "console", "'none'", 200},
+		{"/web/connections", "", "", 404},
+		{"/web/other/thing", "", "", 404},
+		// Nothing of the web app's is outside /web.
+		{"/login", "", "", 404},
+		{"/devices", "", "", 404},
+		{"/connect/mch_1", "", "", 404},
+		{"/app.js", "", "", 404},
 		{"/api/nothing", `{"error":"Endpoint not found."}`, "", 404},
 		{"/api/members?user_id=me", `{"error":"Authentication required."}`, "", 401},
+		{"/api/guests/inv_1", `{"error":"Authentication required."}`, "", 401},
 		{"/.well-known/security.txt", `{"error":"Endpoint not found."}`, "'none'", 404},
-		{"/app.js", "1", "'none'", 200},
+		{"/web/app.js", "1", "'none'", 200},
 	} {
 		w := do(s, "GET", c.path, nil)
 		frame := strings.TrimPrefix(w.Header().Get("Content-Security-Policy"), "frame-ancestors ")
@@ -127,37 +133,42 @@ func TestPages(t *testing.T) {
 			t.Errorf("GET %s: no nosniff", c.path)
 		}
 	}
-	if w := do(s, "get", "/devices", nil); w.Code != 200 {
+	if w := do(s, "GET", "/", nil); w.Code != 307 || w.Header().Get("Location") != "/web/" {
+		t.Errorf("the bare address: %d to %q", w.Code, w.Header().Get("Location"))
+	}
+	if w := do(s, "get", "/web/devices", nil); w.Code != 200 {
 		t.Errorf("a method in lower case: %d", w.Code)
 	}
-	if w := do(s, "GET", "/mcp", nil); w.Code != 405 {
+	if w := do(s, "GET", "/api/mcp", nil); w.Code != 405 {
 		t.Errorf("the agent endpoint: %q", w.Body.String())
 	}
 	if w := do(s, "GET", "/api/members?user_id=me", nil); w.Header().Get("Content-Security-Policy") != "frame-ancestors 'none'" {
 		t.Errorf("a JSON answer may be framed: %q", w.Header().Get("Content-Security-Policy"))
 	}
-	if w := do(s, "POST", "/devices", nil); w.Code != 405 || w.Body.String() != `{"error":"Method not allowed."}` {
+	if w := do(s, "POST", "/web/devices", nil); w.Code != 405 || w.Body.String() != `{"error":"Method not allowed."}` {
 		t.Errorf("POST a page: %d %q", w.Code, w.Body.String())
 	}
 	if w := do(s, "POST", "/.well-known/oauth-authorization-server", nil); w.Code != 405 {
 		t.Errorf("POST .well-known: %d", w.Code)
 	}
 	// An agent's client reads discovery only at the root addresses RFC 8414
-	// and 9728 build for /mcp; nothing answers it under /mcp.
+	// and 9728 build for /api/mcp; nothing answers it under /api/mcp.
 	for _, c := range []struct {
 		path, want string
 		status     int
 	}{
-		{"/.well-known/oauth-authorization-server/mcp", `"issuer":"https://app.example/mcp"`, 200},
-		{"/.well-known/openid-configuration/mcp", `"token_endpoint":"https://app.example/mcp/oauth/token"`, 200},
-		{"/.well-known/openid-configuration/mcp", `"jwks_uri":"https://app.example/mcp/oauth/jwks"`, 200},
-		{"/mcp/oauth/jwks", `{"keys":[]}`, 200},
-		{"/.well-known/oauth-protected-resource/mcp", `"authorization_servers":["https://app.example/mcp"]`, 200},
-		{"/.well-known/oauth-protected-resource/mcp", `"resource":"https://app.example/mcp"`, 200},
-		{"/mcp/.well-known/oauth-protected-resource", "", 404},
-		{"/mcp/.well-known/openid-configuration", "", 404},
+		{"/.well-known/oauth-authorization-server/api/mcp", `"issuer":"https://app.example/api/mcp"`, 200},
+		{"/.well-known/openid-configuration/api/mcp", `"token_endpoint":"https://app.example/api/mcp/oauth/token"`, 200},
+		{"/.well-known/openid-configuration/api/mcp", `"jwks_uri":"https://app.example/api/mcp/oauth/jwks"`, 200},
+		{"/api/mcp/oauth/jwks", `{"keys":[]}`, 200},
+		{"/.well-known/oauth-protected-resource/api/mcp", `"authorization_servers":["https://app.example/api/mcp"]`, 200},
+		{"/.well-known/oauth-protected-resource/api/mcp", `"resource":"https://app.example/api/mcp"`, 200},
+		{"/.well-known/oauth-protected-resource/mcp", "", 404},
+		{"/api/mcp/.well-known/oauth-protected-resource", "", 404},
+		{"/api/mcp/.well-known/openid-configuration", "", 404},
 		{"/.well-known/oauth-authorization-server", "", 404},
-		{"/oauth/register", "", 404},
+		{"/api/mcp/oauth/nothing", "", 404},
+		{"/mcp/oauth/register", "", 404},
 	} {
 		w := do(s, "GET", c.path, nil)
 		if w.Code != c.status || !strings.Contains(w.Body.String(), c.want) {
@@ -176,14 +187,14 @@ func TestAnotherSite(t *testing.T) {
 		{"POST", "/api/join-codes", "https://evil.example", "vs_session=t", true},
 		{"DELETE", "//api/sessions/current", "https://evil.example", "a=b; vs_session=t", true},
 		{"GET", "/api/members?user_id=me", "https://evil.example", "vs_guest=t", true},
-		{"POST", "/mcp", "https://evil.example", "vs_session=t", true},
+		{"POST", "/api/mcp", "https://evil.example", "vs_session=t", true},
 		{"POST", "/%61pi/join-codes", "https://evil.example", "vs_session=t", true},
 		{"POST", "/%61%70%69/me", "https://evil.example", "vs_session=t", true},
-		{"POST", "/%6Dcp", "https://evil.example", "vs_session=t", true},
+		{"POST", "/api/%6Dcp", "https://evil.example", "vs_session=t", true},
 		{"POST", "/api/members/me", origin, "vs_session=t", false},
 		{"POST", "/api/members/me", "https://evil.example", "", false},
 		{"POST", "/api/members/me", "https://evil.example", "my_vs_session=t", false},
-		{"GET", "/devices", "https://evil.example", "vs_session=t", false},
+		{"GET", "/web/devices", "https://evil.example", "vs_session=t", false},
 	} {
 		w := do(s, c.method, c.path, strings.NewReader("{}"), "Origin", c.origin, "Cookie", c.cookie)
 		if got := w.Code == 403 && w.Body.String() == refused; got != c.refused {
@@ -219,17 +230,17 @@ func TestJoinScriptAddress(t *testing.T) {
 		{"[2001:db8::1]:8080", "https://[2001:db8::1]:8080"},
 		{"app.example:8443", "https://app.example:8443"},
 	} {
-		sh := do(s, "GET", "/daemon/downloads/join.sh", nil, "Host", c.arrived)
+		sh := do(s, "GET", "/api/daemon/downloads/join.sh", nil, "Host", c.arrived)
 		if want := `${VSMACHINE_APP_SERVER:-` + c.want + `}`; sh.Code != 200 || !strings.Contains(sh.Body.String(), want) {
 			t.Errorf("join.sh at %s: %d %s", c.arrived, sh.Code, sh.Body)
 		}
-		ps := do(s, "GET", "/daemon/downloads/join.ps1", nil, "Host", c.arrived)
+		ps := do(s, "GET", "/api/daemon/downloads/join.ps1", nil, "Host", c.arrived)
 		if want := `else { '` + c.want + `' }`; ps.Code != 200 || !strings.Contains(ps.Body.String(), want) {
 			t.Errorf("join.ps1 at %s: %d %s", c.arrived, ps.Code, ps.Body)
 		}
 	}
 	for _, arrived := range []string{"'$(x)", "a.example:x@evil.example"} {
-		if w := do(s, "GET", "/daemon/downloads/join.sh", nil, "Host", arrived); w.Code != 400 {
+		if w := do(s, "GET", "/api/daemon/downloads/join.sh", nil, "Host", arrived); w.Code != 400 {
 			t.Errorf("join.sh at %s: %d %s", arrived, w.Code, w.Body)
 		}
 	}
@@ -277,17 +288,17 @@ func seed(t *testing.T, db *sql.DB, via string) string {
 func TestSignedIn(t *testing.T) {
 	s, db := testServer(t)
 	token := seed(t, db, "password")
-	if w := do(s, "GET", "/", nil, "Cookie", "vs_session="+token); w.Body.String() != "console" {
-		t.Errorf("signed in, / answered %q", w.Body.String())
+	if w := do(s, "GET", "/web/", nil, "Cookie", "vs_session="+token); w.Body.String() != "console" {
+		t.Errorf("signed in, /web/ answered %q", w.Body.String())
 	}
-	if w := do(s, "GET", "/", nil, "Cookie", "vs_session=wrong"); w.Body.String() != "login" {
-		t.Errorf("a wrong token, / answered %q", w.Body.String())
+	if w := do(s, "GET", "/web/", nil, "Cookie", "vs_session=wrong"); w.Body.String() != "login" {
+		t.Errorf("a wrong token, /web/ answered %q", w.Body.String())
 	}
 	if _, err := db.Exec("UPDATE sessions SET revoked_at=1"); err != nil {
 		t.Fatal(err)
 	}
-	if w := do(s, "GET", "/", nil, "Cookie", "vs_session="+token); w.Body.String() != "login" {
-		t.Errorf("an ended Session, / answered %q", w.Body.String())
+	if w := do(s, "GET", "/web/", nil, "Cookie", "vs_session="+token); w.Body.String() != "login" {
+		t.Errorf("an ended Session, /web/ answered %q", w.Body.String())
 	}
 }
 

@@ -4,18 +4,18 @@
 
 // ---- the page ----
 
-// Which Device: it is in the address, /connect/<device>.
-// A guest link, /guest/<device>/<invite>/<token>, is this page too: it joins
-// the invite with the token, which gives this browser a guest Connection, and
-// goes on to the Device, with ?guest on the address, which is how this page
-// knows it is a guest's. A guest is nobody's member: the page reads its
-// Device and its invite through the lists open to a guest, and it shows no
-// link into the console.
+// Which Device: it is in the address, /web/connect/<device>.
+// A guest link, /web/guest/<device>/<invite>/<token>, is this page too: it
+// joins the invite with the token, which gives this browser a guest
+// Connection, and goes on to the Device, with ?guest=<invite> on the address,
+// which is how this page knows it is a guest's. A guest is nobody's member:
+// the page reads its Device and its invite at /api/guests/<invite> alone, and
+// it shows no link into the console.
 const PATH_PARTS=location.pathname.split('/').map(x=>decodeURIComponent(x||''));
-const GUEST_LINK=PATH_PARTS[1]==='guest'?{device:PATH_PARTS[2]||'',invite:PATH_PARTS[3]||'',token:PATH_PARTS[4]||''}:null;
+const GUEST_LINK=PATH_PARTS[2]==='guest'?{device:PATH_PARTS[3]||'',invite:PATH_PARTS[4]||'',token:PATH_PARTS[5]||''}:null;
 const GUEST_TOKEN=GUEST_LINK?GUEST_LINK.token:'';
-const GUEST=!GUEST_TOKEN&&new URLSearchParams(location.search).has('guest');
-const DEVICE_ID=GUEST_TOKEN?'':PATH_PARTS[2]||'';
+const GUEST=GUEST_TOKEN?'':new URLSearchParams(location.search).get('guest')||'';
+const DEVICE_ID=GUEST_TOKEN?'':PATH_PARTS[3]||'';
 let DEVICE,POLICY=null,GROUP=null,BOOTED=false,FAULT='';
 // The account signed in, from readMe: chat and People tell its own from
 // everybody else's by it. A guest's is their invite, which the Device names
@@ -30,10 +30,10 @@ const R=id=>GROUP&&GROUP.id===id?GROUP:null;
 // The Segment this Device is in, for the line written on it for people.
 let SEGMENT=null;
 // The console's own screens are one page away.
-const consoleAt=page=>`/${page}`;
+const consoleAt=page=>`/web/${page}`;
 // Back to the list this page was opened from, as it was left: its search, sort,
 // page and scroll are on that history entry, and a fresh link would lose them.
-const LIST_PAGE=/^\/(devices(\/[^/]*)?)?$/;
+const LIST_PAGE=/^\/web\/(devices(\/[^/]*)?)?$/;
 function backToList(e){
   try{
     const from=new URL(document.referrer);
@@ -46,10 +46,11 @@ const policyRef=pol=>GUEST?'The Policy':`<a href="${consoleAt('policy/'+pol.id)}
 const offLink=(pol,why)=>`<div class="empty"><b>Off</b>
   ${policyRef(pol)} ${why}</div>`;
 
-// A guest's reads, which never go through api(): a 401 there sends the page to
-// a sign-in a guest has no way through. The app server's words are shown instead.
+// A guest's calls, all under /api/guests, which never go through api(): a 401
+// there sends the page to a sign-in a guest has no way through. The app
+// server's words are shown instead.
 async function guestApi(path,options={}){
-  const r=await fetch('/api'+path,{headers:{'content-type':'application/json'},...options,
+  const r=await fetch('/api/guests'+path,{headers:{'content-type':'application/json'},...options,
     body:options.body?JSON.stringify(options.body):undefined});
   const b=await r.json().catch(()=>({}));
   if(!r.ok)throw Object.assign(new Error(b.error||('HTTP '+r.status)),{status:r.status});
@@ -59,11 +60,7 @@ async function guestApi(path,options={}){
 // its Policy, which are a guest's, and their own invite, which says who they
 // are.
 async function guestRead(){
-  const at=encodeURIComponent(DEVICE_ID);
-  const [d,i]=await Promise.all([guestApi(`/devices?`+qs({id:DEVICE_ID,resolve:true})),
-    guestApi(`/devices/${at}/invites`)]);
-  const device=(d.devices||[])[0],invite=(i.invites||[])[0];
-  if(!device||!invite)throw Object.assign(new Error('Invite ended.'),{status:410});
+  const {device,invite}=await guestApi(`/${encodeURIComponent(GUEST)}`);
   ME_USER={id:invite.id,name:invite.name,guest:true,role:'guest'};
   return {device,policy:device.policy};
 }
@@ -72,9 +69,8 @@ async function startGuest(){
     // The link's secret, traded once for this browser's guest Connection; the
     // address it was on goes from the history with it.
     try{
-      const at=`/devices/${encodeURIComponent(GUEST_LINK.device)}/invites/${encodeURIComponent(GUEST_LINK.invite)}/join`;
-      await guestApi(at,{method:'POST',body:{token:GUEST_TOKEN}});
-      location.replace(`/connect/${encodeURIComponent(GUEST_LINK.device)}?guest`);
+      await guestApi(`/${encodeURIComponent(GUEST_LINK.invite)}/join`,{method:'POST',body:{token:GUEST_TOKEN}});
+      location.replace(`/web/connect/${encodeURIComponent(GUEST_LINK.device)}?`+qs({guest:GUEST_LINK.invite}));
       return;
     }catch(e){FAULT=e.message}
   }else{
@@ -92,11 +88,11 @@ async function startGuest(){
 
 async function start(){
   if(GUEST_TOKEN||GUEST)return startGuest();
-  if(!DEVICE_ID){location.replace('/');return}
+  if(!DEVICE_ID){location.replace('/web/');return}
   try{
     // The account and its role.
     ME_USER=await readMe();
-    if(!ME_USER.role){location.replace('/');return}
+    if(!ME_USER.role){location.replace('/web/');return}
     // The Device with its Policy, Group and Segment beside it.
     const one=await api(`/devices?`+qs({id:DEVICE_ID,resolve:true}));
     const row=(one.devices||[])[0];
@@ -1730,11 +1726,11 @@ const APPROVAL_WAIT=65000;
 // null means none could be made; the app server refuses a person's channel without
 // one.
 async function channelAddress(deviceId){
-  const url=new URL(`/api/devices/${deviceId}/connect`,location.href);
-  url.protocol=url.protocol==='https:'?'wss:':'ws:';
   // A guest's channel opens on the guest's Connection, whatever member's
   // sign-in this browser also holds.
-  if(GUEST)url.searchParams.set('guest','true');
+  const at=GUEST?`/api/guests/${encodeURIComponent(GUEST)}/connect`:`/api/devices/${deviceId}/connect`;
+  const url=new URL(at,location.href);
+  url.protocol=url.protocol==='https:'?'wss:':'ws:';
   let viewer=null;
   if(SEALING){
     try{viewer=await newViewerKey();url.searchParams.set('viewerKey',viewer.pub)}catch(err){viewer=null}

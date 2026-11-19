@@ -246,7 +246,7 @@ https://&lt;your host&gt;/api/devices</code></pre>
   <li>xterm.js and its fit addon, on the Connect page — MIT</li>
   <li>On Linux: jezek/xgb — BSD 3-Clause; godbus/dbus — BSD 2-Clause; and the computer's own PipeWire library — MIT</li>
 </ul>
-<p>Some icons are drawn after <a class="link" href="https://feathericons.com">Feather</a> (MIT) and <a class="link" href="https://lucide.dev">Lucide</a> (ISC). The full licence of each, with its exact version, is in <a class="link" href="/licenses.txt">licenses.txt</a>.</p>
+<p>Some icons are drawn after <a class="link" href="https://feathericons.com">Feather</a> (MIT) and <a class="link" href="https://lucide.dev">Lucide</a> (ISC). The full licence of each, with its exact version, is in <a class="link" href="/web/licenses.txt">licenses.txt</a>.</p>
 <h3 id="trademarks">Trademarks</h3>
 <p>InCodeWeSpeak® is a registered trademark of its owner. Windows and Microsoft are trademarks of Microsoft Corporation; Apple is a trademark of Apple Inc.; Google is a trademark of Google LLC; Linux® is the registered trademark of Linus Torvalds. Their use here names what ViewScale works with, and implies no endorsement.</p>`],
 ];
@@ -347,7 +347,7 @@ const docsLinked=body=>body.replace(/href="#(docs\/[^"]*)"/g,(_,route)=>`href="$
 // they update from.
 const ABOUT_PLATFORMS={'windows-amd64':'Windows x64','windows-arm64':'Windows ARM64','linux-amd64':'Linux x64','linux-arm64':'Linux ARM64'};
 function aboutRelease(){
-  fetch('/daemon/downloads/manifest.json',{cache:'no-store'}).then(r=>r.json()).then(m=>{
+  fetch('/api/daemon/downloads/manifest.json',{cache:'no-store'}).then(r=>r.json()).then(m=>{
     const set=(id,text)=>{const el=document.getElementById(id);if(el)el.textContent=text};
     set('aboutRelease',m.version||'—');
     set('aboutBuilds',Object.keys(m.builds||{}).map(k=>ABOUT_PLATFORMS[k]||k).join(', ')||'—');

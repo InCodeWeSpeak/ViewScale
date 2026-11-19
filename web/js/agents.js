@@ -2,7 +2,7 @@
 
 
 // Five ways in, all to the one address.
-const mcpUrl=()=>`${location.origin}/mcp`;
+const mcpUrl=()=>`${location.origin}/api/mcp`;
 const mcpName=()=>'viewscale';
 const MCP_APPS={
   claude:{name:'Claude',

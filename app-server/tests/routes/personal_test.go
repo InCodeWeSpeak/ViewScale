@@ -12,7 +12,7 @@ import (
 func (w *world) joinWith(code any, installed bool, hostname string) string {
 	w.t.Helper()
 	pub, _, _ := ed25519.GenerateKey(rand.Reader)
-	return w.want(200, "", "", "POST", "/daemon", map[string]any{
+	return w.want(200, "", "", "POST", "/api/daemon", map[string]any{
 		"code": code, "installed": installed, "hostname": hostname, "os": "linux", "arch": "amd64", "publicKey": b64.EncodeToString(pub),
 	})["deviceId"].(string)
 }

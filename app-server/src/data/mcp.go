@@ -1,4 +1,4 @@
-// MCP: the statements behind /mcp: an agent's windows, and the
+// MCP: the statements behind /api/mcp: an agent's windows, and the
 // few reads a tool makes for itself rather than through a route.
 
 package data

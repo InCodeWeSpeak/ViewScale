@@ -37,7 +37,7 @@ var routeList = []route{
 	{method: "POST", path: "/api/sessions", body: "{\n  \"email\": \"{{email}}\",\n  \"password\": \"not the password\"\n}"},
 	{method: "POST", path: "/api/sessions", body: "{\n  \"step\": \"none\",\n  \"code\": \"123-456\"\n}"},
 	{method: "GET", path: "/api/sign-in/sso"},
-	{method: "GET", path: "/oauth/callback", query: []string{"code", "state"}},
+	{method: "GET", path: "/api/sign-in/sso/callback", query: []string{"code", "state"}},
 	{method: "GET", path: "/api/settings", query: []string{"key", "resolve"}},
 	// Each body is one the route refuses, so a sweep changes no setting.
 	{method: "PATCH", path: "/api/settings/sign_in", body: "{\n  \"value\": {\n    \"method\": \"password\"\n  }\n}"},
@@ -81,11 +81,10 @@ var routeList = []route{
 	{method: "GET", path: "/api/join-codes", query: []string{"kind", "q", "sort", "dir", "page", "limit", "resolve"}},
 	{method: "POST", path: "/api/join-codes", body: "{\n  \"kind\": \"temporary\",\n  \"label\": \"\",\n  \"segment_id\": \"{{segmentId}}\",\n  \"policy_id\": \"{{policyId}}\"\n}"},
 	{method: "DELETE", path: "/api/join-codes/{{code}}"},
-	{method: "GET", path: "/api/devices/{{deviceId}}/connect", query: []string{"viewerKey", "guest"}},
+	{method: "GET", path: "/api/devices/{{deviceId}}/connect", query: []string{"viewerKey"}},
 	{method: "GET", path: "/api/devices/{{deviceId}}/invites", query: []string{"ended_at", "ended_at_from", "user_id", "invited_by_id", "q", "sort", "dir", "page", "limit", "resolve"}},
 	{method: "POST", path: "/api/devices/{{deviceId}}/invites", body: "{\n  \"user_id\": \"{{userId}}\"\n}"},
 	{method: "DELETE", path: "/api/devices/{{deviceId}}/invites/{{inviteId}}"},
-	{method: "POST", path: "/api/devices/{{deviceId}}/invites/{{inviteId}}/join", body: "{\n  \"token\": \"\"\n}"},
 	{method: "GET", path: "/api/instructions", query: []string{"device_id"}},
 	{method: "PATCH", path: "/api/instructions/{{policyId}}", body: "{\n  \"person_instruction\": \"\",\n  \"agent_instruction\": \"\"\n}"},
 	{method: "GET", path: "/api/policies", query: []string{"q", "sort", "dir", "page", "limit", "resolve"}},
@@ -97,29 +96,32 @@ var routeList = []route{
 	{method: "DELETE", path: "/api/sessions/current"},
 	{method: "DELETE", path: "/api/sessions/{{sessionId}}"},
 	{method: "GET", path: "/api/audit", query: []string{"q", "device_id", "actor_email", "actor_name", "actor_type", "method", "status", "ts_from", "ts_to", "sort", "dir", "page", "limit", "resolve"}},
-	{method: "GET", path: "/.well-known/oauth-protected-resource/mcp"},
-	{method: "GET", path: "/.well-known/oauth-authorization-server/mcp"},
-	{method: "GET", path: "/.well-known/openid-configuration/mcp"},
-	{method: "POST", path: "/mcp/oauth/register", body: "{\n  \"client_name\": \"My client\",\n  \"redirect_uris\": [\n    \"http://127.0.0.1:8976/callback\"\n  ]\n}"},
-	{method: "GET", path: "/mcp/oauth/authorize", query: []string{"client_id", "redirect_uri", "response_type", "scope", "state", "code_challenge", "code_challenge_method", "resource"}},
-	{method: "POST", path: "/mcp/oauth/authorize", body: "{}"},
-	{method: "POST", path: "/mcp/oauth/token", body: "{\n  \"grant_type\": \"authorization_code\",\n  \"code\": \"\",\n  \"client_id\": \"\",\n  \"code_verifier\": \"\"\n}"},
-	{method: "GET", path: "/mcp/oauth/jwks"},
-	{method: "POST", path: "/mcp/oauth/revoke", body: "{\n  \"token\": \"\"\n}"},
-	{method: "POST", path: "/mcp", body: "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/list\"\n}"},
-	{method: "DELETE", path: "/mcp"},
-	{method: "POST", path: "/daemon", body: "{\n  \"code\": \"123-456\",\n  \"publicKey\": \"\",\n  \"hostname\": \"lab-vm-02\",\n  \"os\": \"windows\",\n  \"osVersion\": \"10.0.26200\",\n  \"arch\": \"amd64\",\n  \"vsmachineVersion\": \"0.52.0\",\n  \"installed\": true,\n  \"runAs\": \"system\"\n}"},
-	{method: "GET", path: "/daemon/{{deviceId}}/connect"},
-	{method: "GET", path: "/daemon/downloads/join.ps1", query: []string{"code"}},
-	{method: "GET", path: "/daemon/downloads/join.sh", query: []string{"code"}},
+	{method: "GET", path: "/.well-known/oauth-protected-resource/api/mcp"},
+	{method: "GET", path: "/.well-known/oauth-authorization-server/api/mcp"},
+	{method: "GET", path: "/.well-known/openid-configuration/api/mcp"},
+	{method: "POST", path: "/api/mcp/oauth/register", body: "{\n  \"client_name\": \"My client\",\n  \"redirect_uris\": [\n    \"http://127.0.0.1:8976/callback\"\n  ]\n}"},
+	{method: "GET", path: "/api/mcp/oauth/authorize", query: []string{"client_id", "redirect_uri", "response_type", "scope", "state", "code_challenge", "code_challenge_method", "resource"}},
+	{method: "POST", path: "/api/mcp/oauth/authorize", body: "{}"},
+	{method: "POST", path: "/api/mcp/oauth/token", body: "{\n  \"grant_type\": \"authorization_code\",\n  \"code\": \"\",\n  \"client_id\": \"\",\n  \"code_verifier\": \"\"\n}"},
+	{method: "GET", path: "/api/mcp/oauth/jwks"},
+	{method: "POST", path: "/api/mcp/oauth/revoke", body: "{\n  \"token\": \"\"\n}"},
+	{method: "POST", path: "/api/mcp", body: "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/list\"\n}"},
+	{method: "DELETE", path: "/api/mcp"},
+	{method: "POST", path: "/api/daemon", body: "{\n  \"code\": \"123-456\",\n  \"publicKey\": \"\",\n  \"hostname\": \"lab-vm-02\",\n  \"os\": \"windows\",\n  \"osVersion\": \"10.0.26200\",\n  \"arch\": \"amd64\",\n  \"vsmachineVersion\": \"0.52.0\",\n  \"installed\": true,\n  \"runAs\": \"system\"\n}"},
+	{method: "GET", path: "/api/daemon/{{deviceId}}/connect"},
+	{method: "GET", path: "/api/daemon/downloads/join.ps1", query: []string{"code"}},
+	{method: "GET", path: "/api/daemon/downloads/join.sh", query: []string{"code"}},
 	{method: "GET", path: "/api/join-codes/{{code}}"},
+	{method: "GET", path: "/api/guests/{{inviteId}}"},
+	{method: "POST", path: "/api/guests/{{inviteId}}/join", body: "{\n  \"token\": \"\"\n}"},
+	{method: "GET", path: "/api/guests/{{inviteId}}/connect", query: []string{"viewerKey"}},
 }
 
 // madeUp is an id nothing has, shaped like the kind the variable names.
 func madeUp(name string) string {
 	prefix := map[string]string{
 		"deviceId": "mch_", "userId": "usr_", "segmentId": "seg_", "groupId": "grp_", "policyId": "pol_",
-		"sessionId": "ses_", "keyId": "ses_", "id": "idn_",
+		"sessionId": "ses_", "keyId": "ses_", "inviteId": "inv_", "id": "idn_",
 	}[name]
 	switch name {
 	case "code":
@@ -132,11 +134,11 @@ func madeUp(name string) string {
 
 // needsCredential is whether a route answers only somebody signed in: every
 // route under /api but the Device's own, the join check and the ones a sign-in
-// starts from; and the agent endpoint.
+// starts from. The agent endpoint is under /api too.
 func (r route) needsCredential() bool {
 	p := r.path
 	switch {
-	case p == "/daemon" || strings.HasPrefix(p, "/daemon/"), r.method == "GET" && strings.HasPrefix(p, "/api/join-codes/"):
+	case p == "/api/daemon" || strings.HasPrefix(p, "/api/daemon/"), r.method == "GET" && strings.HasPrefix(p, "/api/join-codes/"):
 		return false
 	// Signing in is how a credential is had.
 	case strings.HasPrefix(p, "/api/sign-in"), r.method == "POST" && p == "/api/sessions":
@@ -145,7 +147,7 @@ func (r route) needsCredential() bool {
 	// credential, sent in the body, and there is no session yet to refuse.
 	case r.method == "POST" && strings.HasSuffix(p, "/join"):
 		return false
-	case strings.HasPrefix(p, "/api/"), p == "/mcp":
+	case strings.HasPrefix(p, "/api/"):
 		return true
 	}
 	return false

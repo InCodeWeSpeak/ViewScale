@@ -36,7 +36,7 @@ type Auth struct {
 func (a *Auth) Register(handle common.Handle) {
 	handle("/api/sign-in", routesOnly("GET", a.providers))
 	handle("/api/sign-in/sso", routesOnly("GET", a.startOIDC))
-	handle("/oauth/callback", routesOnly("GET", a.callback))
+	handle("/api/sign-in/sso/callback", routesOnly("GET", a.callback))
 }
 
 // newSession is a POST to /api/sessions: a password, or, with step set, what
@@ -425,7 +425,7 @@ func (a *Auth) landing(w http.ResponseWriter, r *http.Request, userID, via strin
 
 	w.Header().Add("Set-Cookie", common.Cookie(token))
 	if redirect {
-		w.Header().Set("Location", common.Reached(r)+"/")
+		w.Header().Set("Location", common.Reached(r)+common.Web+"/")
 		w.WriteHeader(http.StatusFound)
 		return nil
 	}
@@ -526,12 +526,14 @@ func (a *Auth) startOIDC(w http.ResponseWriter, r *http.Request) error {
 	// The anti-forgery value and the verifier, in their own short-lived
 	// cookie.
 	w.Header().Set("Location", u.String())
-	w.Header().Set("Set-Cookie", "vs_oidc="+url.PathEscape(name+":"+state+":"+verifier)+"; Path=/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=600")
+	w.Header().Set("Set-Cookie", "vs_oidc="+url.PathEscape(name+":"+state+":"+verifier)+"; Path=/api/sign-in/sso; HttpOnly; Secure; SameSite=Lax; Max-Age=600")
 	w.WriteHeader(http.StatusFound)
 	return nil
 }
 
-func (a *Auth) callbackURL(r *http.Request) string { return common.Reached(r) + "/oauth/callback" }
+func (a *Auth) callbackURL(r *http.Request) string {
+	return common.Reached(r) + "/api/sign-in/sso/callback"
+}
 
 // claims are what an ID token says.
 type claims struct {
@@ -631,7 +633,7 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	w.Header().Add("Set-Cookie", "vs_oidc=; Path=/oauth; HttpOnly; Secure; SameSite=Lax; Max-Age=0")
+	w.Header().Add("Set-Cookie", "vs_oidc=; Path=/api/sign-in/sso; HttpOnly; Secure; SameSite=Lax; Max-Age=0")
 	return a.landing(w, r, userID, name, true)
 }
 

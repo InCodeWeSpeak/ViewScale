@@ -14,7 +14,7 @@ import (
 
 var rpcID atomic.Int64
 
-func mcpPath() string { return "/mcp" }
+func mcpPath() string { return "/api/mcp" }
 
 // windows holds the MCP session each window of a token is on: made by
 // initialize the first time the window calls, and named in Mcp-Session-Id on
