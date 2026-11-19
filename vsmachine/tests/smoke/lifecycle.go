@@ -306,40 +306,61 @@ func (x *target) lifecycleChanges() {
 
 // watch starts the screen on a channel and keeps asking for pictures until
 // ok says one is what is wanted, or wait runs out. A stop that is not final
-// -- the desktop switching under it -- starts the screen again, as the page
-// does.
+// -- the desktop switching under it -- and a start refused for a reason that
+// may pass start the screen again, as the page does.
 func (c *channel) watch(wait time.Duration, ok func(*image.RGBA) bool) (*image.RGBA, error) {
-	if _, err := c.request("screen.start", map[string]any{"fps": 5, "quality": 40}, 20*time.Second); err != nil {
-		return nil, err
-	}
+	deadline := time.Now().Add(wait)
 	var screen *image.RGBA
 	var why error
-	err := c.until("the picture wanted", wait, func(f frame) (bool, error) {
-		switch {
-		case f.method == "screen.stopped":
-			if f.params["final"] == true {
-				return true, fmt.Errorf("screen.stopped: %v", f.params["reason"])
+	for {
+		left := time.Until(deadline)
+		if left <= 0 {
+			if why != nil {
+				return screen, why
 			}
-			time.Sleep(time.Second)
-			if _, err := c.request("screen.start", map[string]any{"fps": 5, "quality": 40}, 20*time.Second); err != nil {
-				why = err
-			}
-		case f.kind == wire.FramePicture:
-			var err error
-			if screen, err = drawPicture(screen, f.body); err != nil {
-				return true, err
-			}
-			c.send("screen.ask", map[string]any{"n": 1})
-			if ok(screen) {
-				return true, nil
-			}
+			return screen, fmt.Errorf("no picture wanted in %s", wait)
 		}
-		return false, nil
-	})
-	if err != nil && why != nil {
-		err = fmt.Errorf("%v; starting it again: %v", err, why)
+		if _, err := c.request("screen.start", map[string]any{"fps": 5, "quality": 40}, min(20*time.Second, left)); err != nil {
+			if codeOf(err) != wire.CodeUnavailable || waylandLimit(err) != err {
+				return screen, err
+			}
+			why = err
+			time.Sleep(2 * time.Second)
+			continue
+		}
+		why = nil
+		stopped := false
+		err := c.until("the picture wanted", left, func(f frame) (bool, error) {
+			switch {
+			case f.method == "screen.stopped":
+				if f.params["final"] == true {
+					return true, fmt.Errorf("screen.stopped: %v", f.params["reason"])
+				}
+				why, stopped = fmt.Errorf("screen.stopped: %v", f.params["reason"]), true
+				if waylandLimit(why) != why {
+					return true, why
+				}
+				return true, nil
+			case f.kind == wire.FramePicture:
+				var err error
+				if screen, err = drawPicture(screen, f.body); err != nil {
+					return true, err
+				}
+				c.send("screen.ask", map[string]any{"n": 1})
+				if ok(screen) {
+					return true, nil
+				}
+			}
+			return false, nil
+		})
+		if err != nil || !stopped {
+			if err != nil && why != nil && !strings.HasPrefix(err.Error(), "closed") {
+				err = fmt.Errorf("%v; before that: %v", err, why)
+			}
+			return screen, err
+		}
+		time.Sleep(time.Second)
 	}
-	return screen, err
 }
 
 // sized is a picture of this size.

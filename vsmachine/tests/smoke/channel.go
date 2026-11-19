@@ -195,6 +195,12 @@ func (c *channel) until(what string, wait time.Duration, pass func(frame) (bool,
 			return fmt.Errorf("no %s: %v", what, err)
 		}
 		if f.method == "channel.close" {
+			// The app server closes a Device's channels so when the Device's own
+			// link dropped and it dialled again: the check is cut short, not
+			// answered.
+			if f.params["reason"] == "Reconnected." {
+				return errors.New("closed: Reconnected. The Device's link to the app server dropped mid-check, and it dialled again")
+			}
 			return fmt.Errorf("closed: %v", f.params["reason"])
 		}
 		if done, err := pass(f); done || err != nil {

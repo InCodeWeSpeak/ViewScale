@@ -88,6 +88,15 @@ func openRDP(v *vm, account string, w, h int) (*rdp, error) {
 	return r, nil
 }
 
+// sessionHost is whether the VM has the Remote Desktop Session Host role.
+// Without it Windows Server takes two sessions at once, the console's among
+// them: a third sign-in waits at session arbitration to disconnect one, and
+// is signed out when nobody answers.
+func (v *vm) sessionHost() bool {
+	out, _ := v.powershell(`(Get-WindowsFeature RDS-RD-Server).InstallState`)
+	return strings.TrimSpace(out) == "Installed"
+}
+
 // close ends the client and signs the account out of the session it left, so
 // the next run starts from nobody signed in over RDP.
 func (r *rdp) close() {

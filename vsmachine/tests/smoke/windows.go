@@ -120,11 +120,27 @@ func (x *target) windowsScreens() {
 		}
 		return x.shows(ts.id, rdpW, rdpH)
 	})
-	x.t.check(group, names[1], func() error {
+	x.t.check(group, names[1], func() (err error) {
 		if ts == nil {
 			return skip("no temporary session in the first RDP session")
 		}
-		var err error
+		// Two sessions are all a VM without the Session Host role takes, and
+		// the console's is one: it is signed out for this check, and back in
+		// after it once vs-admin2's is gone.
+		if !x.v.sessionHost() {
+			if c, err := x.v.sessionOf(x.v.SSHUser, 5*time.Second); err == nil {
+				if _, err := x.v.ssh(fmt.Sprintf("logoff %d", c.id)); err != nil {
+					return err
+				}
+			}
+			defer func() {
+				if second != nil {
+					second.close()
+					second = nil
+				}
+				x.putBack(&err)
+			}()
+		}
 		if second, err = openRDP(x.v, "vs-admin2", rdp2W, rdp2H); err != nil {
 			return err
 		}

@@ -73,6 +73,29 @@ p.call_sync("ApplyMonitorsConfig", GLib.Variant("(uua(iiduba(ssa{sv}))a{sv})", (
 print("%dx%d" % (target[1], target[2]))
 PY`
 
+// waylandLimits are what the install says where a Wayland seat shares
+// nothing, each with why: GNOME Shell ends every remote desktop session while
+// the screen is locked and lets none start, and a Wayland sign-in screen hands
+// its screen to nothing outside it (GDM's greeter inhibits remote desktop
+// sessions too). They are the platform's, not the install's.
+var waylandLimits = map[string]string{
+	"GNOME Wayland screen is locked":                            "GNOME Shell ends remote desktop sessions while the screen is locked, and lets none start",
+	"a Wayland sign-in screen is reached by nothing outside it": "a Wayland sign-in screen, GDM's included, lets nothing outside it capture it",
+}
+
+// waylandLimit is err as a skip when it is one of waylandLimits.
+func waylandLimit(err error) error {
+	if err == nil {
+		return nil
+	}
+	for said, why := range waylandLimits {
+		if strings.Contains(err.Error(), said) {
+			return skip(fmt.Sprintf("platform: %s; the install says %q", why, err.Error()))
+		}
+	}
+	return err
+}
+
 // ---- Windows: the console session ----
 
 // changeDisplay is a desk script setting the console's resolution.
@@ -290,6 +313,9 @@ func (x *target) consoleStates() {
 				return err
 			}
 			if _, err := c.watch(45*time.Second, differs(s, 0.2)); err != nil {
+				if skipped := waylandLimit(err); skipped != err {
+					return skipped
+				}
 				return fmt.Errorf("no picture of the lock screen: %v", err)
 			}
 			if x.v.windows() && !x.winLocked() {
@@ -437,6 +463,9 @@ func (x *target) signOutAndIn(afterLogout, loginScreen, clipboard string) {
 			}
 			signedOut = true
 			if _, err := c.watch(60*time.Second, differs(desktop, 0.2)); err != nil {
+				if skipped := waylandLimit(err); skipped != err {
+					return skipped
+				}
 				return fmt.Errorf("no picture of the sign-in screen on the channel open across the logout: %v", err)
 			}
 			return nil
@@ -451,7 +480,7 @@ func (x *target) signOutAndIn(afterLogout, loginScreen, clipboard string) {
 		return x.open(func(c *channel) error {
 			s, err := c.watch(90*time.Second, differs(desktop, 0.2))
 			if err != nil {
-				return err
+				return waylandLimit(err)
 			}
 			return note(fmt.Sprintf("%dx%d", s.Bounds().Dx(), s.Bounds().Dy()))
 		})
@@ -465,7 +494,7 @@ func (x *target) signOutAndIn(afterLogout, loginScreen, clipboard string) {
 		}
 		return x.open(func(c *channel) error {
 			if _, _, err := c.screen(1, 20*time.Second); err != nil {
-				return err
+				return waylandLimit(err)
 			}
 			mark := "smoke" + lower(6)
 			got, err := c.request("channel.clipboard", map[string]any{"text": mark}, 20*time.Second)

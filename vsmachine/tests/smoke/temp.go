@@ -94,7 +94,6 @@ func (x *target) startTemp(account, policy string) (*temp, error) {
 	if err != nil {
 		return nil, err
 	}
-	since := time.Now().Unix() - 5
 	t := &temp{x: x, account: account}
 	if x.v.windows() {
 		err = t.startWindows(code)
@@ -105,7 +104,7 @@ func (x *target) startTemp(account, policy string) (*temp, error) {
 		t.end()
 		return nil, err
 	}
-	if err := t.found(since, 90*time.Second); err != nil {
+	if err := t.found(code, 90*time.Second); err != nil {
 		t.end()
 		return nil, err
 	}
@@ -162,13 +161,15 @@ curl.exe -fsSLk %s | Out-String | Invoke-Expression`, psQuote(code), psQuote(ser
 
 // found waits for the session's Device: the newest session on this VM's
 // hostname joined since the code was issued, online.
-func (t *temp) found(since int64, wait time.Duration) error {
+func (t *temp) found(code string, wait time.Duration) error {
 	x := t.x
 	for deadline := time.Now().Add(wait); ; time.Sleep(2 * time.Second) {
 		rows, err := x.acc.person.list("/api/devices?session=true&archived_at=&q="+url.QueryEscape(x.v.Hostname), "devices")
 		if err == nil {
 			for _, r := range rows {
-				if strings.EqualFold(fmt.Sprint(r["hostname"]), x.v.Hostname) && int64(toFloat(r["created_at"])) >= since && online(r) {
+				// Told by the code it joined with: this computer's clock and the
+				// app server's need not agree on when it did.
+				if fmt.Sprintf("%.0f", toFloat(r["join_code"])) == code && online(r) {
 					t.id = fmt.Sprint(r["id"])
 					return nil
 				}
