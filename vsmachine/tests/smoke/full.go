@@ -26,6 +26,8 @@ type target struct {
 	online bool
 	// Why ssh does not reach the VM, or nil once it has.
 	sshErr error
+	// What is known of why the Device is offline, when it is.
+	offlineWhy string
 }
 
 const notAutomated = "not automated yet"
@@ -109,7 +111,9 @@ func (x *target) needs(what ...string) error {
 				return skip("no Device found for " + x.v.Hostname)
 			}
 			if !x.online {
-				return skip("offline")
+				// An installed Device that is offline is a failure of its own,
+				// whatever the check that needed it.
+				return errors.New("offline" + x.offlineWhy)
 			}
 		}
 	}
@@ -315,6 +319,7 @@ func (x *target) find() error {
 	if !x.online {
 		state = "offline"
 		if why := x.v.quarantined(); why != "" {
+			x.offlineWhy = ": " + why
 			return fmt.Errorf("%s (%s) is offline: %s", x.id, best["name"], why)
 		}
 	}

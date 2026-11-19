@@ -428,7 +428,7 @@ func (x *target) policyPrompts() {
 				return allow(list, "wants to use the files on this computer.", "y", "Allow")
 			})
 		}},
-		{name: "prompt: the screen is asked about at the computer; View shows it, then View and Control drives it", screen: true, test: func(t *temp) error {
+		{name: "prompt: the screen is asked about at the computer", screen: true, test: func(t *temp) error {
 			return t.open(func(c *channel) error {
 				start := func() error {
 					_, err := c.request("screen.start", map[string]any{"fps": 5, "quality": 40}, 70*time.Second)
@@ -505,9 +505,74 @@ func (x *target) policyPrompts() {
 	for _, p := range prompts {
 		x.t.check(group, p.name, func() error {
 			if p.screen && !x.v.windows() {
-				return skip("a temporary session started over ssh has no screen")
+				if !x.v.Desktop {
+					return skip("headless")
+				}
+				if strings.Contains(p.name, "agent") {
+					return skip("on Linux a screen question is answered only on the seat's own window, which nothing here can press, and an agent's call ends before the minute it waits")
+				}
+				return x.screenAskedUnanswered()
 			}
 			return p.test(t)
 		})
 	}
+}
+
+// screenAskedUnanswered puts the install on a Policy whose Screen View is
+// prompt and starts the screen: the Device says it is asking at the computer,
+// and with nobody to answer, refuses once the minute is up. A temporary
+// session over ssh has no screen, and the seat's window, where the question
+// is shown, is not one this run can press on Wayland, so the question is
+// left unanswered.
+func (x *target) screenAskedUnanswered() error {
+	p := x.acc.person
+	own := fmt.Sprint(x.row["policy_id"])
+	made, err := x.newPolicy(map[string]any{"person_screen_view": "prompt", "person_screen_control": "prompt"})
+	if err != nil {
+		return err
+	}
+	if _, err := p.want(204, "PATCH", "/api/devices/"+x.id, map[string]any{"policy_id": made}); err != nil {
+		return err
+	}
+	defer func() {
+		p.want(204, "PATCH", "/api/devices/"+x.id, map[string]any{"policy_id": own})
+		x.held(own, time.Minute)
+	}()
+	if err := x.held(made, time.Minute); err != nil {
+		return err
+	}
+	return x.open(func(c *channel) error {
+		id, err := c.ch.Call("screen.start", map[string]any{"fps": 5})
+		if err != nil {
+			return err
+		}
+		c.mu.Lock()
+		if c.calls == nil {
+			c.calls = map[int64]string{}
+		}
+		c.calls[id] = "screen.start"
+		c.mu.Unlock()
+		waited := false
+		var answer error
+		err = c.until("the screen's answer", 80*time.Second, func(f frame) (bool, error) {
+			if f.method == "ask.waiting" {
+				waited = true
+			}
+			if f.reply && f.id == id {
+				answer = f.err
+				return true, nil
+			}
+			return false, nil
+		})
+		if err != nil {
+			return err
+		}
+		if !waited {
+			return errors.New("no ask.waiting: the Device did not say it was asking at the computer")
+		}
+		if why := refusedAs(answer, "User did not respond."); why != nil {
+			return fmt.Errorf("unanswered, screen.start %v", why)
+		}
+		return note("asked, and refused unanswered after a minute")
+	})
 }
