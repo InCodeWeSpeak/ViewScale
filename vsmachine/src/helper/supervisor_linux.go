@@ -122,7 +122,7 @@ func (s *Supervisor) follow() {
 
 	uid := host.LoginctlValue("show-session", session, "User")
 	account := host.LoginctlValue("show-session", session, "Name")
-	if !host.SeatPerson(uid, account) {
+	if !host.SeatPerson(session, uid) {
 		// The greeter's own session: nobody's desktop to draw on there.
 		s.mu.Lock()
 		if s.session == session {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"sync"
 	"time"
 
@@ -63,7 +64,7 @@ func (c *LinkedCapturer) Open(quality int) (int, int, error) {
 	answer, err := conn.ask(askOpen, raw, screen.GrabLimit)
 	c.s.opened(err)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, lost(err)
 	}
 	var reply OpenReply
 	if err := json.Unmarshal(answer, &reply); err != nil {
@@ -82,7 +83,7 @@ func (c *LinkedCapturer) Next() ([]int, bool, error) {
 	}
 	answer, err := conn.ask(askNext, nil, 0)
 	if err != nil {
-		return nil, false, err
+		return nil, false, lost(err)
 	}
 	changed, whole := ReadTileList(answer)
 	return changed, whole, nil
@@ -93,7 +94,18 @@ func (c *LinkedCapturer) Picture(tiles []int, whole bool) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return conn.ask(askPicture, TileList(tiles, whole), 0)
+	answer, err := conn.ask(askPicture, TileList(tiles, whole), 0)
+	return answer, lost(err)
+}
+
+// lost is the copy's connection closing under an ask as the capture closing:
+// its session ended, a sign-out or a switch of user, and the screen opens
+// again on whatever the seat shows next.
+func lost(err error) error {
+	if errors.Is(err, errClosed) {
+		return wire.ErrAccessLost
+	}
+	return err
 }
 
 // Close asks the copy it was opened on to let its capture go, unless that copy

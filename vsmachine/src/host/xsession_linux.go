@@ -73,6 +73,9 @@ func ActiveX11() (display, xauth string, err error) {
 		}
 		return d, a, nil
 	}
+	if !HasX11() {
+		return "", "", errors.New("the seat is on Wayland, and a Wayland sign-in screen is reached by nothing outside it")
+	}
 	return "", "", errors.New("the computer is on Wayland, which console sharing cannot reach; install for the whole computer to switch it to Xorg, then reboot")
 }
 
@@ -244,20 +247,29 @@ func ActiveSeatUser() (uid, name string) {
 	}
 	name = LoginctlValue("show-session", session, "Name")
 	uid = LoginctlValue("show-session", session, "User")
-	if !SeatPerson(uid, name) {
+	if !SeatPerson(session, uid) {
 		return "", ""
 	}
 	return uid, name
 }
 
-// SeatPerson is whether a session on the seat is a person's: never root's, and
-// never the greeter's own account.
-func SeatPerson(uid, name string) bool {
-	switch {
-	case uid == "" || uid == "0", name == "", name == "gdm", name == "Debian-gdm":
+// SeatPerson is whether a session on the seat, run as uid, is a person's:
+// never root's, and never the greeter's, which logind tells by its class
+// whatever the display manager names its account (gdm, Debian-gdm, GDM 50's
+// gdm-greeter, lightdm).
+func SeatPerson(session, uid string) bool {
+	if uid == "" || uid == "0" {
 		return false
 	}
-	return true
+	return LoginctlValue("show-session", session, "Class") == "user"
+}
+
+// HasX11 is a desktop that can run an Xorg session at all. GNOME 50 -- Ubuntu
+// 26.04 -- has none: no Xorg, and no X session to sign in to.
+func HasX11() bool {
+	sessions, _ := filepath.Glob("/usr/share/xsessions/*.desktop")
+	_, err := exec.LookPath("Xorg")
+	return err == nil && len(sessions) > 0
 }
 
 func LoginctlValue(command, arg, property string) string {

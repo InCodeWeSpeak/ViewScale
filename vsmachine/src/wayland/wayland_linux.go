@@ -85,6 +85,7 @@ type Session struct {
 	streamPath dbus.ObjectPath
 	NodeID     uint32
 
+	// mu holds the paths, which a session started again replaces, and the size.
 	mu     sync.Mutex
 	width  int
 	height int
@@ -103,22 +104,43 @@ var (
 	wlSess *Session
 )
 
+// errGone is a call on a session Mutter closed and nothing has started again.
+var errGone = wire.InState(wire.CodeFailed, "Mutter RemoteDesktop session", "closed")
+
 // Acquire starts the shared session if it is not up, and hands it back with a
-// reference held.
+// reference held. A session Mutter closed -- the screen locked ends every
+// remote desktop session -- is started again.
 func Acquire() (*Session, error) {
+	return acquire(false)
+}
+
+// AcquireCapture is Acquire for a screen capture, which needs a PipeWire node
+// nobody has read yet: Mutter sends a node's frames as the screen changes, so a
+// capture opened again on a node already read -- a resolution change rebuilds
+// the capture while the pointer holds the session -- waits for a frame a still
+// screen never sends. A session already up is started again for it, and the
+// pointer and clipboard holding it go on with the new one.
+func AcquireCapture() (*Session, error) {
+	return acquire(true)
+}
+
+func acquire(fresh bool) (*Session, error) {
 	wlMu.Lock()
 	defer wlMu.Unlock()
-	if wlSess != nil {
-		wlSess.refs++
-		return wlSess, nil
+	if wlSess == nil {
+		s := &Session{}
+		if err := s.start(); err != nil {
+			return nil, err
+		}
+		wlSess = s
+	} else if fresh || !wlSess.alive() {
+		wlSess.stop()
+		if err := wlSess.start(); err != nil {
+			return nil, err
+		}
 	}
-	s, err := startWayland()
-	if err != nil {
-		return nil, err
-	}
-	s.refs = 1
-	wlSess = s
-	return s, nil
+	wlSess.refs++
+	return wlSess, nil
 }
 
 // Release drops a reference, ending the session with the last of them.
@@ -136,30 +158,55 @@ func Release() {
 	wlSess = nil
 }
 
-func startWayland() (*Session, error) {
+// alive is whether Mutter still has the session.
+func (s *Session) alive() bool {
+	rd := s.rd()
+	if rd == nil {
+		return false
+	}
+	_, err := rd.GetProperty(mutterRD + ".Session.SessionId")
+	return err == nil
+}
+
+// rd is the RemoteDesktop session's object, nil while none is up.
+func (s *Session) rd() dbus.BusObject {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.rdPath == "" {
+		return nil
+	}
+	return s.conn.Object(mutterRD, s.rdPath)
+}
+
+// start opens the RemoteDesktop and ScreenCast sessions and waits for the
+// stream's PipeWire node.
+func (s *Session) start() error {
 	conn, err := dbus.SessionBus()
 	if err != nil {
-		return nil, wire.Failed(wire.CodeFailed, "D-Bus session bus", err.Error())
+		return wire.Failed(wire.CodeFailed, "D-Bus session bus", err.Error())
 	}
-	s := &Session{conn: conn}
+	var rdPath, scPath, streamPath dbus.ObjectPath
 
 	// A RemoteDesktop session, and a ScreenCast session tied to it, so the two
 	// share a coordinate space and one Start drives both.
 	if err := conn.Object(mutterRD, "/org/gnome/Mutter/RemoteDesktop").
-		Call(mutterRD+".CreateSession", 0).Store(&s.rdPath); err != nil {
-		// Mutter inhibits a new session on the lock screen. Say so plainly rather
-		// than passing the raw error up: a locked Wayland screen cannot be shared,
-		// and the fix is to unlock it (or keep it from locking; see the daemon's
-		// idle inhibit while a session is open).
+		Call(mutterRD+".CreateSession", 0).Store(&rdPath); err != nil {
+		// GNOME Shell inhibits remote desktop sessions while the screen is
+		// locked, and ends those already open: a locked Wayland screen cannot
+		// be shared, and the fix is to unlock it (or keep it from locking; see
+		// the daemon's idle inhibit while a session is open).
 		if strings.Contains(err.Error(), "inhibited") {
-			return nil, wire.FeatureUnavailable(wire.CodeFailed, "Screen", "GNOME Wayland screen is locked")
+			return wire.FeatureUnavailable(wire.CodeFailed, "Screen", "GNOME Wayland screen is locked")
 		}
-		return nil, wire.PeerRefused(wire.CodeFailed, "Mutter RemoteDesktop", err.Error())
+		return wire.PeerRefused(wire.CodeFailed, "Mutter RemoteDesktop", err.Error())
 	}
-	v, err := conn.Object(mutterRD, s.rdPath).GetProperty(mutterRD + ".Session.SessionId")
+	s.mu.Lock()
+	s.conn, s.rdPath, s.scPath, s.streamPath = conn, rdPath, "", ""
+	s.mu.Unlock()
+	v, err := conn.Object(mutterRD, rdPath).GetProperty(mutterRD + ".Session.SessionId")
 	if err != nil {
 		s.stop()
-		return nil, wire.Failed(wire.CodeFailed, "RemoteDesktop Session.SessionId", err.Error())
+		return wire.Failed(wire.CodeFailed, "RemoteDesktop Session.SessionId", err.Error())
 	}
 	rdID, _ := v.Value().(string)
 
@@ -168,10 +215,13 @@ func startWayland() (*Session, error) {
 		"disable-animations":        dbus.MakeVariant(true),
 	}
 	if err := conn.Object(mutterSC, "/org/gnome/Mutter/ScreenCast").
-		Call(mutterSC+".CreateSession", 0, props).Store(&s.scPath); err != nil {
+		Call(mutterSC+".CreateSession", 0, props).Store(&scPath); err != nil {
 		s.stop()
-		return nil, wire.Failed(wire.CodeFailed, "ScreenCast CreateSession", err.Error())
+		return wire.Failed(wire.CodeFailed, "ScreenCast CreateSession", err.Error())
 	}
+	s.mu.Lock()
+	s.scPath = scPath
+	s.mu.Unlock()
 
 	// The node id arrives as a signal on the stream, so listen before starting.
 	ch := make(chan *dbus.Signal, 8)
@@ -182,64 +232,66 @@ func startWayland() (*Session, error) {
 		dbus.WithMatchMember("PipeWireStreamAdded"),
 	); err != nil {
 		s.stop()
-		return nil, wire.Failed(wire.CodeFailed, "PipeWireStreamAdded match", err.Error())
+		return wire.Failed(wire.CodeFailed, "PipeWireStreamAdded match", err.Error())
 	}
 
 	mprops := map[string]dbus.Variant{"cursor-mode": dbus.MakeVariant(uint32(1))}
-	if err := conn.Object(mutterSC, s.scPath).
-		Call(mutterSC+".Session.RecordMonitor", 0, primaryConnector(conn), mprops).Store(&s.streamPath); err != nil {
+	if err := conn.Object(mutterSC, scPath).
+		Call(mutterSC+".Session.RecordMonitor", 0, primaryConnector(conn), mprops).Store(&streamPath); err != nil {
 		s.stop()
-		return nil, wire.Failed(wire.CodeFailed, "ScreenCast Session.RecordMonitor", err.Error())
+		return wire.Failed(wire.CodeFailed, "ScreenCast Session.RecordMonitor", err.Error())
 	}
+	s.mu.Lock()
+	s.streamPath = streamPath
+	s.mu.Unlock()
 	// A linked ScreenCast session is started by starting the RemoteDesktop one.
-	if err := conn.Object(mutterRD, s.rdPath).Call(mutterRD+".Session.Start", 0).Err; err != nil {
+	if err := conn.Object(mutterRD, rdPath).Call(mutterRD+".Session.Start", 0).Err; err != nil {
 		s.stop()
-		return nil, wire.Failed(wire.CodeFailed, "RemoteDesktop Session.Start", err.Error())
+		return wire.Failed(wire.CodeFailed, "RemoteDesktop Session.Start", err.Error())
 	}
 
-	got := false
 	deadline := time.After(5 * time.Second)
-	for !got {
+	for {
 		select {
 		case sig := <-ch:
-			if sig.Path != s.streamPath || len(sig.Body) == 0 {
+			if sig.Path != streamPath || len(sig.Body) == 0 {
 				continue
 			}
 			if n, ok := sig.Body[0].(uint32); ok {
 				s.NodeID = n
-				got = true
+				s.enableClipboard()
+				return nil
 			}
 		case <-deadline:
 			s.stop()
-			return nil, wire.NoResponse(wire.CodeFailed, "ScreenCast stream")
+			return wire.NoResponse(wire.CodeFailed, "ScreenCast stream")
 		}
 	}
-	s.enableClipboard()
-	return s, nil
 }
 
 // enableClipboard turns on clipboard integration and starts answering paste
 // requests from apps on the Device with what the operator last copied over.
 func (s *Session) enableClipboard() {
-	s.conn.Object(mutterRD, s.rdPath).Call(mutterRD+".Session.EnableClipboard", 0, map[string]dbus.Variant{})
+	rd := s.rd()
+	rd.Call(mutterRD+".Session.EnableClipboard", 0, map[string]dbus.Variant{})
 	s.clipDone = make(chan struct{})
 	s.clipCh = make(chan *dbus.Signal, 16)
 	s.conn.Signal(s.clipCh)
 	s.conn.AddMatchSignal(
 		dbus.WithMatchInterface(mutterRD+".Session"),
 		dbus.WithMatchMember("SelectionTransfer"),
-		dbus.WithMatchObjectPath(s.rdPath),
+		dbus.WithMatchObjectPath(rd.Path()),
 	)
-	go s.serveClipboard()
+	go s.serveClipboard(rd, s.clipCh, s.clipDone)
 }
 
-func (s *Session) serveClipboard() {
+func (s *Session) serveClipboard(rd dbus.BusObject, signals chan *dbus.Signal, done chan struct{}) {
 	for {
 		select {
-		case <-s.clipDone:
+		case <-done:
 			return
-		case sig := <-s.clipCh:
-			if sig == nil || sig.Path != s.rdPath || sig.Name != mutterRD+".Session.SelectionTransfer" {
+		case sig := <-signals:
+			if sig == nil || sig.Path != rd.Path() || sig.Name != mutterRD+".Session.SelectionTransfer" {
 				continue
 			}
 			if len(sig.Body) < 2 {
@@ -247,29 +299,29 @@ func (s *Session) serveClipboard() {
 			}
 			mime, _ := sig.Body[0].(string)
 			serial, _ := sig.Body[1].(uint32)
-			s.answerTransfer(mime, serial)
+			s.answerTransfer(rd, mime, serial)
 		}
 	}
 }
 
 // answerTransfer hands our held text to a paste on the Device, over the fd the
 // compositor gives back for this request.
-func (s *Session) answerTransfer(mime string, serial uint32) {
+func (s *Session) answerTransfer(rd dbus.BusObject, mime string, serial uint32) {
 	s.clipMu.Lock()
 	text := s.clipText
 	s.clipMu.Unlock()
 	if !isTextMime(mime) || text == "" {
-		s.conn.Object(mutterRD, s.rdPath).Call(mutterRD+".Session.SelectionWriteDone", 0, serial, false)
+		rd.Call(mutterRD+".Session.SelectionWriteDone", 0, serial, false)
 		return
 	}
 	var fd dbus.UnixFD
-	if err := s.conn.Object(mutterRD, s.rdPath).Call(mutterRD+".Session.SelectionWrite", 0, serial).Store(&fd); err != nil {
+	if err := rd.Call(mutterRD+".Session.SelectionWrite", 0, serial).Store(&fd); err != nil {
 		return
 	}
 	f := os.NewFile(uintptr(fd), "clipboard")
 	_, werr := f.WriteString(text)
 	f.Close()
-	s.conn.Object(mutterRD, s.rdPath).Call(mutterRD+".Session.SelectionWriteDone", 0, serial, werr == nil)
+	rd.Call(mutterRD+".Session.SelectionWriteDone", 0, serial, werr == nil)
 }
 
 // SetSelection puts text on the Device's clipboard: we become the selection
@@ -281,15 +333,23 @@ func (s *Session) SetSelection(text string) error {
 	opts := map[string]dbus.Variant{
 		"mime-types": dbus.MakeVariant([]string{"text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING"}),
 	}
-	return s.conn.Object(mutterRD, s.rdPath).Call(mutterRD+".Session.SetSelection", 0, opts).Err
+	rd := s.rd()
+	if rd == nil {
+		return errGone
+	}
+	return rd.Call(mutterRD+".Session.SetSelection", 0, opts).Err
 }
 
 // ReadSelection is whatever text is on the Device's clipboard now, or empty if
 // nothing there offers text.
 func (s *Session) ReadSelection() (string, error) {
+	rd := s.rd()
+	if rd == nil {
+		return "", errGone
+	}
 	for _, mime := range []string{"text/plain;charset=utf-8", "text/plain", "UTF8_STRING"} {
 		var fd dbus.UnixFD
-		if err := s.conn.Object(mutterRD, s.rdPath).Call(mutterRD+".Session.SelectionRead", 0, mime).Store(&fd); err != nil {
+		if err := rd.Call(mutterRD+".Session.SelectionRead", 0, mime).Store(&fd); err != nil {
 			// Mutter will not have a session read the selection it owns. Ours is
 			// the last text set over this session, and it stays the clipboard until
 			// an app on the Device copies something and takes it.
@@ -314,6 +374,8 @@ func isTextMime(mime string) bool {
 	return strings.HasPrefix(mime, "text/") || mime == "UTF8_STRING" || mime == "STRING"
 }
 
+// stop ends the Mutter sessions. The Session can be started again; until it
+// is, its pointer and keyboard go nowhere.
 func (s *Session) stop() {
 	if s.conn == nil {
 		return
@@ -326,11 +388,15 @@ func (s *Session) stop() {
 		s.conn.RemoveSignal(s.clipCh)
 		s.clipCh = nil
 	}
-	if s.scPath != "" {
-		s.conn.Object(mutterSC, s.scPath).Call(mutterSC+".Session.Stop", 0)
+	s.mu.Lock()
+	rdPath, scPath := s.rdPath, s.scPath
+	s.rdPath, s.scPath, s.streamPath = "", "", ""
+	s.mu.Unlock()
+	if scPath != "" {
+		s.conn.Object(mutterSC, scPath).Call(mutterSC+".Session.Stop", 0)
 	}
-	if s.rdPath != "" {
-		s.conn.Object(mutterRD, s.rdPath).Call(mutterRD+".Session.Stop", 0)
+	if rdPath != "" {
+		s.conn.Object(mutterRD, rdPath).Call(mutterRD+".Session.Stop", 0)
 	}
 }
 
@@ -368,12 +434,6 @@ func (s *Session) SetSize(w, h int) {
 	s.mu.Unlock()
 }
 
-func (s *Session) size() (int, int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.width, s.height
-}
-
 // ---- input, over RemoteDesktop ----
 
 // Evdev button codes, which is what NotifyPointerButton speaks.
@@ -384,29 +444,38 @@ const (
 )
 
 func (s *Session) PointerMotion(fx, fy float64) {
-	w, h := s.size()
-	if w == 0 || h == 0 {
+	s.mu.Lock()
+	w, h, rdPath, stream := s.width, s.height, s.rdPath, s.streamPath
+	s.mu.Unlock()
+	if w == 0 || h == 0 || rdPath == "" {
 		return
 	}
 	// The stream argument is a string, not an object path: passing a dbus
 	// ObjectPath here marshals as type 'o' and Mutter maps the coordinates against
 	// the wrong space, which lands every click at an offset.
-	s.conn.Object(mutterRD, s.rdPath).Call(mutterRD+".Session.NotifyPointerMotionAbsolute", 0,
-		string(s.streamPath), fx*float64(w), fy*float64(h))
+	s.conn.Object(mutterRD, rdPath).Call(mutterRD+".Session.NotifyPointerMotionAbsolute", 0,
+		string(stream), fx*float64(w), fy*float64(h))
+}
+
+// notify sends an input call on the RemoteDesktop session, while one is up.
+func (s *Session) notify(method string, args ...any) {
+	if rd := s.rd(); rd != nil {
+		rd.Call(mutterRD+".Session."+method, 0, args...)
+	}
 }
 
 func (s *Session) PointerButton(button int32, pressed bool) {
-	s.conn.Object(mutterRD, s.rdPath).Call(mutterRD+".Session.NotifyPointerButton", 0, button, pressed)
+	s.notify("NotifyPointerButton", button, pressed)
 }
 
 // Axis turns wheel notches into discrete steps. Positive steps scroll down, so a
 // notch up (positive here, as the console sends it) is negated.
 func (s *Session) Axis(notch int32) {
-	s.conn.Object(mutterRD, s.rdPath).Call(mutterRD+".Session.NotifyPointerAxisDiscrete", 0, uint32(0), -notch)
+	s.notify("NotifyPointerAxisDiscrete", uint32(0), -notch)
 }
 
 func (s *Session) Keysym(ks uint32, pressed bool) {
-	s.conn.Object(mutterRD, s.rdPath).Call(mutterRD+".Session.NotifyKeyboardKeysym", 0, ks, pressed)
+	s.notify("NotifyKeyboardKeysym", ks, pressed)
 }
 
 // ---- keeping the screen awake ---- Held while a session is open so the screen

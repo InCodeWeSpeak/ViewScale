@@ -223,12 +223,12 @@ func methodTable() map[string]method {
 			ask: onAsk(func(d *Daemon, c *Channel, p wire.DeviceElevateParams) (any, error) {
 				return d.elevate.Ask(c.elevateCaller(), p)
 			})},
+		// The session ends a moment after the answer leaves, since it takes this
+		// process with it: ended at once, it closed the channel under the answer.
 		"device.unelevate": {priority: priorityUse, needs: needsNothing,
 			channel: Call(func(d *Daemon, c *Channel, _ struct{}) (any, error) {
-				return nil, d.elevate.End(c.elevateCaller(), 0)
+				return nil, d.elevate.End(c.elevateCaller(), time.Second)
 			}),
-			// An agent's session ends a moment after the answer leaves, since it
-			// takes this process with it.
 			ask: func(d *Daemon, c *Channel, _ json.RawMessage) (any, error) {
 				if err := d.elevate.End(c.elevateCaller(), time.Second); err != nil {
 					return nil, err

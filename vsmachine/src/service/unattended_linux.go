@@ -33,7 +33,10 @@ func configureConsole() {
 		fmt.Println("No desktop: commands and files only.")
 		return
 	}
-	if !hasX11() {
+	// GNOME 50's GDM has no Xorg to switch to and ignores
+	// WaylandEnable=false, so console setup there would change nothing and
+	// promise a switch that never comes: it is skipped, and nothing is said.
+	if !host.HasX11() {
 		return
 	}
 	onXorg := false
@@ -150,16 +153,6 @@ func (c *consoleChanges) setKey(path, section, key, value string) error {
 		c.Keys = append(c.Keys, keyChange{Path: path, Section: section, Key: key, Was: was, Made: made})
 	}
 	return err
-}
-
-// hasX11 is a desktop that can run an Xorg session at all. GNOME 50 -- Ubuntu
-// 26.04 -- has none: no Xorg, no X session to sign in to, and its GDM ignores
-// WaylandEnable=false, so console setup there would change nothing and promise
-// a switch that never comes. It is skipped there, and nothing is said.
-func hasX11() bool {
-	sessions, _ := filepath.Glob("/usr/share/xsessions/*.desktop")
-	_, err := exec.LookPath("Xorg")
-	return err == nil && len(sessions) > 0
 }
 
 // maskSleep keeps an unattended computer reachable: it does not suspend itself.

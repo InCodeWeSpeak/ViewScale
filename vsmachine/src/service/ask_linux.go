@@ -20,7 +20,7 @@ var switched bool
 // under sudo, where only a process that takes the terminal can read it.
 // asked is false where nothing was asked.
 func AskConsole() (yes, asked bool) {
-	if !window.Interactive() || !host.HasDesktop() || !hasX11() {
+	if !window.Interactive() || !host.HasDesktop() || !host.HasX11() {
 		return true, false
 	}
 	a := answer("Allow remote access to this computer (switches to Xorg, needs a reboot)? [Y/n] ")

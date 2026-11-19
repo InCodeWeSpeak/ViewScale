@@ -193,7 +193,7 @@ type pipewireGrabber struct {
 }
 
 func newPipewireGrabber() (grabber, error) {
-	s, err := wayland.Acquire()
+	s, err := wayland.AcquireCapture()
 	if err != nil {
 		return nil, err
 	}
