@@ -7,7 +7,6 @@ import (
 	"errors"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/elevate"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lanes"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/talk"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/terminal"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/viewing"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
@@ -20,6 +19,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/appliance"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/gate"
@@ -28,7 +28,6 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lifecycle"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/routes"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/window"
 )
 
@@ -53,12 +52,12 @@ type Daemon struct {
 	policy    *policy.Store
 	// The Appliances this Device carries, each with the Policy it holds for
 	// it, the host key its SSH login showed and its page's profile.
-	routes   *routes.Routes
-	chatLog  *chat.Log
-	talk     *talk.Talk
-	terminal *terminal.Terminal
-	elevate  *elevate.Elevate
-	Ui       window.UI
+	appliances *appliance.List
+	chatLog    *chat.Log
+	talk       *chat.Talk
+	terminal   *terminal.Terminal
+	elevate    *elevate.Elevate
+	Ui         window.UI
 	// uninstalling is an uninstall waiting to be connected before it can say so.
 	uninstalling bool
 	// The socket to the app server, and the run it belongs to.
@@ -621,7 +620,7 @@ func (d *Daemon) policyState() wire.PolicyStateParams {
 func (d *Daemon) tell() (wire.PolicyStateParams, bool) {
 	held := d.policy.Get()
 	state := wire.PolicyStateParams{Hash: held.HeldHash(), AcceptsUpdates: held.AcceptsUpdates, Compliant: held.Compliant(),
-		Appliances: d.routes.Hashes()}
+		Appliances: d.appliances.Hashes()}
 	said, _ := json.Marshal(state)
 	d.told.mu.Lock()
 	defer d.told.mu.Unlock()
@@ -752,7 +751,7 @@ func (d *Daemon) Viewing() *viewing.Viewing { return d.screen }
 func (d *Daemon) Policy() *policy.Store { return d.policy }
 
 // Routes is the Appliances this Device carries.
-func (d *Daemon) Routes() *routes.Routes { return d.routes }
+func (d *Daemon) Appliances() *appliance.List { return d.appliances }
 
 func (d *Daemon) Switches() policy.File { return d.policy.Get() }
 

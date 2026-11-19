@@ -1,12 +1,11 @@
 package device
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"encoding/json"
-
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
-// ---- Appliances (routes) ----
+// ---- Appliances ----
 //
 // An Appliance runs no software, so this Device speaks for it: a channel
 // opened for one lands here, held to the Appliance's own Policy, and does
@@ -23,7 +22,7 @@ func (d *Daemon) routedSet(params json.RawMessage) {
 		return
 	}
 	switches := d.policy.Get()
-	held, changed, forgotten := d.routes.Set(p.Devices, switches.AcceptsUpdates || switches.GetPolicy)
+	held, changed, forgotten := d.appliances.Set(p.Devices, switches.AcceptsUpdates || switches.GetPolicy)
 	// An Appliance gone, or moved, takes its channels with it, and so does a
 	// Policy taken for it: what a channel may do was settled as it opened,
 	// under the Policy held then.
@@ -39,7 +38,7 @@ func (d *Daemon) routedSet(params json.RawMessage) {
 	for _, id := range forgotten {
 		d.terminal.Forget(id)
 	}
-	d.routes.Prune()
-	d.routes.Watch(d.runContext(), changed)
+	d.appliances.Prune()
+	d.appliances.Watch(d.runContext(), changed)
 	d.reportPolicy()
 }

@@ -1,25 +1,24 @@
-package route_test
+package appliance_test
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"net"
 	"strconv"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/route"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/routes"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/appliance"
 	"golang.org/x/crypto/ssh"
 )
 
 // carrying is the Appliances kept in dir, carrying ids: what an SSH login
 // keeps its host key in.
-func carrying(dir string, ids ...string) *routes.Routes {
-	r := routes.New(dir, func() bool { return false }, func(wire.RoutedStateParams) {})
+func carrying(dir string, ids ...string) *appliance.List {
+	r := appliance.NewList(dir, func() bool { return false }, func(wire.RoutedStateParams) {})
 	var held []wire.RoutedDevice
 	for _, id := range ids {
 		held = append(held, wire.RoutedDevice{ID: id, Protocol: "ssh", Address: "127.0.0.1", Port: 22})
@@ -121,13 +120,13 @@ func serveSSH(conn net.Conn, config *ssh.ServerConfig) {
 func TestSSHSignsInAndCarries(t *testing.T) {
 	port := sshServer(t, "right")
 	keys := carrying(t.TempDir(), "mch_a")
-	target := route.Target{ID: "mch_a", Protocol: "ssh", Address: "127.0.0.1", Port: port, User: "u", Password: "wrong"}
-	if _, err := route.Open(target, keys, func([]byte) {}, func(error) {}); err == nil || err.Error() != "SSH refused: authentication failed." {
+	target := appliance.Target{ID: "mch_a", Protocol: "ssh", Address: "127.0.0.1", Port: port, User: "u", Password: "wrong"}
+	if _, err := appliance.Open(target, keys, func([]byte) {}, func(error) {}); err == nil || err.Error() != "SSH refused: authentication failed." {
 		t.Fatalf("a wrong password answered %v", err)
 	}
 	target.Password = "right"
 	var out collected
-	s, err := route.Open(target, keys, out.add, func(error) {})
+	s, err := appliance.Open(target, keys, out.add, func(error) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,8 +139,8 @@ func TestSSHSignsInAndCarries(t *testing.T) {
 func TestSSHRefusesAChangedHostKey(t *testing.T) {
 	dir := t.TempDir()
 	keys := carrying(dir, "mch_b")
-	first := route.Target{ID: "mch_b", Protocol: "ssh", Address: "127.0.0.1", Port: sshServer(t, "p"), User: "u", Password: "p"}
-	s, err := route.Open(first, keys, func([]byte) {}, func(error) {})
+	first := appliance.Target{ID: "mch_b", Protocol: "ssh", Address: "127.0.0.1", Port: sshServer(t, "p"), User: "u", Password: "p"}
+	s, err := appliance.Open(first, keys, func([]byte) {}, func(error) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +149,7 @@ func TestSSHRefusesAChangedHostKey(t *testing.T) {
 	// outlasts a restart.
 	second := first
 	second.Port = sshServer(t, "p")
-	if _, err := route.Open(second, routes.New(dir, func() bool { return false }, func(wire.RoutedStateParams) {}), func([]byte) {}, func(error) {}); wire.CodeOf(err) != wire.CodeOf(wire.ErrHostKeyChanged) {
+	if _, err := appliance.Open(second, appliance.NewList(dir, func() bool { return false }, func(wire.RoutedStateParams) {}), func([]byte) {}, func(error) {}); wire.CodeOf(err) != wire.CodeOf(wire.ErrHostKeyChanged) {
 		t.Fatalf("a changed key answered %v", err)
 	}
 }
@@ -161,11 +160,11 @@ func TestAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
-	if !route.Answers("127.0.0.1", port) {
+	if !appliance.Answers("127.0.0.1", port) {
 		t.Error("an open port did not answer")
 	}
 	listener.Close()
-	if route.Answers("127.0.0.1", port) {
+	if appliance.Answers("127.0.0.1", port) {
 		t.Error("a closed port answered: " + strconv.Itoa(port))
 	}
 }

@@ -17,7 +17,7 @@ func (f File) Level(a wire.Audience, k wire.Kind) wire.Level { return f.Policy.L
 // File is the Policy's part of the Device's config.json: what the app server
 // handed over, and the one switch this Device has over it. The Device never
 // narrows or widens the Policy itself; it only decides whether a new one is
-// taken. The switch holds every Appliance's Policy too (package routes).
+// taken. The switch holds every Appliance's Policy too (package appliance).
 type File struct {
 	Policy *wire.PolicyForDevice `json:"policy"`
 	Hash   string                  `json:"hash"`

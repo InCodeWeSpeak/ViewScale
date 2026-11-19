@@ -1,4 +1,4 @@
-package route
+package appliance
 
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"

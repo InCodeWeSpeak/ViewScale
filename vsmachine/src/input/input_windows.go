@@ -1,14 +1,13 @@
 package input
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/platform"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"strings"
 	"sync"
 	"time"
 	"unsafe"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/screen"
 	"golang.org/x/sys/windows"
 )
@@ -253,7 +252,7 @@ func (s *windowsSink) flush() error {
 		uintptr(unsafe.Pointer(&s.batch[0])), unsafe.Sizeof(s.batch[0]))
 	s.batch = s.batch[:0]
 	if sent == 0 {
-		return bridge.ErrInputBlocked
+		return wire.ErrInputBlocked
 	}
 	return nil
 }

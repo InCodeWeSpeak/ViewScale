@@ -54,7 +54,7 @@ type seatCapture struct {
 
 func (c seatCapture) Next() ([]int, bool, error) {
 	if c.helper.Frames() != nil {
-		return nil, false, bridge.ErrAccessLost
+		return nil, false, wire.ErrAccessLost
 	}
 	return c.Capturer.Next()
 }

@@ -1,9 +1,9 @@
 package session
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"encoding/json"
 	"errors"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
@@ -48,7 +48,7 @@ func (f *frameServer) answer(kind byte, body []byte) ([]byte, error) {
 		}
 		var reply desktop.OpenReply
 		reply.Width, reply.Height, err = f.held.Open(ask.Quality)
-		if errors.Is(err, bridge.ErrNotDrawn) {
+		if errors.Is(err, wire.ErrNotDrawn) {
 			reply.Asleep, err = true, nil
 		}
 		if err != nil {

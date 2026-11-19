@@ -1,8 +1,8 @@
-package share
+package terminal
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
 	"os/exec"
 	"sync"
@@ -29,7 +29,9 @@ type ptyShell struct {
 }
 
 // shellFailed is the shell not started, and why.
-func shellFailed(err error) error { return wire.Failed("terminal_not_started", "Shell start", err.Error()) }
+func shellFailed(err error) error {
+	return wire.Failed("terminal_not_started", "Shell start", err.Error())
+}
 
 // openShell starts the shell on a terminal of its own: the master side kept
 // here, the other side the shell's controlling terminal, in a session of its

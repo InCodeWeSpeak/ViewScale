@@ -14,12 +14,11 @@ import (
 	"os"
 	"sync"
 
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/appliance"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/gate"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/route"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/share"
 )
 
 // Terminal is every shared session on this Device, by key: this Device's own
@@ -31,31 +30,31 @@ type Terminal struct {
 	chat       *chat.Log
 
 	mu   sync.Mutex
-	hubs map[string]*share.Hub
+	hubs map[string]*Hub
 }
 
 // Appliances is what an Appliance's session keeps between openings, in the
-// Appliance's own folder (package routes).
+// Appliance's own folder (package appliance).
 type Appliances interface {
-	route.HostKeys
+	appliance.HostKeys
 	// Browser is where a Web Appliance's browser keeps what it signs in with.
 	Browser(id string) string
 }
 
 func New(appliances Appliances, chat *chat.Log) *Terminal {
-	return &Terminal{appliances: appliances, chat: chat, hubs: map[string]*share.Hub{}}
+	return &Terminal{appliances: appliances, chat: chat, hubs: map[string]*Hub{}}
 }
 
 // shellHub is the key of this Device's own shell among the hubs.
 const shellHub = ""
 
 // hub is the shared session for key: this Device's shell, or an Appliance's.
-func (t *Terminal) hub(key string, pictures bool) *share.Hub {
+func (t *Terminal) hub(key string, pictures bool) *Hub {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	h := t.hubs[key]
 	if h == nil {
-		h = &share.Hub{Pictures: pictures, Kept: !pictures}
+		h = &Hub{Pictures: pictures, Kept: !pictures}
 		t.hubs[key] = h
 	}
 	return h
@@ -84,7 +83,7 @@ type Line struct {
 	sealed   bool
 
 	mu      sync.Mutex
-	session *share.Hub
+	session *Hub
 	opening bool
 	closed  bool
 }
@@ -141,8 +140,8 @@ func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
 		refuse(wire.InState("already_connected", "Channel", "already connected"))
 		return
 	}
-	var h *share.Hub
-	var start share.Start
+	var h *Hub
+	var start Start
 	what := "Terminal"
 	if r := l.routed; r != nil {
 		if k := gate.ApplianceKind(r.Protocol); gate.Appliance(r, l.audience, k) != wire.LevelAllow {
@@ -156,13 +155,13 @@ func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
 			refuse(wire.Required(wire.CodeSignIn, "user"))
 			return
 		}
-		target := route.Target{ID: r.ID, Protocol: r.Protocol, Address: r.Address, Port: r.Port,
+		target := appliance.Target{ID: r.ID, Protocol: r.Protocol, Address: r.Address, Port: r.Port,
 			User: p.User, Password: p.Password, Key: p.Key, Cols: p.Cols, Rows: p.Rows, Browser: l.t.appliances.Browser(r.ID)}
-		start = func(out func([]byte), gone func(error)) (share.Session, error) {
-			return route.Open(target, l.t.appliances, out, gone)
+		start = func(out func([]byte), gone func(error)) (Session, error) {
+			return appliance.Open(target, l.t.appliances, out, gone)
 		}
 	} else {
-		h, start = l.t.hub(shellHub, false), share.Shell()
+		h, start = l.t.hub(shellHub, false), Shell()
 	}
 	id, who := l.client.ID(), l.client.Who()
 	// The dial is aside, so a port slow to answer holds up nothing on the channel.
@@ -194,7 +193,7 @@ func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
 
 // opened is an opening over: the channel is on h, unless it closed
 // meanwhile, which it answers. nil is an opening that came to nothing.
-func (l *Line) opened(h *share.Hub) bool {
+func (l *Line) opened(h *Hub) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.opening = false
@@ -208,7 +207,7 @@ func (l *Line) opened(h *share.Hub) bool {
 }
 
 // now is the session the channel is on, nil for none.
-func (l *Line) now() *share.Hub {
+func (l *Line) now() *Hub {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.session
@@ -216,7 +215,7 @@ func (l *Line) now() *share.Hub {
 
 // ended is the session ending under the channel: the shell exited, the far
 // end closed, or the channel could take no more.
-func (l *Line) ended(h *share.Hub, why error) {
+func (l *Line) ended(h *Hub, why error) {
 	l.mu.Lock()
 	had := l.session == h
 	if had {
@@ -340,7 +339,7 @@ func (t *Terminal) Type(who string, p wire.SessionTypeParams) (any, error) {
 		return nil, wire.RefusedBy(wire.Exceeds("too_long", "text", wire.Size(typeMost)))
 	}
 	h := t.hub(shellHub, false)
-	if err := h.Ensure(share.Shell()); err != nil {
+	if err := h.Ensure(Shell()); err != nil {
 		return nil, wire.RefusedBy(err)
 	}
 	text := p.Text

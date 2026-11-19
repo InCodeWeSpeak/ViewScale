@@ -1,4 +1,4 @@
-package share
+package terminal
 
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"

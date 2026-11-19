@@ -2,12 +2,11 @@ package input
 
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/x11"
 	"sync"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/screen"
 	"github.com/jezek/xgb/xproto"
 	"github.com/jezek/xgb/xtest"
 )
@@ -68,7 +67,7 @@ type keyPlace struct {
 // computer's Device must reconnect to the session now on the seat before it
 // can drive it.
 type x11Injector struct {
-	*screen.X11Link
+	*x11.Link
 	root     xproto.Window
 	w, h     int
 	mu       sync.Mutex
@@ -90,10 +89,10 @@ func NewX11Injector(r role.Role) (Injector, error) {
 }
 
 // connect opens (or reopens) the injector on whatever X server is current. In
-// system mode dialX resolves the seat's active server, so a reconnect after a
+// system mode x11.Dial resolves the seat's active server, so a reconnect after a
 // session switch lands on the new one.
 func (inj *x11Injector) connect() error {
-	x, err := screen.OpenX11(inj.role, bridge.ErrNotDrawn)
+	x, err := x11.Open(inj.role, wire.ErrNotDrawn)
 	if err != nil {
 		return err
 	}
@@ -103,7 +102,7 @@ func (inj *x11Injector) connect() error {
 	}
 	// A link that does not get as far as working is closed, and so stale: the
 	// next use opens another.
-	inj.X11Link = x
+	inj.Link = x
 	inj.root = x.Screen.Root
 	inj.w, inj.h = int(x.Screen.WidthInPixels), int(x.Screen.HeightInPixels)
 	inj.byKeysym, inj.remap = nil, 0
@@ -124,7 +123,7 @@ func (inj *x11Injector) refresh() error {
 	if !inj.Stale() {
 		return nil
 	}
-	inj.X11Link.Close()
+	inj.Link.Close()
 	return inj.connect()
 }
 
@@ -368,7 +367,7 @@ func (inj *x11Injector) Close() {
 		inj.held.LetGo(func(events []wire.InputEvent) error { return drive(events, x11Sink{inj}) })
 		inj.Conn.Sync()
 	}
-	inj.X11Link.Close()
+	inj.Link.Close()
 }
 
 // clampF holds a fraction to 0..1 before it becomes a pixel.

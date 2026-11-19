@@ -385,20 +385,3 @@ type ApproveReply struct {
 type ApproveWithdraw struct {
 	ID string `json:"id"`
 }
-
-// A grabber's source went away -- a desktop switch, a display change -- and
-// has to be opened again.
-var ErrAccessLost = wire.InState(wire.CodeScreenClosed, "Screen capture", "closed")
-
-// ErrInputBlocked is input the desktop would not take. On Windows that is a
-// UAC prompt or the lock screen in front of a copy that is not SYSTEM, which
-// the picture already says (screen.secure); nothing else is said about it.
-var ErrInputBlocked = wire.FeatureUnavailable(wire.CodeInputBlocked, "Input", "blocked by the secure desktop")
-
-var ErrNotDrawn = wire.InState(wire.CodeScreenAsleep, "Display", "asleep")
-
-var ErrNoSound = wire.FeatureUnavailable(wire.CodeNoSound, "Audio", "no audio output device")
-
-// ErrScreenUnreadable is a screen that could be found and not read: the
-// drawing surfaces a grab needs could not be made.
-var ErrScreenUnreadable = wire.Failed(wire.CodeScreenUnreadable, "Screen capture", "drawing surfaces not created")

@@ -65,7 +65,7 @@ func TestSessionBytesOnThisDevice(t *testing.T) {
 // Appliance's.
 func TestWebApplianceOpensWithItsScreenLevels(t *testing.T) {
 	d, _ := askingDaemon(true, wire.PolicyForDevice{PersonConnect: wire.LevelAllow, Route: wire.LevelAllow})
-	d.Routes().Set([]wire.RoutedDevice{{ID: "mch_web", Protocol: "web", Name: "Proxmox",
+	d.Appliances().Set([]wire.RoutedDevice{{ID: "mch_web", Protocol: "web", Name: "Proxmox",
 		Policy: wire.PolicyForDevice{PersonConnect: wire.LevelAllow, PersonScreenView: wire.LevelAllow, PersonScreenControl: wire.LevelAllow, PersonFiles: wire.LevelAllow}}}, true)
 	p := opening(t, "w1", wire.AudiencePerson, "usr_maya")
 	p.Routed = "mch_web"
@@ -86,7 +86,7 @@ func TestAgentAsksOnApplianceNeverReachThisComputer(t *testing.T) {
 	d, ui := askingDaemon(true, wire.PolicyForDevice{AgentConnect: wire.LevelAllow, Route: wire.LevelAllow,
 		AgentScreenView: wire.LevelPrompt, AgentScreenControl: wire.LevelPrompt, AgentCommands: wire.LevelPrompt})
 	own := wire.PolicyForDevice{AgentConnect: wire.LevelAllow, AgentScreenView: wire.LevelAllow, AgentScreenControl: wire.LevelAllow, AgentCommands: wire.LevelAllow}
-	d.Routes().Set([]wire.RoutedDevice{{ID: "mch_web", Protocol: "web", Name: "Proxmox", Policy: own},
+	d.Appliances().Set([]wire.RoutedDevice{{ID: "mch_web", Protocol: "web", Name: "Proxmox", Policy: own},
 		{ID: "mch_ssh", Protocol: "ssh", Name: "Proxmox SSH", Policy: own}}, true)
 	for i, routed := range []string{"mch_web", "mch_ssh"} {
 		id := fmt.Sprint("a", i)

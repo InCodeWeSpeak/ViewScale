@@ -3,12 +3,11 @@
 package screen
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"encoding/binary"
 	"errors"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wayland"
 	"golang.org/x/sys/unix"
 )
@@ -125,7 +124,7 @@ func (g *WlrGrabber) open() error {
 func (g *WlrGrabber) capture() error {
 	frame := g.W.NewID()
 	if err := g.W.Request(g.manager, 0, frame, int32(1), g.output); err != nil { // capture_output
-		return bridge.ErrAccessLost
+		return wire.ErrAccessLost
 	}
 	defer g.W.Request(frame, 1) // destroy
 	g.inverted = false
@@ -135,10 +134,10 @@ func (g *WlrGrabber) capture() error {
 	for {
 		ev, err := g.W.Event(deadline)
 		if err != nil {
-			return bridge.ErrAccessLost
+			return wire.ErrAccessLost
 		}
 		if ev.Obj == g.registry && ev.Op == 1 && ev.Args.Uint() == g.outputName { // global_remove
-			return bridge.ErrAccessLost
+			return wire.ErrAccessLost
 		}
 		if ev.Obj != frame {
 			continue
@@ -183,7 +182,7 @@ func (g *WlrGrabber) copy(frame, format, width, height, stride uint32) error {
 			return err
 		}
 	} else if format != g.Format || width != g.width || height != g.height || stride != g.Stride {
-		return bridge.ErrAccessLost
+		return wire.ErrAccessLost
 	}
 	return g.W.Request(frame, 0, g.buffer) // copy
 }
@@ -208,11 +207,11 @@ func (g *WlrGrabber) allocate(format, width, height, stride uint32) error {
 	g.mem = mem
 	g.pool = g.W.NewID()
 	if err := g.W.Request(g.shm, 0, g.pool, wayland.FD(fd), int32(size)); err != nil { // create_pool
-		return bridge.ErrAccessLost
+		return wire.ErrAccessLost
 	}
 	g.buffer = g.W.NewID()
 	if err := g.W.Request(g.pool, 0, g.buffer, int32(0), int32(width), int32(height), int32(stride), format); err != nil { // create_buffer
-		return bridge.ErrAccessLost
+		return wire.ErrAccessLost
 	}
 	g.Format, g.width, g.height, g.Stride = format, width, height, stride
 	return nil

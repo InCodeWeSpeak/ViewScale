@@ -81,7 +81,7 @@ func TestHelperReplacedMidSession(t *testing.T) {
 	// A screen the copy opened with nobody drawing it keeps its size and is
 	// ErrNotDrawn, so it starts saying Screen asleep., as a Device in
 	// somebody's own session does.
-	if w, _, err := before.Open(80); !errors.Is(err, bridge.ErrNotDrawn) || w != 1280 {
+	if w, _, err := before.Open(80); !errors.Is(err, wire.ErrNotDrawn) || w != 1280 {
 		t.Fatalf("the first copy's screen opened at %d, %v", w, err)
 	}
 	if text, err := service.ReadClipboard(); err != nil || text != "first copy" {
@@ -111,7 +111,7 @@ func TestHelperReplacedMidSession(t *testing.T) {
 		t.Fatal("nothing heard the session move")
 	}
 
-	if _, _, err := before.Next(); !errors.Is(err, bridge.ErrAccessLost) {
+	if _, _, err := before.Next(); !errors.Is(err, wire.ErrAccessLost) {
 		t.Fatalf("the screen opened on the copy that went answered %v, not Screen closed.", err)
 	}
 	after, err := service.Capturer()

@@ -1,19 +1,19 @@
 package device
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"context"
 	"fmt"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/elevate"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/gate"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/talk"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/terminal"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/viewing"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/appliance"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
@@ -23,7 +23,6 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lifecycle"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/policy"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/routes"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/window"
 )
 
@@ -97,10 +96,12 @@ func New(cfg Config) *Daemon {
 	d.elevate = elevate.New(elevate.Config{Role: cfg.Role, Services: d.services, Held: d.held(), Seed: cfg.Seed,
 		Level:   func(a wire.Audience, k wire.Kind) wire.Level { return d.gate.Level(a, k) },
 		Session: d.isSession, End: func(r lifecycle.Reason) { d.life.End(r) }, EndSession: d.endElevatedSession})
-	d.routes = routes.New(cfg.Keys.Dir, func() bool { return d.gate.Level(wire.AudiencePerson, wire.KindRoute) != wire.LevelOff },
+	d.appliances = appliance.NewList(cfg.Keys.Dir, func() bool { return d.gate.Level(wire.AudiencePerson, wire.KindRoute) != wire.LevelOff },
 		func(state wire.RoutedStateParams) { d.send(wire.Notify("routed.state", state)) })
-	d.terminal = terminal.New(d.routes, d.chatLog)
-	d.talk = talk.New(d.chatLog, d.chatParties, func() bool { return d.children != nil && d.children.Chatting() })
+	d.terminal = terminal.New(d.appliances, d.chatLog)
+	d.talk = chat.NewTalk(d.chatLog, d.chatParties, func(who, text string) {
+		window.NotifyDesktop(who, text, d.children != nil && d.children.Chatting())
+	})
 	d.elevatedSession.Store(held.ElevatedSession)
 	d.reg.open, d.reg.pending = map[string]*Channel{}, map[string]*Channel{}
 	d.uninstalling = cfg.Ending == "uninstalled"

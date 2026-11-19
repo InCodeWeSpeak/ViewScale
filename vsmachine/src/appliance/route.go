@@ -1,7 +1,9 @@
-// Package route is a Device reaching something on its network for somebody
-// else: a connection to one Appliance, carrying a terminal's bytes each way.
-// It knows nothing of channels or Policies; the Device decides whether it runs.
-package route
+package appliance
+
+// ---- the connection ---- A Device reaching something on its network for
+// somebody else: a connection to one Appliance, carrying a terminal's bytes
+// each way. It knows nothing of channels or Policies; the Device decides
+// whether it runs.
 
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"

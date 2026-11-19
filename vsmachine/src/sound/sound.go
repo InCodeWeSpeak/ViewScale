@@ -1,12 +1,10 @@
 package sound
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"context"
 	"encoding/binary"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"sync"
-
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 )
 
 // ---- the computer's sound ----
@@ -59,14 +57,13 @@ func New(open func() (Source, error)) *Sound {
 	return &Sound{listeners: map[string]*Listener{}, open: open}
 }
 
-// Listener is one channel hearing the computer: whether it is, whether it ever
-// has, and how many frames it has asked for and not been sent.
+// Listener is one channel hearing the computer: whether it is, and how many
+// frames it has asked for and not been sent.
 type Listener struct {
 	client wire.Client
 
 	mu        sync.Mutex
 	Listening bool
-	listened  bool
 	Asks      int
 }
 
@@ -124,12 +121,7 @@ func (s *Sound) Start(l *Listener) (wire.SoundStartedParams, error) {
 	}
 	l.mu.Lock()
 	l.Listening, l.Asks = true, 0
-	first := !l.listened
-	l.listened = true
 	l.mu.Unlock()
-	if first {
-		audit.Line(l.client.Who(), "Started listening to audio.")
-	}
 	return wire.SoundStartedParams{Rate: SoundRate}, nil
 }
 

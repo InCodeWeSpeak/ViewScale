@@ -79,3 +79,22 @@ var ErrDisconnected = Coded("disconnected", "Disconnected.")
 // B64 is base64url without padding, the encoding every key, nonce and
 // ciphertext in this package uses.
 var B64 = base64.RawURLEncoding
+
+// ---- what the screen, the keys and the sound fail with ----
+
+// A grabber's source went away -- a desktop switch, a display change -- and
+// has to be opened again.
+var ErrAccessLost = InState(CodeScreenClosed, "Screen capture", "closed")
+
+// ErrInputBlocked is input the desktop would not take. On Windows that is a
+// UAC prompt or the lock screen in front of a copy that is not SYSTEM, which
+// the picture already says (screen.secure); nothing else is said about it.
+var ErrInputBlocked = FeatureUnavailable(CodeInputBlocked, "Input", "blocked by the secure desktop")
+
+var ErrNotDrawn = InState(CodeScreenAsleep, "Display", "asleep")
+
+var ErrNoSound = FeatureUnavailable(CodeNoSound, "Audio", "no audio output device")
+
+// ErrScreenUnreadable is a screen that could be found and not read: the
+// drawing surfaces a grab needs could not be made.
+var ErrScreenUnreadable = Failed(CodeScreenUnreadable, "Screen capture", "drawing surfaces not created")

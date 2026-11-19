@@ -7,7 +7,6 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wayland"
 )
 
@@ -227,11 +226,11 @@ func (g *pipewireGrabber) Grab() ([]byte, error) {
 	// A stream that ended reads the same, so a session gone is not shown
 	// as its last frame.
 	if C.vs_pw_dead() != 0 || int(C.vs_pw_w()) != g.w || int(C.vs_pw_h()) != g.h {
-		return nil, bridge.ErrAccessLost
+		return nil, wire.ErrAccessLost
 	}
 	n := int(C.vs_pw_grab((*C.uchar)(unsafe.Pointer(&g.buf[0])), C.int(len(g.buf))))
 	if n < g.w*g.h*4 {
-		return nil, bridge.ErrAccessLost
+		return nil, wire.ErrAccessLost
 	}
 	return g.buf, nil
 }

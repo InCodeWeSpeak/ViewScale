@@ -3,6 +3,7 @@ package sound
 import (
 	"context"
 	"encoding/binary"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"net"
 	"runtime"
 	"sync"
@@ -58,7 +59,6 @@ func AnswerSound(conn net.Conn) {
 		return nil, nil
 	})
 }
-
 
 func bytesOf(samples []int16) []byte {
 	out := make([]byte, len(samples)*2)
@@ -177,21 +177,21 @@ func (l *loopback) run(ready chan<- error) {
 	}()
 	if hr, _, _ := procSoundCoCreate.Call(uintptr(unsafe.Pointer(&clsidDeviceEnumerator)), 0, clsctxAll,
 		uintptr(unsafe.Pointer(&iidDeviceEnumerator)), uintptr(unsafe.Pointer(&enumerator))); int32(hr) < 0 {
-		ready <- bridge.ErrNoSound
+		ready <- wire.ErrNoSound
 		return
 	}
 	// eRender, eConsole: the output the computer plays its sound on.
 	if comCall(enumerator, slotDefaultEndpoint, 0, 0, uintptr(unsafe.Pointer(&device))) < 0 {
-		ready <- bridge.ErrNoSound
+		ready <- wire.ErrNoSound
 		return
 	}
 	if comCall(device, slotActivate, uintptr(unsafe.Pointer(&iidAudioClient)), clsctxAll, 0, uintptr(unsafe.Pointer(&client))) < 0 {
-		ready <- bridge.ErrNoSound
+		ready <- wire.ErrNoSound
 		return
 	}
 	var format *waveFormat
 	if comCall(client, slotMixFormat, uintptr(unsafe.Pointer(&format))) < 0 || format == nil {
-		ready <- bridge.ErrNoSound
+		ready <- wire.ErrNoSound
 		return
 	}
 	defer procSoundCoTaskMemFree.Call(uintptr(unsafe.Pointer(format)))

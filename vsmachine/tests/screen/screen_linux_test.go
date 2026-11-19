@@ -17,7 +17,7 @@ import (
 //	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go test -c -o screentest ./vsmachine/tests/screen
 //	DISPLAY=:0 XAUTHORITY=/path/to/.Xauthority ./screentest -test.v
 //
-// The Wayland guard in dialX is neutralised here so the same code can be checked
+// The Wayland guard in x11.Dial is neutralised here so the same code can be checked
 // against an Xwayland server, whose root window still answers GetImage and XTEST.
 func needX(t *testing.T) {
 	if os.Getenv("DISPLAY") == "" {

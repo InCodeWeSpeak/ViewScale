@@ -13,11 +13,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"sync"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/gate"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
@@ -73,6 +73,18 @@ type Seat struct {
 	input    bool
 	injector input.Injector
 	closed   bool
+	// Whether it has ever watched and listened: the log says so the first
+	// time, not at every pause and resume.
+	viewed, listened bool
+}
+
+// first is whether this is the first time, and marks it so.
+func (s *Seat) first(done *bool) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	was := *done
+	*done = true
+	return !was
 }
 
 // Seat is a channel's seat, watching nothing yet: at this computer's screen,
@@ -129,7 +141,7 @@ func (v *Viewing) Start(s *Seat, p wire.ScreenStartParams, reply wire.Reply) {
 	err := v.watch(s, within(p.Quality, 20, 90, defaultQuality), fps, func(width, height int, drawn bool) {
 		reply(wire.ScreenStartedParams{Width: width, Height: height, FPS: fps, Input: s.driving()}, nil)
 		if !drawn {
-			s.client.SayNow("channel.status", wire.ChannelStatusParams{Note: bridge.ErrNotDrawn.Error()})
+			s.client.SayNow("channel.status", wire.ChannelStatusParams{Note: wire.ErrNotDrawn.Error()})
 		}
 	})
 	if err != nil {
@@ -141,7 +153,13 @@ func (v *Viewing) Start(s *Seat, p wire.ScreenStartParams, reply wire.Reply) {
 // which every start of this computer's screen comes to: a person's, and an
 // agent's look.
 func (v *Viewing) watch(s *Seat, quality, fps int, started func(width, height int, drawn bool)) error {
-	return v.screens.Watch(s.view, quality, fps, started)
+	if err := v.screens.Watch(s.view, quality, fps, started); err != nil {
+		return err
+	}
+	if s.first(&s.viewed) {
+		audit.Line(s.client.Who(), "Started viewing the screen.")
+	}
+	return nil
 }
 
 // Stop is the screen stopped by the channel: this computer's left to whoever
@@ -293,7 +311,7 @@ func (v *Viewing) Input(s *Seat, raw json.RawMessage) {
 		refused(err)
 		return
 	}
-	if err := to.Inject(events); err != nil && !errors.Is(err, bridge.ErrInputBlocked) {
+	if err := to.Inject(events); err != nil && !errors.Is(err, wire.ErrInputBlocked) {
 		s.client.Say("channel.status", wire.ChannelStatusParams{Note: err.Error()})
 	}
 }
@@ -458,7 +476,11 @@ func (v *Viewing) SoundStart(s *Seat) (any, error) {
 	if level := v.gate.Standing(s.audience, wire.KindScreenView); level != wire.LevelAllow {
 		return nil, wire.RefusedBy(wire.Forbidden(s.audience, wire.KindScreenView, level))
 	}
-	return v.sound.Start(s.listener)
+	started, err := v.sound.Start(s.listener)
+	if err == nil && s.first(&s.listened) {
+		audit.Line(s.client.Who(), "Started listening to audio.")
+	}
+	return started, err
 }
 
 // SoundStop is the sound stopped by the channel, and SoundAsk more of it

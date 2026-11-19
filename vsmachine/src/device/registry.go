@@ -1,13 +1,13 @@
 package device
 
 import (
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"sync"
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lifecycle"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/talk"
 )
 
 // ---- the channels on this Device ----
@@ -101,9 +101,9 @@ func (d *Daemon) chatChannels() []*Channel {
 }
 
 // chatParties is the same channels as the chat holds them.
-func (d *Daemon) chatParties() []*talk.Party {
+func (d *Daemon) chatParties() []*chat.Party {
 	open := d.chatChannels()
-	out := make([]*talk.Party, 0, len(open))
+	out := make([]*chat.Party, 0, len(open))
 	for _, c := range open {
 		out = append(out, c.party)
 	}

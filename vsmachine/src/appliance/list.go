@@ -1,4 +1,4 @@
-// Package routes is the Appliances this Device carries: what the app server
+// Package appliance is the Appliances this Device carries: what the app server
 // last said it carries, each kept in a folder of its own, and the watch that
 // tries each one's port and says which answer, which is all that makes an
 // Appliance online. A channel opened for one is held to the Appliance's own
@@ -12,7 +12,7 @@
 // as the Device's own Policy is: with updates off, an Appliance keeps the
 // Policy it holds until Get Policy is pressed. Where it is, and whether it is
 // carried at all, is always taken.
-package routes
+package appliance
 
 import (
 	"context"
@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/configfile"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/route"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
@@ -38,9 +37,9 @@ type appliance struct {
 	HostKeyFingerprint string `json:"host_key_fingerprint,omitempty"`
 }
 
-// Routes is what this Device carries, as the app server last said, with the
+// List is what this Device carries, as the app server last said, with the
 // Policy held for each.
-type Routes struct {
+type List struct {
 	// dir is the appliances folder, empty for a temporary session, which
 	// keeps nothing on disk.
 	dir string
@@ -57,8 +56,8 @@ type Routes struct {
 }
 
 // New is the Appliances kept in dir, the Device's folder, empty for none.
-func New(dir string, carries func() bool, said func(wire.RoutedStateParams)) *Routes {
-	r := &Routes{carries: carries, said: said, devices: map[string]*appliance{}, wake: make(chan struct{}, 1)}
+func NewList(dir string, carries func() bool, said func(wire.RoutedStateParams)) *List {
+	r := &List{carries: carries, said: said, devices: map[string]*appliance{}, wake: make(chan struct{}, 1)}
 	if dir == "" {
 		return r
 	}
@@ -79,7 +78,7 @@ func New(dir string, carries func() bool, said func(wire.RoutedStateParams)) *Ro
 // new Appliance takes the one offered, having none. It answers what is held
 // now, whether any Appliance was added or moved, and those gone or moved,
 // protocol and all, whose shared sessions go with them.
-func (r *Routes) Set(devices []wire.RoutedDevice, take bool) (held map[string]wire.RoutedDevice, changed bool, forgotten []string) {
+func (r *List) Set(devices []wire.RoutedDevice, take bool) (held map[string]wire.RoutedDevice, changed bool, forgotten []string) {
 	next := make(map[string]*appliance, len(devices))
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -120,7 +119,7 @@ func (r *Routes) Set(devices []wire.RoutedDevice, take bool) (held map[string]wi
 // Prune removes the folder of every Appliance no longer carried, its profile
 // with it. It is run once their sessions have ended, so nothing holds a file
 // in one.
-func (r *Routes) Prune() {
+func (r *List) Prune() {
 	if r.dir == "" {
 		return
 	}
@@ -142,7 +141,7 @@ func same(a, b *appliance) bool {
 }
 
 // write keeps a in its config.json, with r.mu held.
-func (r *Routes) write(a *appliance) {
+func (r *List) write(a *appliance) {
 	if r.dir == "" {
 		return
 	}
@@ -153,7 +152,7 @@ func (r *Routes) write(a *appliance) {
 
 // Hashes is the hash of the Policy held for each Appliance, by its id, as the
 // app server is told it.
-func (r *Routes) Hashes() map[string]string {
+func (r *List) Hashes() map[string]string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	out := make(map[string]string, len(r.devices))
@@ -164,8 +163,8 @@ func (r *Routes) Hashes() map[string]string {
 }
 
 // Pin answers the SSH host key held for the Appliance id, keeping fingerprint
-// as it when it holds none (route.HostKeys).
-func (r *Routes) Pin(id, fingerprint string) string {
+// as it when it holds none (HostKeys).
+func (r *List) Pin(id, fingerprint string) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	a, ok := r.devices[id]
@@ -182,7 +181,7 @@ func (r *Routes) Pin(id, fingerprint string) string {
 // Browser is the folder a Web Appliance's browser keeps what it signs in with,
 // between one opening and the next: in its own folder, or for a temporary
 // session, which keeps nothing of its own, in the temp folder.
-func (r *Routes) Browser(id string) string {
+func (r *List) Browser(id string) string {
 	if r.dir == "" {
 		return filepath.Join(os.TempDir(), "vsmachine-appliances", id)
 	}
@@ -191,7 +190,7 @@ func (r *Routes) Browser(id string) string {
 
 // Watch starts the watch the first time it is called, to run until ctx
 // ends, and has it try every port now when what is carried changed.
-func (r *Routes) Watch(ctx context.Context, changed bool) {
+func (r *List) Watch(ctx context.Context, changed bool) {
 	r.once.Do(func() { go r.watch(ctx) })
 	if changed {
 		select {
@@ -204,7 +203,7 @@ func (r *Routes) Watch(ctx context.Context, changed bool) {
 // For is the Appliance id as this Device holds it: one it was told it
 // carries, with the Policy it holds for it. Whether it carries the connection
 // is asked as the channel opens.
-func (r *Routes) For(id string) (*wire.RoutedDevice, error) {
+func (r *List) For(id string) (*wire.RoutedDevice, error) {
 	r.mu.Lock()
 	held, ok := r.devices[id]
 	r.mu.Unlock()
@@ -216,7 +215,7 @@ func (r *Routes) For(id string) (*wire.RoutedDevice, error) {
 }
 
 // watch tries each port and says what answered, until ctx ends.
-func (r *Routes) watch(ctx context.Context) {
+func (r *List) watch(ctx context.Context) {
 	for ctx.Err() == nil {
 		r.mu.Lock()
 		held := make([]wire.RoutedDevice, 0, len(r.devices))
@@ -233,7 +232,7 @@ func (r *Routes) watch(ctx context.Context) {
 			wait.Add(1)
 			go func() {
 				defer wait.Done()
-				up := carries && route.Answers(device.Address, device.Port)
+				up := carries && Answers(device.Address, device.Port)
 				mu.Lock()
 				defer mu.Unlock()
 				if up {

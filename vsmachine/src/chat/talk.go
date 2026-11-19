@@ -1,9 +1,10 @@
-// Package talk is chat on this Device: a line said on a channel, typed at
-// this computer, or said by ViewScale itself, kept in the chat log and sent
-// on to every person connected. Every channel hears it. Talking to whoever is
-// at a computer is a smaller thing than watching them work, and needs no
+package chat
+
+// ---- the chat on this Device ---- A line said on a channel, typed at this
+// computer, or said by ViewScale itself, kept in the chat log and sent on to
+// every person connected. Every channel hears it. Talking to whoever is at a
+// computer is a smaller thing than watching them work, and needs no
 // permission beyond reaching the Device.
-package talk
 
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
@@ -13,22 +14,19 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/window"
 )
 
 // Talk is the chat on this Device.
 type Talk struct {
-	log *chat.Log
-	// everyone is every party a line goes on to now, and chatting whether a
-	// window's chat link is open, so a line need not be raised as a desktop
-	// notification too.
+	log *Log
+	// everyone is every party a line goes on to now, and notify raises a line
+	// said as a desktop notification where no window shows it.
 	everyone func() []*Party
-	chatting func() bool
+	notify   func(who, text string)
 }
 
-func New(log *chat.Log, everyone func() []*Party, chatting func() bool) *Talk {
-	return &Talk{log: log, everyone: everyone, chatting: chatting}
+func NewTalk(log *Log, everyone func() []*Party, notify func(who, text string)) *Talk {
+	return &Talk{log: log, everyone: everyone, notify: notify}
 }
 
 // Who is a party as the chat names it: its account's name and id, how the
@@ -71,14 +69,14 @@ func (t *Talk) Read(p *Party) []wire.ChatMessage { return t.log.Drain(p.queue) }
 
 // out sends a person's channel what is waiting in its queue. An agent's
 // channel is sent nothing: it has no seal, so a line pushed to it would cross
-// the app server in the clear, and it takes its queue when it reads the chat.
+// the app server in the clear, and it takes its queue when it reads the 
 func (t *Talk) out(p *Party) {
 	if !p.sealed {
 		return
 	}
 	for _, m := range t.log.Drain(p.queue) {
 		m := m
-		p.client.SayNow("chat.said", wire.ChatSaidParams{Message: &m})
+		p.client.SayNow("said", wire.ChatSaidParams{Message: &m})
 	}
 }
 
@@ -98,17 +96,17 @@ func (t *Talk) Say(p *Party, said string) (wire.ChatMessage, error) {
 	switch line := strings.TrimSpace(said); {
 	case line == "":
 		return wire.ChatMessage{}, errNothingToSay
-	case len(line) > chat.MaxText:
-		return wire.ChatMessage{}, wire.Exceeds("line_too_long", "text", wire.Size(chat.MaxText))
+	case len(line) > MaxText:
+		return wire.ChatMessage{}, wire.Exceeds("line_too_long", "text", wire.Size(MaxText))
 	}
 	now := time.Now().UnixMilli()
 	last := p.at.Load()
-	if now-last < chat.Every.Milliseconds() || !p.at.CompareAndSwap(last, now) {
-		return wire.ChatMessage{}, wire.RateLimited("too_fast", chat.Every)
+	if now-last < Every.Milliseconds() || !p.at.CompareAndSwap(last, now) {
+		return wire.ChatMessage{}, wire.RateLimited("too_fast", Every)
 	}
-	side := chat.FromPerson
+	side := FromPerson
 	if p.who.Agent {
-		side = chat.FromAgent
+		side = FromAgent
 	}
 	m, ok := t.log.Add(side, p.who.Name, p.who.UserID, said)
 	if !ok {
@@ -120,7 +118,7 @@ func (t *Talk) Say(p *Party, said string) (wire.ChatMessage, error) {
 	// be drawn on, this is a desktop notification, which takes a second to raise,
 	// so it is raised aside rather than holding up the next line; elsewhere the
 	// window shows it and this is a no-op.
-	go window.NotifyDesktop(whoSaid(m), said, t.chatting())
+	go t.notify(whoSaid(m), said)
 	return m, nil
 }
 
@@ -132,7 +130,7 @@ func whoSaid(m wire.ChatMessage) string {
 	if m.Who != "" {
 		return m.Who
 	}
-	if m.Side == chat.FromAgent {
+	if m.Side == FromAgent {
 		return "ViewScale agent"
 	}
 	return "ViewScale"
@@ -140,7 +138,7 @@ func whoSaid(m wire.ChatMessage) string {
 
 // Here is a line typed at this computer.
 func (t *Talk) Here(text string) {
-	if m, ok := t.log.Add(chat.FromDevice, "", "", text); ok {
+	if m, ok := t.log.Add(FromDevice, "", "", text); ok {
 		audit.Line(audit.HostName(), "Chat: "+audit.OneLine(m.Text, 500))
 		t.everywhere()
 	}
@@ -150,14 +148,14 @@ func (t *Talk) Here(text string) {
 // ViewScale, not by whoever is sitting here: a notice under their own name
 // read as a line they had typed.
 func (t *Talk) Landed(path string) {
-	if _, ok := t.log.Add(chat.FromSystem, "", "", "A file was put on this computer: "+path); ok {
+	if _, ok := t.log.Add(FromSystem, "", "", "A file was put on this computer: "+path); ok {
 		t.everywhere()
 	}
 }
 
 // Joined is ViewScale saying somebody arrived, to everybody.
 func (t *Talk) Joined(m wire.ChatMessage) {
-	m.Side = chat.FromSystem
+	m.Side = FromSystem
 	if _, ok := t.log.Record(m, false); ok {
 		t.everywhere()
 	}

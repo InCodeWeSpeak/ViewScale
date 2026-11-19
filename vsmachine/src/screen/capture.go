@@ -6,7 +6,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
@@ -104,7 +103,7 @@ func (c *ScreenCapturer) Open(quality int) (int, int, error) {
 	if uniform(pixels) {
 		// Fully primed, so the channel still streams; the sentinel tells the caller
 		// nobody is drawing this desktop.
-		return c.w, c.h, bridge.ErrNotDrawn
+		return c.w, c.h, wire.ErrNotDrawn
 	}
 	return c.w, c.h, nil
 }

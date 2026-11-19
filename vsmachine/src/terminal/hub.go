@@ -1,8 +1,9 @@
-// Package share is one session shared by every channel on it: a Device's
-// shell, an SSH Appliance's login or a Web Appliance's page. Whoever connects
-// joins the one that runs, sees what it shows now and everything after, and
-// types into it; nobody has a session of their own.
-package share
+package terminal
+
+// ---- one session, shared ---- A Hub is one session shared by every channel
+// on it: a Device's shell, an SSH Appliance's login or a Web Appliance's page.
+// Whoever connects joins the one that runs, sees what it shows now and
+// everything after, and types into it; nobody has a session of their own.
 
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"

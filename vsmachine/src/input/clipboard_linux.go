@@ -1,13 +1,13 @@
 package input
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"errors"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/x11"
 	"sync"
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/screen"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wayland"
 	"github.com/jezek/xgb"
 	"github.com/jezek/xgb/xproto"
@@ -28,7 +28,7 @@ import (
 // xclip is the selection owner. Its link going stale means the computer's
 // Device must open the owner again on the session now on the seat.
 type xclip struct {
-	*screen.X11Link
+	*x11.Link
 	win xproto.Window
 
 	mu   sync.Mutex
@@ -56,7 +56,7 @@ func clipboardOwner(r role.Role) (*xclip, error) {
 		go c.Close()
 		clipOwn = nil
 	}
-	x, err := screen.OpenX11(r, errors.New("no screen to own a clipboard on"))
+	x, err := x11.Open(r, errors.New("no screen to own a clipboard on"))
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +69,7 @@ func clipboardOwner(r role.Role) (*xclip, error) {
 	xproto.CreateWindow(conn, screen.RootDepth, win, screen.Root,
 		0, 0, 1, 1, 0, xproto.WindowClassInputOutput, screen.RootVisual, 0, nil)
 	c := &xclip{
-		X11Link: x, win: win,
+		Link: x, win: win,
 		clip:     intern(conn, "CLIPBOARD"),
 		primary:  xproto.AtomPrimary,
 		utf8:     intern(conn, "UTF8_STRING"),
@@ -188,7 +188,7 @@ func X11ClipboardText(r role.Role) (string, error) {
 			return text, nil
 		}
 	}
-	x, err := screen.OpenX11(r, errors.New("no screen to read a clipboard on"))
+	x, err := x11.Open(r, errors.New("no screen to read a clipboard on"))
 	if err != nil {
 		return "", err
 	}

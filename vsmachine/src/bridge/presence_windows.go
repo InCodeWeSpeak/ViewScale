@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"net"
 	"strconv"
 	"sync"
@@ -245,7 +246,7 @@ const unreadableLimit = 3
 // Opened is what the helper answered when asked to open the screen.
 func (a *Helper) Opened(err error) {
 	a.mu.Lock()
-	if !errors.Is(err, ErrScreenUnreadable) {
+	if !errors.Is(err, wire.ErrScreenUnreadable) {
 		a.unreadable = 0
 		a.mu.Unlock()
 		return

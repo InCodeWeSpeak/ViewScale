@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/appliance"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/routes"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/terminal"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
@@ -58,7 +58,7 @@ func TestOpenWhileOpeningIsRefusedEveryTime(t *testing.T) {
 	port := listener.Addr().(*net.TCPAddr).Port
 	routed := &wire.RoutedDevice{ID: "mch_ssh", Name: "Appliance", Protocol: "ssh", Address: "127.0.0.1", Port: port,
 		Policy: wire.PolicyForDevice{PersonCommands: wire.LevelAllow}}
-	term := terminal.New(routes.New(t.TempDir(), func() bool { return false }, func(wire.RoutedStateParams) {}), chat.New())
+	term := terminal.New(appliance.NewList(t.TempDir(), func() bool { return false }, func(wire.RoutedStateParams) {}), chat.New())
 	line := term.Line(client{done: make(chan struct{})}, routed, wire.AudiencePerson, true)
 
 	answers := make(chan error, 3)

@@ -1,9 +1,6 @@
 package main
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lanes"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -12,6 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lanes"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
 	"math"
 	"net/http"
 	"slices"
@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/share"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/terminal"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/tests/viewer"
 )
 
@@ -1216,7 +1216,7 @@ func (c *channel) terminalType(text string) error {
 // person would see it on the screen.
 func (c *channel) terminalSees(text string, wait time.Duration) error {
 	for deadline := time.Now().Add(wait); ; {
-		if strings.Contains(share.Plain(c.shown.String()), text) {
+		if strings.Contains(terminal.Plain(c.shown.String()), text) {
 			return nil
 		}
 		if time.Now().After(deadline) {
@@ -1243,7 +1243,7 @@ func (c *channel) terminalRun(command string, wait time.Duration, seen func(stri
 		return "", err
 	}
 	for deadline := time.Now().Add(wait); ; {
-		text := share.Plain(c.shown.String()[from:])
+		text := terminal.Plain(c.shown.String()[from:])
 		// What was printed starts after the line typed, the one with the quote.
 		if at := strings.Index(text, "EN''D_"+id); at >= 0 {
 			after := text[at:]

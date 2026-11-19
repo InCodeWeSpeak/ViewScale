@@ -2,14 +2,13 @@ package screen
 
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/platform"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"unsafe"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 )
 
 var (
-
 	scrGetSystemMetrics   = platform.User32.NewProc("GetSystemMetrics")
 	scrSetExecState       = platform.Kernel32.NewProc("SetThreadExecutionState")
 	scrCreateCompatibleDC = platform.GDI32.NewProc("CreateCompatibleDC")
@@ -65,14 +64,14 @@ func newGDIScreen() (*gdiScreen, error) {
 	x, y, w, h := CaptureRect()
 	s := &gdiScreen{x: x, y: y, w: w, h: h}
 	if s.w <= 0 || s.h <= 0 {
-		return nil, bridge.ErrNotDrawn
+		return nil, wire.ErrNotDrawn
 	}
 	if s.screenDC, _, _ = platform.GetDC.Call(0); s.screenDC == 0 {
-		return nil, bridge.ErrNotDrawn
+		return nil, wire.ErrNotDrawn
 	}
 	if s.memDC, _, _ = scrCreateCompatibleDC.Call(s.screenDC); s.memDC == 0 {
 		s.Release()
-		return nil, bridge.ErrScreenUnreadable
+		return nil, wire.ErrScreenUnreadable
 	}
 	// A negative height is a top-down bitmap, so row 0 is the top of the screen.
 	info := bitmapInfo{header: bitmapInfoHeader{
@@ -84,7 +83,7 @@ func newGDIScreen() (*gdiScreen, error) {
 		uintptr(unsafe.Pointer(&info)), 0, uintptr(unsafe.Pointer(&bits)), 0, 0)
 	if s.bitmap == 0 || bits == nil {
 		s.Release()
-		return nil, bridge.ErrScreenUnreadable
+		return nil, wire.ErrScreenUnreadable
 	}
 	s.bits = unsafe.Slice((*byte)(bits), s.w*s.h*4)
 	s.previous, _, _ = scrSelectObject.Call(s.memDC, s.bitmap)
@@ -98,12 +97,12 @@ func (s *gdiScreen) Grab() ([]byte, error) {
 	// with the new desktop in one corner of it, so a rectangle that moved reads
 	// as access lost and the capture rebuilds at the new size.
 	if x, y, w, h := CaptureRect(); x != s.x || y != s.y || w != s.w || h != s.h {
-		return nil, bridge.ErrAccessLost
+		return nil, wire.ErrAccessLost
 	}
 	ok, _, _ := scrBitBlt.Call(s.memDC, 0, 0, uintptr(s.w), uintptr(s.h),
 		s.screenDC, uintptr(int32(s.x)), uintptr(int32(s.y)), srcCopy|captureBlt)
 	if ok == 0 {
-		return nil, bridge.ErrAccessLost
+		return nil, wire.ErrAccessLost
 	}
 	return s.bits, nil
 }

@@ -1,20 +1,20 @@
 package device
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/seal"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lanes"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/direct"
 	"context"
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/direct"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/elevate"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/gate"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/talk"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lanes"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/seal"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/terminal"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/viewing"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
 	"runtime/debug"
 	"slices"
@@ -91,7 +91,7 @@ type Channel struct {
 	Routed *wire.RoutedDevice
 	line   *terminal.Line
 	// This channel in the chat.
-	party *talk.Party
+	party *chat.Party
 }
 
 // OpenChannel opens a client's one channel. It answers with what that client
@@ -131,7 +131,7 @@ func (d *Daemon) OpenChannel(p wire.ChannelOpenParams) (*wire.ChannelOpenOk, err
 	var routed *wire.RoutedDevice
 	if p.Routed != "" {
 		var err error
-		if routed, err = d.routes.For(p.Routed); err != nil {
+		if routed, err = d.appliances.For(p.Routed); err != nil {
 			return nil, err
 		}
 	}
@@ -216,7 +216,7 @@ func (d *Daemon) Prepare(c *Channel) *Channel {
 		return nil
 	}, d.talk.Landed)
 	// In the chat, but hearing nothing until it is let in (OpenChannel).
-	c.party = d.talk.Party(c, c.Allow, talk.Who{Name: c.who, UserID: c.userID, Log: c.logWho(), Agent: c.Audience == wire.AudienceAgent}, sealed)
+	c.party = d.talk.Party(c, c.Allow, chat.Who{Name: c.who, UserID: c.userID, Log: c.logWho(), Agent: c.Audience == wire.AudienceAgent}, sealed)
 	return c
 }
 

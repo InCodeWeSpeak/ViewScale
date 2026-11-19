@@ -1,4 +1,4 @@
-package route_test
+package appliance_test
 
 import (
 	"os/exec"
@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/route"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/appliance"
 )
 
 // A browser an earlier build left running holds its Appliance's profile, and
@@ -30,7 +30,7 @@ func TestLeftoverHoldingTheProfileIsEnded(t *testing.T) {
 		close(ended)
 	}()
 	t.Cleanup(func() { left.Process.Kill() })
-	route.EndLeftovers(profile)
+	appliance.EndLeftovers(profile)
 	select {
 	case <-ended:
 	case <-time.After(20 * time.Second):

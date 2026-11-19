@@ -7,9 +7,9 @@
 package desktop
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"encoding/binary"
 	"encoding/json"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"sync"
 	"time"
 
@@ -125,7 +125,7 @@ func linkCapturer(h Helper) (screen.Capturer, error) {
 // link is the frames link, while it is still the one this was opened on.
 func (c *LinkedCapturer) link() (*bridge.Link, error) {
 	if now := c.helper.Frames(); now != c.opened || now == nil {
-		return nil, bridge.ErrAccessLost
+		return nil, wire.ErrAccessLost
 	}
 	return c.opened, nil
 }
@@ -150,7 +150,7 @@ func (c *LinkedCapturer) Open(quality int) (int, int, error) {
 		return 0, 0, err
 	}
 	if reply.Asleep {
-		return reply.Width, reply.Height, bridge.ErrNotDrawn
+		return reply.Width, reply.Height, wire.ErrNotDrawn
 	}
 	return reply.Width, reply.Height, nil
 }

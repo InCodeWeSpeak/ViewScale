@@ -2,11 +2,11 @@ package screen_test
 
 import (
 	"errors"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/screen"
 )
 
@@ -79,7 +79,7 @@ func TestHeldCaptureNeverClosesUnderANext(t *testing.T) {
 		_, _, err = h.Next()
 		return !errors.Is(err, screen.ErrGrabStuck)
 	})
-	if !errors.Is(err, bridge.ErrAccessLost) {
+	if !errors.Is(err, wire.ErrAccessLost) {
 		t.Fatalf("after Close: %v", err)
 	}
 }

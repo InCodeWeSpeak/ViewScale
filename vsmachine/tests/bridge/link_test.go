@@ -1,9 +1,9 @@
 package bridge_test
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"errors"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"io"
 	"net"
 	"sync"
@@ -36,7 +36,7 @@ var testTurn sync.Mutex
 // the code are not it, and other words with the code are, so rewording one
 // changes nothing.
 func TestLinkErrorsAreSentinels(t *testing.T) {
-	for _, known := range []error{bridge.ErrNotDrawn, bridge.ErrAccessLost, bridge.ErrInputBlocked, bridge.ErrNoSound} {
+	for _, known := range []error{wire.ErrNotDrawn, wire.ErrAccessLost, wire.ErrInputBlocked, wire.ErrNoSound} {
 		_, err := bridge.ExchangeWithin(&testTurn, helperAnswers(t, bridge.ReplyError, bridge.ErrorBody(known)), bridge.AskNext, []byte("{}"), 0)
 		if !errors.Is(err, known) {
 			t.Fatalf("%q came back as %v, not its sentinel", known.Error(), err)
@@ -69,7 +69,7 @@ func TestServeLinkAnswers(t *testing.T) {
 		case bridge.AskOpen:
 			return append([]byte("got "), body...), nil
 		case bridge.AskNext:
-			return nil, bridge.ErrNotDrawn
+			return nil, wire.ErrNotDrawn
 		}
 		return nil, bridge.ErrNotAsked
 	})
@@ -82,7 +82,7 @@ func TestServeLinkAnswers(t *testing.T) {
 	if err := bridge.WriteMessage(service, bridge.AskClose, []byte("{}")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := bridge.ExchangeWithin(&testTurn, service, bridge.AskNext, []byte("{}"), 0); !errors.Is(err, bridge.ErrNotDrawn) {
+	if _, err := bridge.ExchangeWithin(&testTurn, service, bridge.AskNext, []byte("{}"), 0); !errors.Is(err, wire.ErrNotDrawn) {
 		t.Fatalf("an error came back as %v", err)
 	}
 }

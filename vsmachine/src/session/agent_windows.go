@@ -2,17 +2,17 @@ package session
 
 import (
 	"context"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"encoding/json"
 	"errors"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"net"
 	"runtime"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/platform"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/platform"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/screen"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/sound"
@@ -106,7 +106,7 @@ func (f *frameServer) reopen() {
 	f.held.Close()
 	f.held = nil
 	if made, err := screen.NewLocalCapturer(f.role); err == nil {
-		if _, _, err := made.Open(f.opened.Quality); err == nil || errors.Is(err, bridge.ErrNotDrawn) {
+		if _, _, err := made.Open(f.opened.Quality); err == nil || errors.Is(err, wire.ErrNotDrawn) {
 			f.held = made
 		} else {
 			made.Close()

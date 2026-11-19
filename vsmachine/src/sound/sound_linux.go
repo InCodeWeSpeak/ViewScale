@@ -3,11 +3,11 @@ package sound
 import (
 	"context"
 	"encoding/binary"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"io"
 	"os/exec"
 	"strconv"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 )
@@ -33,7 +33,7 @@ func OpenLocal(r role.Role) (Source, error) {
 		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, bridge.ErrNoSound
+		return nil, wire.ErrNoSound
 	}
 	return &pipeSound{cmd: cmd, out: out}, nil
 }

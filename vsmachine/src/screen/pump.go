@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/bridge"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 )
 
@@ -62,9 +61,8 @@ type Viewer struct {
 	client wire.Client
 
 	Mu sync.Mutex
-	// Whether it is watching now, and whether it ever has: the log says so the
-	// first time, not at every pause and resume.
-	Watching, viewed bool
+	// Whether it is watching now.
+	Watching bool
 	// Where pictures go instead of down the channel, while an agent waits for
 	// one.
 	picture chan []byte
@@ -130,7 +128,7 @@ func (s *Screens) Watch(v *Viewer, quality, fps int, started func(width, height 
 	}
 	width, height, err := s.Capturer.Open(s.Quality)
 	drawn := true
-	if errors.Is(err, bridge.ErrNotDrawn) {
+	if errors.Is(err, wire.ErrNotDrawn) {
 		drawn, err = false, nil
 	}
 	if err != nil {
@@ -147,12 +145,7 @@ func (s *Screens) Watch(v *Viewer, quality, fps int, started func(width, height 
 	v.Asks = 1
 	v.MarkEverything()
 	v.Watching = true
-	first := !v.viewed
-	v.viewed = true
 	v.Mu.Unlock()
-	if first {
-		audit.Line(v.client.Who(), "Started viewing the screen.")
-	}
 	// The pump takes its viewers under this lock, so nothing reaches this
 	// viewer before this has been said, and nothing taken from an ask before it.
 	// What started says goes at once, never waiting on the channel.
@@ -229,7 +222,7 @@ func (s *Screens) Pump(ctx context.Context) {
 		var err error
 		turned, secure := false, false
 		if capturer == nil {
-			err = bridge.ErrAccessLost
+			err = wire.ErrAccessLost
 		} else if asked(watchers) {
 			var changed []int
 			var whole bool
@@ -350,7 +343,7 @@ func (h *HeldCapture) call(limit time.Duration, do func() error) error {
 			}
 		}()
 		if h.closed {
-			done <- bridge.ErrAccessLost
+			done <- wire.ErrAccessLost
 			return
 		}
 		done <- do()
@@ -427,7 +420,7 @@ func freshCapture(desktop Desktop, quality int) Capturer {
 	if err != nil {
 		return nil
 	}
-	if _, _, err = capturer.Open(quality); err != nil && !errors.Is(err, bridge.ErrNotDrawn) {
+	if _, _, err = capturer.Open(quality); err != nil && !errors.Is(err, wire.ErrNotDrawn) {
 		go capturer.Close()
 		return nil
 	}
@@ -589,7 +582,7 @@ func (s *Screens) restart() {
 	capturer, err := newScreenCapture(s.desktop)
 	var width, height int
 	if err == nil {
-		if width, height, err = capturer.Open(s.Quality); errors.Is(err, bridge.ErrNotDrawn) {
+		if width, height, err = capturer.Open(s.Quality); errors.Is(err, wire.ErrNotDrawn) {
 			err = nil
 		} else if err != nil {
 			go capturer.Close()
