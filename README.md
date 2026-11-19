@@ -49,15 +49,15 @@ Each device keeps its own folder: `/var/lib/viewscale/<id>/` on Linux, `%Program
 | Web | `/web/*` |
 | Devices | `/api/daemon/*` |
 | MCP clients | `/api/mcp/*`, `/.well-known/*` |
-| Guest invites | `/api/guests/*` |
+| Guest invites | `/web/*`, `/api/guests/*` |
 
 ### Example: Cloudflare Access with Remote Devices
 
-Require a sign-in on the API, or restrict it to your network or VPN. `/web/*` holds no data and stays open:
+Require a sign-in on the App Server, or restrict it to your network or VPN:
 
 | Feature | Restrict |
 | --- | --- |
-| App Server | `/api/*` |
+| App Server | `/*` |
 
 Then bypass only the features used from outside:
 
@@ -65,7 +65,7 @@ Then bypass only the features used from outside:
 | --- | --- |
 | Devices | `/api/daemon/*` |
 | MCP clients | `/api/mcp/*`, `/.well-known/*` |
-| Guest invites | `/api/guests/*` |
+| Guest invites | `/web/*`, `/api/guests/*` |
 
 ## License
 
