@@ -439,12 +439,15 @@ func (s *Server) routes() {
 	// The bare address is the sign-in for somebody signed out, and Devices
 	// once signed in.
 	s.Handle("GET /{$}", func(w http.ResponseWriter, r *http.Request) error {
+		// Only no Session is the sign-in. Anything else -- a request cut short
+		// by the next reload, a busy database -- serves the console, whose own
+		// /api/me says what it is, so a reload never looks like a sign-out.
 		_, err := common.Person(r.Context(), s.db, r)
-		if err != nil && !errors.Is(err, common.ErrSignIn) {
-			s.log.Error("signed in?", "err", err)
-		}
-		if err != nil {
+		if errors.Is(err, common.ErrSignIn) {
 			return s.site.Page(w, r, "/login")
+		}
+		if err != nil && r.Context().Err() == nil {
+			s.log.Error("signed in?", "err", err)
 		}
 		return s.site.Page(w, r, "/")
 	})
