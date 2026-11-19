@@ -184,3 +184,6 @@
 .routeterm{flex:1;min-height:0;background:#000;padding:var(--s2)}
 .routeterm[hidden],.routeform[hidden]{display:none}
 
+
+/* A panel's tabs run edge to edge under its name, as a dialog's do. */
+.drawbody>.tabs{margin:calc(-1 * var(--s4)) calc(-1 * var(--s4)) 0;padding:0 var(--s2)}

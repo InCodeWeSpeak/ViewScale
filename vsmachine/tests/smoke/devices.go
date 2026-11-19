@@ -282,7 +282,7 @@ func deviceSuite(s *session) {
 				return err
 			})
 		})
-		// The Metrics panel's round trip.
+		// The Metrics tab's round trip.
 		// Every channel opening moves the Device's last_accessed_at, once.
 		check(suite, label+": a channel moves Last connected", func() error {
 			return s.connectMoves(n, func() error {

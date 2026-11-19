@@ -225,8 +225,13 @@ function fullScreen(){
 
 const PANELS={
   chat:'Chat',files:'Files',people:'People',tools:'Tools',elevate:'Elevate',
-  screens:'Screens',metrics:'Metrics',details:'Details',more:'More',
+  screens:'Screens',details:'Details',more:'More',
 };
+// Details has a second tab, Metrics: what the connection does, beside what
+// the Device is.
+let DETAILS_TAB='details';
+function setDetailsTab(t){DETAILS_TAB=t;metricsWatch();render()}
+const metricsShown=()=>CONNECT_OVERLAY==='details'&&DETAILS_TAB==='metrics';
 
 // Screen and Terminal, whichever this Device or Appliance has: an Appliance
 // has the one its protocol is, an installed Device what its Policy lets
@@ -251,7 +256,7 @@ function rail(n,pol){
   // A page has the Screen's Tools and pop-out; both have what it is and how
   // the connection goes.
   if(n.protocol)return `<nav class="accrail" aria-label="Panels">${n.protocol==='web'?item('tools','keys'):''}
-    ${item('metrics','metrics')}${n.protocol==='web'&&pipShown()?pipButton('railbtn'):''}${item('details','info')}
+    ${n.protocol==='web'&&pipShown()?pipButton('railbtn'):''}${item('details','info')}
     <span class="railgap"></span>${modes}</nav>`;
   return `<nav class="accrail" aria-label="Panels">
     ${item('chat','chat',CHAT_UNREAD)}
@@ -260,13 +265,12 @@ function rail(n,pol){
     ${item('tools','keys',0,true)}
     ${elevateShown(n)?item('elevate','shield',0,true):''}
     ${SCREENS.length>1?item('screens','screen',0,true):''}
-    ${item('metrics','metrics',0,true)}
     ${pipShown()?pipButton('railbtn extra'):''}
     <span class="railgap"></span>
     ${installable(n)?installButton('railbtn extra'):''}
     ${endable(n)?endButton('railbtn extra'):''}
     ${item('details','info',0,true)}
-    <button type="button" class="railbtn more${['tools','elevate','screens','metrics','details','more'].includes(CONNECT_OVERLAY)?' on':''}"
+    <button type="button" class="railbtn more${['tools','elevate','screens','details','more'].includes(CONNECT_OVERLAY)?' on':''}"
       onclick="connectPanel('more')">${I.more}<span>More</span></button>
     ${modes}
   </nav>`;
@@ -280,7 +284,7 @@ function moreBody(){
   const shown=modeOf(DEVICE);
   const modes=modesOf(DEVICE,devicePolicy(DEVICE)).map(([m,icon,label])=>`<button type="button" class="btn morebtn moremode${
     shown===m?' on':''}" aria-current="${shown===m}" onclick="setMode('${m}');connectPanel('more')">${I[icon]}${label}</button>`).join('');
-  return `${modes.length>1?`<div class="moremodes">${modes}</div>`:''}${row('tools','keys')}${elevateShown(DEVICE)?row('elevate','shield'):''}${SCREENS.length>1?row('screens','screen'):''}${row('metrics','metrics')}${
+  return `${modes.length>1?`<div class="moremodes">${modes}</div>`:''}${row('tools','keys')}${elevateShown(DEVICE)?row('elevate','shield'):''}${SCREENS.length>1?row('screens','screen'):''}${
     pipShown()?pipButton('btn morebtn'):''}${
     installable(DEVICE)?installButton('btn morebtn'):''}${
     endable(DEVICE)?endButton('btn morebtn'):''}${row('details','info')}`;
@@ -418,10 +422,10 @@ function installModal(a){
 const routeOf=link=>linkDirectNow(link)?'P2P':'Server';
 // Where they go: the Device's end of the direct pair, or the app server's address.
 const routeAt=link=>{const d=linkDirectNow(link);return d?esc(d.addr||''):esc(`${location.hostname}:${location.port||443}`)};
-// The Metrics panel says it as it changes.
-const routeChanged=()=>{if(CONNECT_OVERLAY==='metrics')render()};
+// The Metrics tab says it as it changes.
+const routeChanged=()=>{if(metricsShown())render()};
 // What the direct path's pair is: read when the page starts sending on it, and
-// with each of the Metrics panel's readings while it is open.
+// with each of the Metrics tab's readings while it is open.
 async function routeRead(d){
   const was=d.addr;
   try{
@@ -441,14 +445,14 @@ async function routeRead(d){
   if(d.addr!==was)routeChanged();
 }
 
-// The Metrics panel: what this page sees of its channel, counted only while
+// The Metrics tab: what this page sees of its channel, counted only while
 // it is open, and a round trip timed on channel.ping every 5 s. Closing it
 // stops all of that, and nothing is kept.
 let METRICS=null;
-// Round trips are timed on channel.ping, the Metrics panel's and the
+// Round trips are timed on channel.ping, the Metrics tab's and the
 // screen's, each under an id of its own that its channel.pong carries back.
 function metricsWatch(){
-  const open=CONNECT_OVERLAY==='metrics';
+  const open=metricsShown();
   if(open===Boolean(METRICS))return;
   if(METRICS)clearInterval(METRICS.tick);
   METRICS=open?{at:performance.now(),bytes:0,tick:setInterval(()=>{metricsPing();render()},5000)}:null;
@@ -514,12 +518,15 @@ function panelBody(n,pol){
     case 'tools':return toolsPanel(n,pol);
     case 'elevate':return elevatePanel(n);
     case 'screens':return screensBody(n);
-    case 'metrics':return metricsBody();
-    case 'details':return detailsBody(n,pol);
+    case 'details':return detailsTabs()+(DETAILS_TAB==='metrics'?metricsBody():detailsBody(n,pol));
     case 'more':return moreBody();
     default:return '';
   }
 }
+
+// Details and Metrics, the two tabs of the Details panel.
+const detailsTabs=()=>`<div class="tabs">${[['details','Details'],['metrics','Metrics']].map(([t,l])=>
+  `<button class="tab${DETAILS_TAB===t?' on':''}" type="button" onclick="setDetailsTab('${t}')">${l}</button>`).join('')}</div>`;
 
 // What a panel has beside its name.
 const panelHead=()=>CONNECT_OVERLAY==='files'?filesUpload():'';

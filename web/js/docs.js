@@ -90,7 +90,7 @@ const DOCS=[
   <tr><td>Tools</td><td>Send keys or shortcuts, like Ctrl + Alt + Del and Alt + Tab.</td></tr>
   <tr><td>Elevate</td><td>Run the Device as administrator. The Terminal and files then run with administrator rights, and you can see UAC prompts and the sign-in screen. Windows only.</td></tr>
   <tr><td>People</td><td>See who else has the Device open, and invite somebody to it.</td></tr>
-  <tr><td>Metrics</td><td>See the route, latency and throughput of the connection.</td></tr>
+  <tr><td>Details</td><td>What the Device is. Its <b>Metrics</b> tab shows the route, latency and throughput of the connection.</td></tr>
   <tr><td>Pop Out</td><td>Put the screen in a window that stays above other apps. In Chrome and Edge it can be controlled there; in Safari it can only be watched. It is not shown in a browser that cannot do it, which is most phones.</td></tr>
   <tr><td>Install</td><td>Keep a temporary session on its computer. Choose the <b>Segment</b> and <b>Policy</b> it goes on, which start on the session's own, or <b>Personal</b> to make it your own. On Windows the computer asks for an administrator; nothing else is asked. Declined, nothing moves.</td></tr>
 </tbody></table></div>
