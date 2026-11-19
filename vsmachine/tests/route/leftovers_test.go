@@ -14,7 +14,7 @@ import (
 // every browser started on it after hands its page over and exits. Before a
 // launch, whatever still names the profile is ended.
 func TestLeftoverHoldingTheProfileIsEnded(t *testing.T) {
-	profile := filepath.Join(t.TempDir(), "mch_leftover", "profile")
+	profile := filepath.Join(t.TempDir(), "mch_leftover", "browser")
 	var left *exec.Cmd
 	if runtime.GOOS == "windows" {
 		left = exec.Command("powershell", "-NoProfile", "-Command", "Start-Sleep 60 # --user-data-dir="+profile)

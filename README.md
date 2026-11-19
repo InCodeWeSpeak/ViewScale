@@ -40,7 +40,7 @@ Each device keeps its own folder: `/var/lib/viewscale/<id>/` on Linux, `%Program
 | --- | --- |
 | `config.json` | The device: app server, ID, its private key, the server's public key, its Policy and the Policy updates switch. |
 | `appliances/<id>/config.json` | Each appliance it routes: address, port, protocol, its Policy and its SSH host key. Policy updates off keeps these Policies too. |
-| `appliances/<id>/profile/` | A web appliance's browser profile, its sign-ins in it. |
+| `appliances/<id>/browser/` | A web appliance's browser data: its sign-ins, cookies and cache. |
 | `audit.log` | What was done on the device. Uninstalling removes the rest and keeps this. |
 
 ## Hardening

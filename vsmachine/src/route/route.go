@@ -30,9 +30,9 @@ type Target struct {
 	Key      string
 	Cols     int
 	Rows     int
-	// Profile is where a page keeps its profile, its sign-ins in it, from one
+	// Browser is the folder the page's browser keeps its sign-ins in, from one
 	// opening to the next.
-	Profile string
+	Browser string
 }
 
 // Session is one open connection.

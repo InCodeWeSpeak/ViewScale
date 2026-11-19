@@ -80,9 +80,9 @@ func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
 	if err != nil {
 		return nil, err
 	}
-	dir := t.Profile
+	dir := t.Browser
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, wire.Failed("browser_not_started", "Browser start", "profile directory not created")
+		return nil, wire.Failed("browser_not_started", "Browser start", "browser directory not created")
 	}
 	s := &webSession{dir: dir, target: t.Address, port: t.Port, out: out, closed: closed}
 	fail := func(err error) (Session, error) {
@@ -92,7 +92,7 @@ func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
 	}
 	notStarted := func(detail string) error { return wire.Failed("browser_not_started", "Browser start", detail) }
 	if err := openToBrowser(dir); err != nil {
-		return fail(notStarted("profile directory not opened to the browser"))
+		return fail(notStarted("browser directory not opened to the browser"))
 	}
 	EndLeftovers(dir)
 	s.cmd = exec.Command(browser,

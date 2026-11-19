@@ -40,7 +40,7 @@ func TestConfigHoldsTheDeviceAndForgetLeavesTheLog(t *testing.T) {
 		t.Fatal("saving the Device undid its Policy")
 	}
 
-	os.MkdirAll(filepath.Join(keys.Dir, "appliances", "mch_a", "profile"), 0o700)
+	os.MkdirAll(filepath.Join(keys.Dir, "appliances", "mch_a", "browser"), 0o700)
 	os.WriteFile(keys.Path("audit.log"), []byte("Started.\n"), 0o600)
 	if err := keys.Forget(); err != nil {
 		t.Fatal(err)

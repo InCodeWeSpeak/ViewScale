@@ -38,8 +38,8 @@ type Terminal struct {
 // Appliance's own folder (package routes).
 type Appliances interface {
 	route.HostKeys
-	// Profile is where a Web Appliance's page keeps what it signs in with.
-	Profile(id string) string
+	// Browser is where a Web Appliance's browser keeps what it signs in with.
+	Browser(id string) string
 }
 
 func New(appliances Appliances, chat *chat.Log) *Terminal {
@@ -71,7 +71,7 @@ func (t *Terminal) Forget(id string) {
 	if h != nil {
 		h.Close(wire.ErrDisconnected)
 	}
-	os.RemoveAll(t.appliances.Profile(id))
+	os.RemoveAll(t.appliances.Browser(id))
 }
 
 // Line is one channel's place on a session: the session it is on, and
@@ -157,7 +157,7 @@ func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
 			return
 		}
 		target := route.Target{ID: r.ID, Protocol: r.Protocol, Address: r.Address, Port: r.Port,
-			User: p.User, Password: p.Password, Key: p.Key, Cols: p.Cols, Rows: p.Rows, Profile: l.t.appliances.Profile(r.ID)}
+			User: p.User, Password: p.Password, Key: p.Key, Cols: p.Cols, Rows: p.Rows, Browser: l.t.appliances.Browser(r.ID)}
 		start = func(out func([]byte), gone func(error)) (share.Session, error) {
 			return route.Open(target, l.t.appliances, out, gone)
 		}
@@ -294,7 +294,7 @@ func (l *Line) Reset() (any, error) {
 	}
 	h.Close(wire.InState("reset", "Session", "reset"))
 	if r := l.routed; r != nil && r.Protocol == "web" {
-		os.RemoveAll(l.t.appliances.Profile(r.ID))
+		os.RemoveAll(l.t.appliances.Browser(r.ID))
 	}
 	audit.Line(l.client.Who(), "Reset "+what+".")
 	return nil, nil

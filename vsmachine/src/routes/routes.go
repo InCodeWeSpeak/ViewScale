@@ -179,14 +179,14 @@ func (r *Routes) Pin(id, fingerprint string) string {
 	return a.HostKeyFingerprint
 }
 
-// Profile is the folder a Web Appliance's page keeps what it signs in with,
+// Browser is the folder a Web Appliance's browser keeps what it signs in with,
 // between one opening and the next: in its own folder, or for a temporary
 // session, which keeps nothing of its own, in the temp folder.
-func (r *Routes) Profile(id string) string {
+func (r *Routes) Browser(id string) string {
 	if r.dir == "" {
 		return filepath.Join(os.TempDir(), "vsmachine-appliances", id)
 	}
-	return filepath.Join(r.dir, id, "profile")
+	return filepath.Join(r.dir, id, "browser")
 }
 
 // Watch starts the watch the first time it is called, to run until ctx
