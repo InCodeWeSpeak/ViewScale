@@ -284,15 +284,14 @@ func doorChecks(t *table, acc *account) {
 			if c.upgrade {
 				headers = append(headers, upgradeHeaders()...)
 			}
-			a, err := acc.person.do(c.method, c.path, map[string]any{"label": "smoke"}, headers...)
-			// A socket's upgrade that never reached the app server comes back
-			// from a proxy in front with no error of ours in it (a 502 page or an empty 403)
-			// while the hostile-input check is sending upgrades at the same
-			// time. That is the proxy, not the answer: ask again.
-			for try := 0; err == nil && c.upgrade && a.said() == "" && try < 4; try++ {
-				time.Sleep(time.Second)
-				a, err = acc.person.do(c.method, c.path, map[string]any{"label": "smoke"}, headers...)
+			// A socket's upgrade carries no body, as a browser's never does:
+			// Cloudflare answers 502 to a GET upgrade with a body on a
+			// connection that closes after it.
+			var body any = map[string]any{"label": "smoke"}
+			if c.upgrade {
+				body = nil
 			}
+			a, err := acc.person.do(c.method, c.path, body, headers...)
 			if err != nil {
 				return err
 			}
