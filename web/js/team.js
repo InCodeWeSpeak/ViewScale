@@ -307,14 +307,21 @@ function removeMember(id){
 // Team's Settings tab, two panels. Sign-In: the Method, a password or single
 // sign-on and never both. A password shows 2FA, the one setting everybody
 // signs in under; single sign-on shows its provider, which handles 2FA itself.
-// Mail: the server 2FA codes go through. An admin reads both and sends a test
-// message; only the owner changes them. Neither secret is read back: blank
-// keeps it.
+// Mail: the server 2FA codes go through, shown only while 2FA is Email Code,
+// the one thing it is for. An admin reads both and sends a test message; only
+// the owner changes them. Neither secret is read back: blank keeps it.
 const SIGN_IN_METHODS=[['password','Password'],['sso','Single Sign-On']];
 const TWO_FACTORS=[['off','Off'],['totp','Authenticator App'],['email','Email Code']];
 function methodShown(){
   const sso=document.querySelector('input[name=setMethod]:checked').value==='sso';
   for(const row of document.querySelectorAll('[data-method]'))row.hidden=(row.dataset.method==='sso')!==sso;
+  mailShown();
+}
+function mailShown(){
+  const panel=document.getElementById('mailPanel');
+  if(!panel)return;
+  const sso=document.querySelector('input[name=setMethod]:checked').value==='sso';
+  panel.hidden=sso||val('setTwoFactor')!=='email';
 }
 S.signin=()=>{
   const st=SETTINGS,mine=can.owner(),off=mine?'':'disabled';
@@ -324,7 +331,7 @@ S.signin=()=>{
       `<div class="r"><span class="m">Method</span><span class="row">${SIGN_IN_METHODS.map(([v,label])=>
         `<label class="check"><input type="radio" name="setMethod" value="${v}" ${st.signIn===v?'checked':''} ${off}
           onchange="methodShown()"><span>${label}</span></label>`).join('')}</span></div>`,
-      under('password',pickRow('2FA',`<select id="setTwoFactor" ${off}>${pickOptions(TWO_FACTORS,st.twoFactor,PAIRS)}</select>`)),
+      under('password',pickRow('2FA',`<select id="setTwoFactor" onchange="mailShown()" ${off}>${pickOptions(TWO_FACTORS,st.twoFactor,PAIRS)}</select>`)),
       under('sso',pickRow('Issuer',`<input id="setSsoIssuer" value="${esc(st.ssoIssuer)}" placeholder="https://" ${off}>`)),
       under('sso',pickRow('Client ID',`<input id="setSsoClient" value="${esc(st.ssoClient)}" ${off}>`)),
       under('sso',pickRow('Client Secret',`<input id="setSsoSecret" type="password" autocomplete="off"
@@ -337,7 +344,8 @@ S.signin=()=>{
       pickRow('Password',`<input id="setMailPassword" type="password" autocomplete="new-password"
         placeholder="${st.mailPasswordSet?'Set':''}" ${off}>`),
       pickRow('From',`<input id="setMailFrom" type="email" value="${esc(st.mailFrom)}" ${off}>`),
-      `<div class="r"><span class="row right">${btn('Send Test','','sendMailTest()')}</span></div>`),
+      `<div class="r"><span class="row right">${btn('Send Test','','sendMailTest()')}</span></div>`)
+      .replace(/^<(\w+)/,`<$1 id="mailPanel"${!sso&&st.twoFactor==='email'?'':' hidden'}`),
     'saveSignIn()');
 };
 // Through mail as it is saved, to the address signed in.
