@@ -47,7 +47,7 @@ Each device keeps its own folder: `/var/lib/viewscale/<id>/` on Linux, `%Program
 | --- | --- |
 | App Server | `/*` |
 | Web | `/web/*` |
-| Devices | `/api/daemon/*` |
+| Device daemon | `/api/daemon/*` |
 | MCP clients | `/api/mcp/*`, `/.well-known/*` |
 | Guest invites | `/web/*`, `/api/guests/*` |
 
@@ -63,7 +63,7 @@ Then bypass only the features used from outside:
 
 | Feature | Bypass |
 | --- | --- |
-| Devices | `/api/daemon/*` |
+| Device daemon | `/api/daemon/*` |
 | MCP clients | `/api/mcp/*`, `/.well-known/*` |
 | Guest invites | `/web/*`, `/api/guests/*` |
 
