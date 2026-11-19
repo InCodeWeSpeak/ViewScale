@@ -1,9 +1,9 @@
 // Seal: is how what the app server has to read back is kept: the single
-// sign-on client secret and each person's TOTP secret, sealed before they are
-// written and opened only to be used. The sealing key is derived from the
-// server key, the one key the app server keeps: it is made at first start in
-// the data folder, and the key the daemon's releases are signed with is
-// derived from it too.
+// sign-on client secret, the mail password and each person's TOTP secret,
+// sealed before they are written and opened only to be used. The sealing key
+// is derived from the server key, the one key the app server keeps: it is
+// made at first start in the data folder, and the key the daemon's releases
+// are signed with is derived from it too.
 
 package common
 

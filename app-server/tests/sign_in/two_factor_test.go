@@ -10,9 +10,6 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/app-server/src/common"
 )
 
-// withMail is what an app server with a mail server takes.
-var withMail = []string{"-smtp-host", "mail.example", "-smtp-from", "viewscale@example.com"}
-
 const person = "p@example.com"
 
 // sealed is an app server with a member who has the password.
@@ -123,7 +120,7 @@ func step(h http.Handler, token string, fields map[string]any) routesAnswer {
 
 // TOTP, and they have it: asked for a code, and only that.
 func TestStepTOTP(t *testing.T) {
-	h, db, mail := sealed(t, withMail...)
+	h, db, mail := sealed(t)
 	secret := totp(t, h, db)
 	token, a := start(t, h, db, "totp")
 	if _, there := a.body["email"]; there {
@@ -238,7 +235,7 @@ func TestStepSetup(t *testing.T) {
 
 // A wrong code saves nothing, and no emailed code stands in for setting up.
 func TestStepSetupWrongCode(t *testing.T) {
-	h, db, _ := sealed(t, withMail...)
+	h, db, _ := sealed(t)
 	setting(t, db, "totp")
 	token, _ := start(t, h, db, "setup")
 	if a := step(h, token, map[string]any{"factor": "email"}); a.status != 401 {
@@ -490,7 +487,7 @@ func TestResetPromptsAtNextSignIn(t *testing.T) {
 // Your own TOTP is added only while the settings ask for TOTP, and taken
 // off whenever.
 func TestOwnTOTP(t *testing.T) {
-	h, db, _ := sealed(t, withMail...)
+	h, db, _ := sealed(t)
 	jar := session(t, db, person)
 	me := myRow(h, "", "Cookie", jar)
 	if me.body["totp"] != false {
@@ -563,7 +560,7 @@ func TestOwnTwoFactorNotOverSSO(t *testing.T) {
 func TestRemovingOwnTOTP(t *testing.T) {
 	for _, c := range []struct{ method, next string }{{"totp", "setup"}, {"email", "email"}, {"off", ""}} {
 		t.Run(c.method, func(t *testing.T) {
-			h, db, _ := sealed(t, withMail...)
+			h, db, _ := sealed(t)
 			totp(t, h, db)
 			setting(t, db, c.method)
 			if a := call(h, "DELETE", "/api/members/me/totp", nil, "Cookie", session(t, db, person)); a.status != 204 {
@@ -583,7 +580,7 @@ func TestRemovingOwnTOTP(t *testing.T) {
 
 // Adding a member sends nothing, and the password given is the way in.
 func TestAddingAMemberSendsNoMail(t *testing.T) {
-	h, db, mail := appServer(t, withMail...)
+	h, db, mail := appServer(t)
 	owner := session(t, db, "owner@example.com")
 	a := call(h, "POST", "/api/members", map[string]any{"email": person, "role": "operator", "password": password}, "Cookie", owner)
 	if a.status != 201 || a.body["delivered"] != nil {

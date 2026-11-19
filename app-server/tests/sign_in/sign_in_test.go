@@ -33,7 +33,7 @@ type letters struct {
 	sent map[string]string
 }
 
-func (l *letters) Send(_ context.Context, to, _, body string) error {
+func (l *letters) Send(_ context.Context, _ common.MailSetting, to, _, body string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.sent[to] = body

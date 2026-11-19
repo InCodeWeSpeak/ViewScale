@@ -59,18 +59,11 @@ type Config struct {
 	// STUNURLs are the STUN servers both ends of a channel use. With none, a
 	// direct path is tried on the local network alone.
 	STUNURLs []string
-	// SMTPHost is where mail is sent, at SMTPPort, as SMTPUser, from SMTPFrom;
-	// unset, mail is written to the log.
-	SMTPHost string
-	SMTPPort int
-	SMTPUser string
-	SMTPFrom string
 
 	// Secrets.
 	AdminPassword string
-	SMTPPassword  string
-	// SealKey is what the single sign-on client secret and each TOTP secret are
-	// sealed with before they are written, and ServerPrivateKey what this app server
+	// SealKey is what the single sign-on client secret, the mail password and
+	// each TOTP secret are sealed with before they are written, and ServerPrivateKey what this app server
 	// signs its daemon builds' manifest with; a Device is given its public half
 	// as it joins. Neither is a setting: both are derived from server.key,
 	// which the app server makes in Data at first start and main reads at
@@ -89,7 +82,7 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 		}
 		fs.StringVar(p, name, def, usage)
 	}
-	var port, smtpPort, stun string
+	var port, stun string
 	// Flags alone: no variable moves them in a deployment.
 	fs.StringVar(&c.Data, "data", DataDir, "the folder of everything it keeps, for running from source")
 	fs.StringVar(&c.Web, "web", WebDir, "the folder of pages to serve, for running from source")
@@ -100,10 +93,6 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	str(&c.AdminEmail, "admin-email", "", "the owner's email, required while there is no account and read at no other time")
 	str(&c.ProxyIPHeader, "proxy-ip-header", "", "the header the proxy in front puts the caller's address in, such as CF-Connecting-IP")
 	str(&stun, "stun-urls", "", "the STUN servers, comma separated; none if blank")
-	str(&c.SMTPHost, "smtp-host", "", "the mail server, with SMTP_PASSWORD when it asks for one; blank writes mail to the log")
-	str(&smtpPort, "smtp-port", "587", "the mail server's port: 465 is TLS from the start, anything else STARTTLS when offered")
-	str(&c.SMTPUser, "smtp-user", "", "the name to sign in to the mail server with")
-	str(&c.SMTPFrom, "smtp-from", "", "the address 2FA codes come from")
 	if err := fs.Parse(args); err != nil {
 		return c, err
 	}
@@ -111,7 +100,6 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	c.AdminEmail = strings.ToLower(strings.TrimSpace(c.AdminEmail))
 	// Trimmed, as what is typed at sign-in is.
 	c.AdminPassword = strings.TrimSpace(getenv("ADMIN_PASSWORD"))
-	c.SMTPPassword = getenv("SMTP_PASSWORD")
 	c.STUNURLs = list(stun)
 	c.DB = filepath.Join(c.Data, "app-server.db")
 
@@ -122,12 +110,6 @@ func LoadConfig(args []string, getenv func(string) string) (Config, error) {
 	}
 	if (c.TLSCert == "") != (c.TLSKey == "") {
 		errs = append(errs, errors.New("-tls-cert and -tls-key go together"))
-	}
-	if c.SMTPPort, err = strconv.Atoi(smtpPort); err != nil || c.SMTPPort < 1 || c.SMTPPort > 65535 {
-		errs = append(errs, fmt.Errorf("-smtp-port: %q is not a port", smtpPort))
-	}
-	if c.SMTPHost != "" && c.SMTPFrom == "" {
-		errs = append(errs, errors.New("-smtp-from: SMTP_HOST is set, so name the address mail comes from"))
 	}
 	return c, errors.Join(errs...)
 }

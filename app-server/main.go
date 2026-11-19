@@ -74,10 +74,6 @@ func run(ctx context.Context, log *slog.Logger) error {
 	if made {
 		log.Info("owner made", "email", cfg.AdminEmail)
 	}
-	var sender common.MailSender = common.MailToLog{Logger: log}
-	if cfg.SMTPHost != "" {
-		sender = &common.SMTP{Host: cfg.SMTPHost, Port: cfg.SMTPPort, User: cfg.SMTPUser, Password: cfg.SMTPPassword, From: cfg.SMTPFrom}
-	}
 
 	files, err := common.NewSite(os.DirFS(cfg.Web))
 	if err != nil {
@@ -106,7 +102,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 
 	srv := &http.Server{
 		Addr:              ":" + strconv.Itoa(cfg.Port),
-		Handler:           routes.NewServer(cfg, db, files, sender, log),
+		Handler:           routes.NewServer(cfg, db, files, common.Mail{Logger: log}, log),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),

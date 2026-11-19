@@ -46,6 +46,13 @@ func settingsSet(ctx context.Context, db common.Querier, key string, value any) 
 	return err
 }
 
+// SettingsMailTo is the address of the account at userID, for a test message.
+func SettingsMailTo(ctx context.Context, db *sql.DB, userID string) (string, error) {
+	var email string
+	err := db.QueryRowContext(ctx, "SELECT users.email FROM users WHERE users.id=?", userID).Scan(&email)
+	return email, err
+}
+
 // SettingsEndSignedOut ends the Sessions a change of sign-in leaves out.
 // Whatever is no longer taken is signed out, and a new provider signs out
 // everything the old one let in. A guest came in by a link, which no sign-in

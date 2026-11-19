@@ -260,10 +260,13 @@ func TestToolsGoThroughTheRoutes(t *testing.T) {
 	if said, failed := w.tool(access, win, "settings_update", map[string]any{"key": "two_factor", "value": map[string]any{"method": "off"}}); !failed || said["error"] != "Cannot change two_factor over MCP." {
 		t.Fatalf("settings: %v", said)
 	}
+	if said, failed := w.tool(access, win, "settings_update", map[string]any{"key": "mail", "value": map[string]any{"host": ""}}); !failed || said["error"] != "Cannot change mail over MCP." {
+		t.Fatalf("settings: %v", said)
+	}
 	if said, failed := w.tool(access, win, "members_update", map[string]any{"id": w.member, "role": "owner"}); !failed || said["error"] != "Cannot change role to owner over MCP." {
 		t.Fatalf("member: %v", said)
 	}
-	if said, failed := w.tool(access, win, "settings_list", map[string]any{}); failed || said["retention_limit"] != float64(3650) || said["total"] != float64(5) {
+	if said, failed := w.tool(access, win, "settings_list", map[string]any{}); failed || said["retention_limit"] != float64(3650) || said["total"] != float64(6) {
 		t.Fatalf("settings: %v", said)
 	}
 	if said, failed := w.tool(access, win, "settings_update", map[string]any{"key": "retention_days", "value": 9}); failed {

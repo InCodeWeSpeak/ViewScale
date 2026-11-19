@@ -1,4 +1,4 @@
-// Mail: sends 2FA codes.
+// Mail: sends 2FA codes, and the test message, through the mail setting.
 
 package common
 
@@ -15,43 +15,51 @@ import (
 	"time"
 )
 
-// MailSender sends one plain-text message.
+// MailSender sends one plain-text message through the mail setting it is
+// handed, its password open.
 type MailSender interface {
-	Send(ctx context.Context, to, subject, body string) error
+	Send(ctx context.Context, through MailSetting, to, subject, body string) error
 }
 
-// MailToLog writes each message to the app server's log instead of sending it:
-// an app server with no SMTP_HOST, where a 2FA code is read off the terminal.
-// Whoever reads that log holds every code.
-type MailToLog struct{ Logger *slog.Logger }
+// Mail sends over SMTP, and with no host writes each message to the app
+// server's log instead, where a 2FA code is read off the terminal. Whoever
+// reads that log holds every code.
+type Mail struct{ Logger *slog.Logger }
 
-func (l MailToLog) Send(_ context.Context, to, subject, body string) error {
-	l.Logger.Info("mail", "to", to, "subject", subject, "body", body)
-	return nil
-}
-
-// SMTP sends through one server, from one address, named ViewScale so an
-// inbox shows that rather than the address's local part.
-type SMTP struct {
-	Host           string
-	Port           int
-	User, Password string
-	From           string
+// MailOpened is the mail setting as it stands, its password opened with key,
+// for a message about to go.
+func MailOpened(ctx context.Context, q Querier, key []byte) (MailSetting, error) {
+	st, err := LoadSettings(ctx, q)
+	if err != nil {
+		return MailSetting{}, err
+	}
+	m := st.Mail
+	if m.Password != "" {
+		if m.Password, err = Unseal(key, m.Password); err != nil {
+			return MailSetting{}, fmt.Errorf("mail.password: %w", err)
+		}
+	}
+	return m, nil
 }
 
 // tlsPort is the port that is TLS from the start. Any other is STARTTLS when
 // the server offers it.
 const tlsPort = 465
 
-// Send hands the message over within twenty seconds.
-func (s *SMTP) Send(ctx context.Context, to, subject, body string) error {
+// Send hands the message over within twenty seconds, from s.From, named
+// ViewScale so an inbox shows that rather than the address's local part.
+func (l Mail) Send(ctx context.Context, s MailSetting, to, subject, body string) error {
+	if s.Host == "" {
+		l.Logger.Info("mail", "to", to, "subject", subject, "body", body)
+		return nil
+	}
 	if strings.ContainsAny(to, "\r\n") {
 		return fmt.Errorf("an address with a line break")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	host := s.Host
-	addr := net.JoinHostPort(host, strconv.Itoa(s.Port))
+	addr := net.JoinHostPort(host, strconv.FormatInt(s.Port, 10))
 	var d net.Dialer
 	conn, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {

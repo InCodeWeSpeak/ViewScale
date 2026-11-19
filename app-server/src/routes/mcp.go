@@ -1072,7 +1072,7 @@ var toolOrder = []*tool{
 	listOf("settings_list", "/settings", "GET /api/settings: { key, value } a panel.", "", s("key", "One key.")),
 	{
 		name: "settings_update",
-		desc: "PATCH /api/settings/:key {value}, whole. Keys: personal_devices {enabled, limit 0-10000}, archive_inactive_days 0-3650, retention_days 0-3650. sign_in and two_factor are not taken over MCP.",
+		desc: "PATCH /api/settings/:key {value}, whole. Keys: personal_devices {enabled, limit 0-10000}, archive_inactive_days 0-3650, retention_days 0-3650. sign_in, two_factor and mail are not taken over MCP; nor is POST /api/settings/mail/test.",
 		args: []arg{
 			must("key", "personal_devices, archive_inactive_days or retention_days."),
 			{"value", "any", "The key's value.", true},

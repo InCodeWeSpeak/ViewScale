@@ -57,17 +57,9 @@ func TestLoad(t *testing.T) {
 		{name: "STUN named", env: both(map[string]string{"STUN_URLS": "stun:a.example:3478, stun:b.example:3478"}),
 			check: func(c common.Config) bool { return len(c.STUNURLs) == 2 && c.STUNURLs[1] == "stun:b.example:3478" }},
 
-		{name: "mail", env: both(map[string]string{"SMTP_HOST": "mail.example", "SMTP_USER": "u", "SMTP_PASSWORD": "p", "SMTP_FROM": "a@a.example"}),
-			check: func(c common.Config) bool {
-				return c.SMTPHost == "mail.example" && c.SMTPPort == 587 && c.SMTPUser == "u" && c.SMTPPassword == "p" && c.SMTPFrom == "a@a.example"
-			}},
-		{name: "mail on its own port", env: both(map[string]string{"SMTP_HOST": "mail.example", "SMTP_PORT": "465", "SMTP_FROM": "a@a.example"}),
-			check: func(c common.Config) bool { return c.SMTPPort == 465 }},
-		{name: "a bad port", env: both(map[string]string{"SMTP_PORT": "smtp"}), wantErr: "-smtp-port"},
-		{name: "mail from nobody", env: both(map[string]string{"SMTP_HOST": "mail.example"}), wantErr: "-smtp-from"},
 		{name: "the proxy's header", env: both(map[string]string{"PROXY_IP_HEADER": "CF-Connecting-IP"}),
 			check: func(c common.Config) bool { return c.ProxyIPHeader == "CF-Connecting-IP" }},
-		{name: "the password is no flag", args: []string{"-admin-email", admin, "-smtp-password", "p"}, wantErr: "smtp-password"},
+		{name: "mail is a setting", args: []string{"-smtp-host", "mail.example"}, wantErr: "smtp-host"},
 		{name: "the settings that went", args: []string{"-new-accounts", "open"}, wantErr: "new-accounts"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

@@ -2,8 +2,10 @@ package routes_test
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -11,6 +13,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -29,8 +32,36 @@ type world struct {
 	owner   string
 	member  string
 	cookies map[string]string
-	// release is the public half of the app server's server key.
+	// release is the public half of the app server's server key, and seal
+	// what it seals secrets with.
 	release string
+	seal    []byte
+	// mail is every message sent, and what each was sent through.
+	mail *postbox
+}
+
+// postbox keeps every message sent, refusing them all with fail when it is
+// set.
+type postbox struct {
+	mu   sync.Mutex
+	sent []letter
+	fail error
+}
+
+// letter is one message, and the mail setting it went through.
+type letter struct {
+	through           common.MailSetting
+	to, subject, body string
+}
+
+func (p *postbox) Send(_ context.Context, through common.MailSetting, to, subject, body string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.fail != nil {
+		return p.fail
+	}
+	p.sent = append(p.sent, letter{through, to, subject, body})
+	return nil
 }
 
 func newWorld(t *testing.T, args ...string) *world {
@@ -41,11 +72,12 @@ func newWorld(t *testing.T, args ...string) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, cfg.ServerPrivateKey, err = common.ServerKeyIn(t.TempDir()); err != nil {
+	if cfg.SealKey, cfg.ServerPrivateKey, err = common.ServerKeyIn(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	w := &world{t: t, db: db, h: routes.NewServer(cfg, db, files, noMail{}, slog.New(slog.NewTextHandler(io.Discard, nil))), cookies: map[string]string{},
-		release: common.ServerPublicKey(cfg.ServerPrivateKey)}
+	mail := &postbox{}
+	w := &world{t: t, db: db, h: routes.NewServer(cfg, db, files, mail, slog.New(slog.NewTextHandler(io.Discard, nil))), cookies: map[string]string{},
+		release: common.ServerPublicKey(cfg.ServerPrivateKey), seal: cfg.SealKey, mail: mail}
 	now := time.Now().Unix()
 	// The first start makes the owner; the member is added by them.
 	if _, err := routes.Bootstrap(t.Context(), db, cfg.AdminEmail, "a long enough password"); err != nil {
@@ -502,7 +534,7 @@ func TestSettings(t *testing.T) {
 	w.want(200, "", o, "GET", w.path("/members"), nil)
 
 	got := w.want(200, "", o, "GET", w.path("/settings?resolve=true"), nil)
-	if got["retention_limit"] != float64(3650) || got["total"] != float64(5) {
+	if got["retention_limit"] != float64(3650) || got["total"] != float64(6) {
 		t.Fatalf("the settings read %v", got)
 	}
 	value, _ := w.setting(o, "sign_in")
@@ -558,7 +590,7 @@ func TestTwoFactorSetting(t *testing.T) {
 	to := func(method any) map[string]any {
 		return map[string]any{"value": map[string]any{"method": method}}
 	}
-	w.want(409, "two_factor.method email requires SMTP_HOST.", w.owner, "PATCH", path, to("email"))
+	w.want(409, "two_factor.method email requires mail.host.", w.owner, "PATCH", path, to("email"))
 	for _, v := range []any{"both", "either", "", nil} {
 		w.want(400, "two_factor.method must be one of off, totp or email.", w.owner, "PATCH", path, to(v))
 	}
@@ -577,11 +609,119 @@ func TestTwoFactorSetting(t *testing.T) {
 	}
 	w.want(403, "Insufficient permissions.", w.member, "PATCH", path, to("totp"))
 
-	mail := newWorld(t, "-smtp-host", "mail.example", "-smtp-from", "viewscale@example.com")
-	mail.want(204, "", mail.owner, "PATCH", path, to("email"))
-	if got, _ := mail.setting(mail.member, "two_factor"); fmt.Sprint(got) != "map[method:email]" {
+	w.want(204, "", w.owner, "PATCH", w.path("/settings/mail"), mailValue("mail.example", nil))
+	w.want(204, "", w.owner, "PATCH", path, to("email"))
+	if got, _ := w.setting(w.member, "two_factor"); fmt.Sprint(got) != "map[method:email]" {
 		t.Fatalf("the settings read %v", got)
 	}
+	// The server is not taken away while codes are sent through it.
+	w.want(409, "two_factor.method email requires mail.host.", w.owner, "PATCH", w.path("/settings/mail"), mailValue("", nil))
+	w.want(204, "", w.owner, "PATCH", path, to("off"))
+	w.want(204, "", w.owner, "PATCH", w.path("/settings/mail"), mailValue("", nil))
+}
+
+// mailValue is a mail value at host, from an address there, with password
+// when it is not nil.
+func mailValue(host string, password any) map[string]any {
+	v := map[string]any{"host": host, "port": 587, "user": "viewscale", "from": "viewscale@example.com"}
+	if host == "" {
+		v["from"] = nil
+	}
+	if password != nil {
+		v["password"] = password
+	}
+	return map[string]any{"value": v}
+}
+
+// The mail server: checked as a whole, the owner's, its password sealed and
+// never answered, kept when a write leaves it out.
+func TestMailSetting(t *testing.T) {
+	w := newWorld(t)
+	o, m := w.owner, w.member
+	path := w.path("/settings/mail")
+	if got, _ := w.setting(m, "mail"); fmt.Sprint(got) != "map[from:<nil> host:<nil> password_set:false port:587 user:<nil>]" {
+		t.Fatalf("mail read %v", got)
+	}
+	w.want(403, "Insufficient permissions.", m, "PATCH", path, mailValue("mail.example", "secret"))
+	w.exec("UPDATE users SET role='admin' WHERE id=?", m)
+	w.want(403, "Insufficient permissions.", m, "PATCH", path, mailValue("mail.example", "secret"))
+	w.want(400, "mail must be { host, port, user, password, from }.", o, "PATCH", path, map[string]any{"value": map[string]any{"host": "mail.example"}})
+	bad := func(field string, v any) map[string]any {
+		body := mailValue("mail.example", nil)
+		body["value"].(map[string]any)[field] = v
+		return body
+	}
+	w.want(400, "mail.port must be between 1 and 65535.", o, "PATCH", path, bad("port", 0))
+	w.want(400, "mail.port must be between 1 and 65535.", o, "PATCH", path, bad("port", 65536))
+	w.want(400, "mail.port must be between 1 and 65535.", o, "PATCH", path, bad("port", "smtp"))
+	w.want(400, "mail.host must be a host name or an IP address.", o, "PATCH", path, bad("host", "mail example"))
+	w.want(400, "mail.from must be an email address.", o, "PATCH", path, bad("from", "viewscale"))
+	w.want(400, "mail.from must be an email address.", o, "PATCH", path, bad("from", "ViewScale <viewscale@example.com>"))
+	w.want(409, "mail.host requires mail.from.", o, "PATCH", path, bad("from", nil))
+
+	// Sealed as it is written, and never read back.
+	w.want(204, "", o, "PATCH", path, mailValue("mail.example", "secret"))
+	kept := common.MailOf(w.kept("mail"))
+	if kept.Password == "" || strings.Contains(w.kept("mail"), "secret") {
+		t.Fatalf("mail kept as %s", w.kept("mail"))
+	}
+	if plain, err := common.Unseal(w.seal, kept.Password); err != nil || plain != "secret" {
+		t.Fatalf("the password opens as %q: %v", plain, err)
+	}
+	got, _ := w.setting(m, "mail")
+	if fmt.Sprint(got) != "map[from:viewscale@example.com host:mail.example password_set:true port:587 user:viewscale]" {
+		t.Fatalf("mail read %v", got)
+	}
+	if body := w.want(200, "", o, "GET", w.path("/settings?key=mail"), nil); strings.Contains(fmt.Sprint(body), kept.Password) {
+		t.Fatalf("the sealed password was answered: %v", body)
+	}
+
+	// Left out, or blank, the password stays as it was.
+	for _, password := range []any{nil, ""} {
+		w.want(204, "", o, "PATCH", path, bad("port", 465))
+		if password != nil {
+			body := bad("port", 465)
+			body["value"].(map[string]any)["password"] = password
+			w.want(204, "", o, "PATCH", path, body)
+		}
+		if again := common.MailOf(w.kept("mail")); again.Password != kept.Password || again.Port != 465 {
+			t.Fatalf("mail kept as %+v", again)
+		}
+	}
+	// It goes with the user.
+	w.want(204, "", o, "PATCH", path, bad("user", nil))
+	if again := common.MailOf(w.kept("mail")); again.Password != "" || again.User != "" {
+		t.Fatalf("mail kept as %+v with no user", again)
+	}
+	if got, _ := w.setting(m, "mail"); got.(map[string]any)["password_set"] != false {
+		t.Fatalf("mail read %v", got)
+	}
+}
+
+// A test message goes to the caller's own address through mail as it is
+// saved, and a refusal is the mail server's.
+func TestMailTest(t *testing.T) {
+	w := newWorld(t)
+	o, m := w.owner, w.member
+	path := w.path("/settings/mail/test")
+	w.want(409, "mail test requires mail.host.", o, "POST", path, nil)
+	w.want(204, "", o, "PATCH", w.path("/settings/mail"), mailValue("mail.example", "secret"))
+	w.want(403, "Insufficient permissions.", m, "POST", path, nil)
+	w.want(405, "", o, "GET", path, nil)
+	w.exec("UPDATE users SET role='admin' WHERE id=?", m)
+	w.want(204, "", m, "POST", path, nil)
+	w.want(204, "", o, "POST", path, nil)
+	if len(w.mail.sent) != 2 {
+		t.Fatalf("sent %+v", w.mail.sent)
+	}
+	for i, to := range []string{"member@example.com", "owner@example.com"} {
+		l := w.mail.sent[i]
+		if l.to != to || l.subject == "" || l.through.Host != "mail.example" || l.through.Password != "secret" || l.through.From != "viewscale@example.com" {
+			t.Fatalf("message %d: %+v", i, l)
+		}
+	}
+	w.mail.fail = errors.New("535 5.7.8 Authentication failed.")
+	w.want(502, "Mail failed: 535 5.7.8 Authentication failed.", o, "POST", path, nil)
 }
 
 // held is whether user has TOTP.

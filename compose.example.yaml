@@ -28,15 +28,6 @@ services:
       # proxy connects over https and passes the Host it was asked for.
       PROXY_IP_HEADER: ""
 
-      # Mail: only 2FA codes. With no SMTP_HOST they are written to the log, and
-      # 2FA cannot ask for them. SMTP_FROM is required with one. A port of 465 is
-      # TLS from the start, anything else STARTTLS when offered.
-      SMTP_HOST: ""
-      SMTP_PORT: "587"
-      SMTP_USER: ""
-      SMTP_PASSWORD: ""
-      SMTP_FROM: ""
-
       # Direct connections across the internet. Blank is no STUN.
       STUN_URLS: stun:stun.cloudflare.com:3478
     volumes:
