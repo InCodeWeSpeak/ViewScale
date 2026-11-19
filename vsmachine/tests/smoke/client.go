@@ -34,6 +34,15 @@ var noFollow = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
+// upgrades asks for a socket on a connection of its own, as a browser does. A
+// socket's upgrade sent on a connection kept from other requests comes back
+// through a Cloudflare tunnel as a 502 or an empty 403 when many run at once.
+var upgrades = &http.Client{
+	Timeout:       60 * time.Second,
+	Transport:     &http.Transport{DisableKeepAlives: true, TLSClientConfig: ws.AnyCertificate},
+	CheckRedirect: noFollow.CheckRedirect,
+}
+
 // server is the app server the run is against, with no trailing slash.
 var server string
 
@@ -101,7 +110,11 @@ func (c caller) do(method, path string, body any, headers ...string) (answer, er
 			req.Header.Set(headers[i], headers[i+1])
 		}
 	}
-	res, err := noFollow.Do(req)
+	client := noFollow
+	if strings.EqualFold(req.Header.Get("Upgrade"), "websocket") {
+		client = upgrades
+	}
+	res, err := client.Do(req)
 	if err != nil {
 		return answer{}, err
 	}
