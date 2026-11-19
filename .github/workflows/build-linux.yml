@@ -1,7 +1,7 @@
 # Builds the Linux vsmachine daemon, which links libpipewire through cgo for
 # Wayland screen capture, for both architectures, and tests the seat's paths
 # and a wlroots desktop. It only checks that the daemon builds and works:
-# releases are built by the image build (app-server/Dockerfile), and each app
+# releases are built by the image build (Dockerfile), and each app
 # server signs its own.
 name: Build Linux daemon
 

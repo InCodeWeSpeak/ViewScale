@@ -3,7 +3,7 @@
 *.db
 *.db-shm
 *.db-wal
-app-server/compose.yml
+/compose.yaml
 app-server/.env
 # The daemon's builds and their manifest are made by the image build, and
 # each app server signs its own: none of them are kept in git.

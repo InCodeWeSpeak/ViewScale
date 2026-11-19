@@ -4,7 +4,7 @@ docs
 **/*.db-shm
 **/*.db-wal
 app-server/tests
-app-server/compose.yml
+compose.yaml
 # The daemon's source is built in the image; its tests and any
 # builds or manifest left in its downloads folder are not wanted there.
 vsmachine/tests

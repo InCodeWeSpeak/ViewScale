@@ -1,10 +1,10 @@
 # The app server, its pages and the daemon's builds, all built from source
-# here: nothing the host needs but this file's builder. Build from the
-# repository's root, since web/ and vsmachine/ sit beside app-server/:
+# here: nothing the host needs but this file's builder. It sits at the
+# repository root because the build needs web/ and vsmachine/ beside app-server/:
 #
-#   docker build -f app-server/Dockerfile -t viewscale .
+#   docker build -t viewscale .
 #
-# compose.yml.example runs it, and lists its settings. Everything it keeps
+# compose.example.yaml runs it, and lists its settings. Everything it keeps
 # lives on the /data volume, the pages are in /web and the daemon's builds in
 # /downloads. The release is the repository's VERSION, baked into the app
 # server and every daemon build, so the version a Device is told and the one

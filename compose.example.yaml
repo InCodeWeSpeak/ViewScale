@@ -1,5 +1,5 @@
-# The app server in Docker, its settings in one place. Copy this to compose.yml,
-# which git ignores so its secrets stay here, fill it in, then from app-server/:
+# The app server in Docker, its settings in one place. Copy this to
+# compose.yaml, which git ignores so its secrets stay here, fill it in, then:
 #
 #   docker compose up -d --build
 #
@@ -10,8 +10,8 @@ services:
   app-server:
     image: viewscale
     build:
-      context: ..
-      dockerfile: app-server/Dockerfile
+      context: .
+      dockerfile: Dockerfile
     ports:
       - "8080:8080"
     environment:
