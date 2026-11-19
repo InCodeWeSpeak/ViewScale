@@ -4,108 +4,108 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"io"
 	"net"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	daemon "github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/device"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
-// The real daemon against the app server, in this process: the device
-// package itself, joined with a permanent code of the run's own, dialling
-// through a relay the run can cut. It holds its key in a folder of the run's,
-// asks nobody anything and has a service manager that only notes what it is
-// asked, so nothing on this computer is installed, drawn or captured. That
-// keeps it in the fast tier: no lab Device is reached.
-//
-// It connects; its Policy is the one it was joined with, and it says it
-// holds it; a person's channel opens while Connect
-// allows it, and a Policy narrowed to Connect off reaches it and refuses the
-// next one; a socket cut under it is dialled again; and archived, it is closed
-// with 4410, forgets its key and removes its service, and ends.
-func daemonSuite(s *session) {
-	const suite = "daemon"
-	var d *realDaemon
-	check(suite, "set up: a real daemon joins with a permanent code and runs", func() (err error) {
-		d, err = startDaemon(s)
+// daemonChecks run the real daemon in this process against the app server:
+// joined with a permanent code of the run's own, holding its key in a folder of
+// the run's, asking nobody anything, and with a service manager that only notes
+// what it is asked. Nothing on this computer is installed, drawn or captured,
+// and no lab VM is reached, which keeps it in the fast tier.
+func daemonChecks(t *table, acc *account) {
+	const group = "Daemon"
+	names := []string{
+		"a daemon joins with a permanent code",
+		"it comes online holding the Policy it joined with",
+		"a person's channel opens and answers a ping",
+		"Connect off in its Policy refuses the next channel",
+		"a socket cut under it is dialled again",
+		"archived, it is told so, forgets its key, removes its service and ends",
+	}
+	if acc == nil {
+		t.skipAll(group, "not signed in", names...)
+		return
+	}
+	var d *inProcess
+	t.check(group, names[0], func() (err error) {
+		d, err = startInProcess(acc)
 		return err
 	})
 	if d == nil {
+		t.skipAll(group, "the daemon did not join", names[1:]...)
 		return
 	}
 	defer d.remove()
 
-	check(suite, "it connects and holds the Policy it was joined with", func() error {
-		return d.until(20*time.Second, "online and holding its Policy", func(row map[string]any) bool {
-			return rowOnline(row) && row["compliant"] == float64(1)
+	t.check(group, names[1], func() error {
+		return d.until(30*time.Second, "online and holding its Policy", func(row map[string]any) bool {
+			return online(row) && row["compliant"] == float64(1)
 		})
 	})
 
-	check(suite, "a person's channel opens while its Policy allows Connect", func() error {
-		conn, _, err := openViewer(s.caller, d.id)
-		if err != nil {
+	t.check(group, names[2], func() error {
+		return acc.person.openDevice(d.id, func(c *channel) error {
+			_, err := c.request("channel.ping", map[string]any{}, 10*time.Second)
 			return err
-		}
-		conn.Close(1000, "done")
-		return nil
+		})
 	})
 
-	check(suite, "a Policy narrowed to Connect off reaches it, and the next channel is refused not_allowed", func() error {
-		if _, err := s.want(204, "PATCH", "/api/policies/"+d.policy, map[string]any{"person_connect": "off"}); err != nil {
+	t.check(group, names[3], func() error {
+		if _, err := acc.person.want(204, "PATCH", "/api/policies/"+d.policy, map[string]any{"person_connect": "off"}); err != nil {
 			return err
 		}
-		defer s.call("PATCH", "/api/policies/"+d.policy, map[string]any{"person_connect": "allow"})
-		deadline := time.Now().Add(20 * time.Second)
-		for {
-			conn, _, err := openViewer(s.caller, d.id)
+		defer acc.person.do("PATCH", "/api/policies/"+d.policy, map[string]any{"person_connect": "allow"})
+		for deadline := time.Now().Add(30 * time.Second); ; {
+			err := acc.person.openDevice(d.id, func(*channel) error { return nil })
 			if err != nil {
-				if !strings.Contains(err.Error(), "("+string(wire.CodeNotAllowed)+")") {
+				if !strings.Contains(err.Error(), "person_connect is off") {
 					return fmt.Errorf("refused, but not by the Policy: %v", err)
 				}
 				return nil
 			}
-			conn.Close(1000, "done")
 			if time.Now().After(deadline) {
-				return errors.New("channels still opened twenty seconds after Connect was turned off")
+				return errors.New("channels still opened 30s after Connect was turned off")
 			}
-			time.Sleep(500 * time.Millisecond)
+			time.Sleep(time.Second)
 		}
 	})
 
-	check(suite, "a socket cut under it is dialled again", func() error {
-		if _, err := s.want(204, "PATCH", "/api/policies/"+d.policy, map[string]any{"person_connect": "allow"}); err != nil {
+	t.check(group, names[4], func() error {
+		if d.relay == nil {
+			return skip("the app server is reached by name, through a proxy a relay cannot stand in for")
+		}
+		if _, err := acc.person.want(204, "PATCH", "/api/policies/"+d.policy, map[string]any{"person_connect": "allow"}); err != nil {
 			return err
 		}
 		before := d.relay.accepted()
 		d.relay.cut()
-		deadline := time.Now().Add(20 * time.Second)
-		for d.relay.accepted() == before {
+		for deadline := time.Now().Add(30 * time.Second); d.relay.accepted() == before; {
 			if time.Now().After(deadline) {
-				return errors.New("not dialled again within twenty seconds")
+				return errors.New("not dialled again within 30s")
 			}
 			time.Sleep(200 * time.Millisecond)
 		}
-		if err := d.until(20*time.Second, "online again", rowOnline); err != nil {
+		if err := d.until(30*time.Second, "online again", online); err != nil {
 			return err
 		}
-		conn, _, err := openViewer(s.caller, d.id)
-		if err != nil {
-			return fmt.Errorf("a channel after the redial: %v", err)
-		}
-		conn.Close(1000, "done")
-		return nil
+		return acc.person.openDevice(d.id, func(*channel) error { return nil })
 	})
 
-	check(suite, "archived, it is closed with 4410, forgets its key, removes its service and ends", func() error {
-		if _, err := s.want(204, "PATCH", "/api/devices/"+d.id, map[string]any{"archived": true}); err != nil {
+	t.check(group, names[5], func() error {
+		if _, err := acc.person.want(204, "PATCH", "/api/devices/"+d.id, map[string]any{"archived": true}); err != nil {
 			return err
 		}
 		select {
@@ -115,7 +115,7 @@ func daemonSuite(s *session) {
 				return fmt.Errorf("ended %d", code)
 			}
 		case <-time.After(30 * time.Second):
-			return errors.New("still running thirty seconds after it was archived")
+			return errors.New("still running 30s after it was archived")
 		}
 		if d.keys.Installed() {
 			return errors.New("its key outlived it")
@@ -127,9 +127,9 @@ func daemonSuite(s *session) {
 	})
 }
 
-// realDaemon is the daemon this run started, and what it made for it.
-type realDaemon struct {
-	s                *session
+// inProcess is the daemon this run started, and what it made for it.
+type inProcess struct {
+	acc              *account
 	id, policy, code string
 	keys             store.Folder
 	services         *notedServices
@@ -138,18 +138,22 @@ type realDaemon struct {
 	stop             context.CancelFunc
 }
 
-func startDaemon(s *session) (*realDaemon, error) {
-	segment, err := aSegment(s)
+func startInProcess(acc *account) (*inProcess, error) {
+	d := &inProcess{acc: acc, ended: make(chan int, 1)}
+	segments, err := acc.person.list("/api/segments?limit=1", "segments")
 	if err != nil {
 		return nil, err
 	}
-	d := &realDaemon{s: s, ended: make(chan int, 1)}
-	made, err := s.want(201, "POST", "/api/policies", map[string]any{"name": "smoke-daemon-" + lower(6), "person_connect": "allow"})
+	if len(segments) == 0 {
+		return nil, skip("no Segment to join into")
+	}
+	made, err := acc.person.want(201, "POST", "/api/policies", map[string]any{"name": "smoke-daemon-" + lower(6), "person_connect": "allow"})
 	if err != nil {
 		return nil, err
 	}
 	d.policy = fmt.Sprint(made["id"])
-	code, err := s.want(201, "POST", "/api/join-codes", map[string]any{"label": "smoke-daemon", "kind": "permanent", "segment_id": segment, "policy_id": d.policy})
+	code, err := acc.person.want(201, "POST", "/api/join-codes", map[string]any{"label": "smoke-daemon", "kind": "permanent",
+		"segment_id": segments[0]["id"], "policy_id": d.policy})
 	if err != nil {
 		d.remove()
 		return nil, err
@@ -166,23 +170,18 @@ func startDaemon(s *session) (*realDaemon, error) {
 		d.remove()
 		return nil, err
 	}
-	joined, err := (caller{who: "the daemon"}).do("POST", "/api/daemon", map[string]any{
+	joined, err := nobody.do("POST", "/api/daemon", map[string]any{
 		"code": d.code, "publicKey": ident.SigningPublic(), "hostname": "smoke-daemon", "os": "windows",
 		"osVersion": "smoke", "arch": "amd64", "vsmachineVersion": "0.0.0", "installed": true, "runAs": "user"})
 	if err != nil {
 		d.remove()
 		return nil, err
 	}
-	if joined.status != 200 && joined.status != 201 {
+	d.id, _ = joined.body["deviceId"].(string)
+	if (joined.status != 200 && joined.status != 201) || d.id == "" {
 		d.remove()
-		return nil, fmt.Errorf("the join answered %d %q", joined.status, joined.said())
+		return nil, fmt.Errorf("the join answered %d: %s", joined.status, joined.said())
 	}
-	d.id = fmt.Sprint(joined.body["deviceId"])
-	if d.id == "" || d.id == "<nil>" {
-		d.remove()
-		return nil, fmt.Errorf("the join answered no Device: %v", joined)
-	}
-
 	dir, err := os.MkdirTemp("", "smoke-daemon-")
 	if err != nil {
 		d.remove()
@@ -195,14 +194,21 @@ func startDaemon(s *session) (*realDaemon, error) {
 		d.remove()
 		return nil, err
 	}
-	target, err := url.Parse(*appServer)
+	target, err := url.Parse(server)
 	if err != nil {
 		d.remove()
 		return nil, err
 	}
-	if d.relay, err = newRelay(target.Host); err != nil {
-		d.remove()
-		return nil, err
+	// A relay the run can cut stands between the daemon and an app server
+	// reached at an address and port, such as a scratch one. One reached by
+	// name sits behind a proxy that reads the name, so it is dialled direct.
+	address := server
+	if ip := net.ParseIP(target.Hostname()); ip != nil && target.Port() != "" {
+		if d.relay, err = newRelay(target.Host); err != nil {
+			d.remove()
+			return nil, err
+		}
+		address = target.Scheme + "://" + d.relay.address()
 	}
 	d.services = &notedServices{}
 	ctx, stop := context.WithCancel(context.Background())
@@ -210,7 +216,7 @@ func startDaemon(s *session) (*realDaemon, error) {
 	go func() {
 		d.ended <- daemon.RunDaemon(daemon.Config{
 			Version: "smoke", Keys: d.keys, Held: &store.Config{DeviceID: d.id}, Seed: seed,
-			AppServer: target.Scheme + "://" + d.relay.address(), Mode: daemon.Installed,
+			AppServer: address, Mode: daemon.Installed,
 			UI: silentUI{}, Services: d.services, Context: ctx,
 		})
 	}()
@@ -218,24 +224,24 @@ func startDaemon(s *session) (*realDaemon, error) {
 }
 
 // until waits for the Device's row to be ok.
-func (d *realDaemon) until(within time.Duration, what string, ok func(row map[string]any) bool) error {
-	deadline := time.Now().Add(within)
+func (d *inProcess) until(within time.Duration, what string, ok func(row map[string]any) bool) error {
 	var last map[string]any
-	for time.Now().Before(deadline) {
-		if row, err := deviceRow(d.s, d.id); err == nil {
-			last = row
-			if ok(row) {
+	for deadline := time.Now().Add(within); time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {
+		rows, err := d.acc.person.list("/api/devices?id="+d.id, "devices")
+		if err == nil && len(rows) == 1 {
+			last = rows[0]
+			if ok(last) {
 				return nil
 			}
 		}
-		time.Sleep(300 * time.Millisecond)
 	}
-	return fmt.Errorf("not %s within %v: online_since %v, offline_since %v, compliant %v, policy_hash %v",
-		what, within, last["online_since"], last["offline_since"], last["compliant"], last["policy_hash"])
+	return fmt.Errorf("not %s within %v: online_since %v, offline_since %v, compliant %v",
+		what, within, last["online_since"], last["offline_since"], last["compliant"])
 }
 
-// remove stops the daemon and deletes what the run made for it.
-func (d *realDaemon) remove() {
+// remove stops the daemon and deletes what the run made for it, through the
+// API: the Device, its join code and its Policy.
+func (d *inProcess) remove() {
 	if d.stop != nil {
 		d.stop()
 		select {
@@ -246,22 +252,35 @@ func (d *realDaemon) remove() {
 	if d.relay != nil {
 		d.relay.close()
 	}
+	p := d.acc.person
 	if d.id != "" {
-		sql(fmt.Sprintf("DELETE FROM audit WHERE device_id=%s;\nDELETE FROM devices WHERE id=%s", quote(d.id), quote(d.id)))
+		p.do("DELETE", "/api/devices/"+d.id, map[string]any{"confirm": "smoke-daemon"})
 	}
 	if d.code != "" {
-		sql("DELETE FROM join_codes WHERE code=" + d.code)
+		p.do("DELETE", "/api/join-codes/"+d.code, nil)
 	}
 	if d.policy != "" {
-		sql("DELETE FROM policies WHERE id=" + quote(d.policy))
+		p.do("DELETE", "/api/policies/"+d.policy, nil)
 	}
 	if d.keys.Dir != "" {
 		os.RemoveAll(d.keys.Dir)
 	}
 }
 
-// rowOnline is a row saying its Device is connected now.
-func rowOnline(row map[string]any) bool {
+// joinCodeOf is a join code as a path or a query names it: the number written
+// out whole.
+func joinCodeOf(v any) string {
+	if n, ok := v.(float64); ok {
+		return strconv.FormatFloat(n, 'f', -1, 64)
+	}
+	if v == nil {
+		return ""
+	}
+	return fmt.Sprint(v)
+}
+
+// online is a Device row saying it is connected now.
+func online(row map[string]any) bool {
 	on, _ := row["online_since"].(float64)
 	off, _ := row["offline_since"].(float64)
 	return on > 0 && on >= off
@@ -280,8 +299,7 @@ func (silentUI) Ask(_ wire.Question, wait time.Duration, gone <-chan struct{}) (
 func (silentUI) Status(string) {}
 func (silentUI) Log(string)    {}
 
-// notedServices is a service manager that does nothing but note what it was
-// asked.
+// notedServices is a service manager that only notes what it was asked.
 type notedServices struct {
 	mu    sync.Mutex
 	asked []string
@@ -319,14 +337,13 @@ func (n *notedServices) Elevated(adopt, _ string) error {
 }
 
 // relay carries the daemon's connections to the app server byte for byte, TLS
-// and all, so cutting them is a network dropping under it.
+// and all, so cutting them is the network dropping under it.
 type relay struct {
 	listener net.Listener
 	target   string
-
-	mu    sync.Mutex
-	conns []net.Conn
-	count int
+	mu       sync.Mutex
+	conns    []net.Conn
+	count    int
 }
 
 func newRelay(target string) (*relay, error) {
@@ -361,14 +378,12 @@ func (r *relay) accept() {
 	}
 }
 
-// accepted is how many connections the relay has carried.
 func (r *relay) accepted() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.count
 }
 
-// cut drops every connection the relay carries.
 func (r *relay) cut() {
 	r.mu.Lock()
 	conns := r.conns

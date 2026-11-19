@@ -1,20 +1,18 @@
 package input_test
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
-	"os"
 	"testing"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/tests/xvfb"
 )
 
-// needXInput is needX for what drives the display rather than reads it.
+// needXInput gives the test an X server of its own: what it types and
+// clicks, and the clipboard it sets, land there and never on the desktop of
+// whoever runs the tests.
 func needXInput(t *testing.T) {
-	if os.Getenv("DISPLAY") == "" {
-		t.Skip("no DISPLAY")
-	}
-	os.Unsetenv("WAYLAND_DISPLAY")
-	os.Unsetenv("XDG_SESSION_TYPE")
+	xvfb.Start(t)
 }
 
 func TestX11Input(t *testing.T) {

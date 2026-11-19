@@ -7,23 +7,15 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/tests/xvfb"
 )
 
-// These exercise the X11 screen, input and clipboard code against a live X
-// server. They are skipped where there is no display. Run on a device with an
-// X server:
-//
-//	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go test -c -o screentest ./vsmachine/tests/screen
-//	DISPLAY=:0 XAUTHORITY=/path/to/.Xauthority ./screentest -test.v
-//
-// The Wayland guard in x11.Dial is neutralised here so the same code can be checked
-// against an Xwayland server, whose root window still answers GetImage and XTEST.
+// These exercise the X11 screen code against an X server each test starts
+// for itself (Xvfb), so painting the root window never touches the desktop of
+// whoever runs the tests. They are skipped where Xvfb is not installed.
 func needX(t *testing.T) {
-	if os.Getenv("DISPLAY") == "" {
-		t.Skip("no DISPLAY")
-	}
-	os.Unsetenv("WAYLAND_DISPLAY")
-	os.Unsetenv("XDG_SESSION_TYPE")
+	xvfb.Start(t)
 }
 
 // meanRGB is the average colour of a BGRA frame, so a solid root reads back as
