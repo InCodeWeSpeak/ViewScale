@@ -111,15 +111,14 @@ func (d *Daemon) runContext() context.Context {
 
 // ---- what an ending asks of the Device (lifecycle) ----
 
-// SayEnding tells the app server the Device is ending, and why, giving the
-// word a moment to go before the socket does.
+// SayEnding tells the app server the Device is ending, and why, and waits for
+// the word to be written before the socket can close behind it.
 func (d *Daemon) SayEnding(reason string) bool {
 	if !d.up.Linked() {
 		return false
 	}
 	d.up.Ending(reason)
-	d.send(wire.Notify("device.ending", wire.EndingParams{Reason: reason}))
-	time.Sleep(200 * time.Millisecond)
+	d.up.SendWritten(wire.Notify("device.ending", wire.EndingParams{Reason: reason}))
 	return true
 }
 
@@ -169,10 +168,10 @@ func (d *Daemon) Frame(payload []byte) {
 func (d *Daemon) Dropped() { d.CloseChannels(nil) }
 func (d *Daemon) Removed() { d.removeSelf() }
 
-// Watch looks at the Policy file, which the tray and the command line both
-// write without telling the daemon anything: Get Policy pressed is asked of
-// the app server, and a state that changed is told to it. The app server
-// says whatever changes on its side as it changes.
+// Watch looks at the Policy file, which the command line writes without
+// telling the daemon anything (the tray tells it, through its connection):
+// Get Policy pressed is asked of the app server, and a state that changed is
+// told to it. The app server says whatever changes on its side as it changes.
 func (d *Daemon) Watch() {
 	d.askForPolicy()
 	d.reportPolicy()

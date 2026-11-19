@@ -104,6 +104,9 @@ type socket struct {
 type outgoing struct {
 	opcode  int
 	payload []byte
+	// written is closed once the payload has been written, for a sender that
+	// waits for it.
+	written chan struct{}
 }
 
 // What the kernel may hold for the socket.
@@ -120,7 +123,7 @@ func (l *socket) run() {
 	for {
 		select {
 		case m := <-l.urgent:
-			l.conn.WriteMessage(m.opcode, m.payload)
+			l.write(m)
 			continue
 		case <-l.done:
 			return
@@ -128,12 +131,19 @@ func (l *socket) run() {
 		}
 		select {
 		case m := <-l.urgent:
-			l.conn.WriteMessage(m.opcode, m.payload)
+			l.write(m)
 		case m := <-l.bulk:
-			l.conn.WriteMessage(m.opcode, m.payload)
+			l.write(m)
 		case <-l.done:
 			return
 		}
+	}
+}
+
+func (l *socket) write(m outgoing) {
+	l.conn.WriteMessage(m.opcode, m.payload)
+	if m.written != nil {
+		close(m.written)
 	}
 }
 
@@ -153,7 +163,26 @@ func (u *Uplink) SendRaw(opcode int, payload []byte) {
 		return
 	}
 	select {
-	case l.urgent <- outgoing{opcode, payload}:
+	case l.urgent <- outgoing{opcode: opcode, payload: payload}:
+	case <-l.done:
+	}
+}
+
+// SendWritten is SendRaw for text that must have left before what follows
+// it, the socket closing among them: it waits until it is written.
+func (u *Uplink) SendWritten(payload []byte, err error) {
+	l := u.linkNow()
+	if l == nil || err != nil {
+		return
+	}
+	m := outgoing{opcode: ws.OpText, payload: payload, written: make(chan struct{})}
+	select {
+	case l.urgent <- m:
+	case <-l.done:
+		return
+	}
+	select {
+	case <-m.written:
 	case <-l.done:
 	}
 }
@@ -178,7 +207,7 @@ func (u *Uplink) Frame(payload []byte, bulk bool) error {
 		queue = l.bulk
 	}
 	select {
-	case queue <- outgoing{ws.OpBinary, payload}:
+	case queue <- outgoing{opcode: ws.OpBinary, payload: payload}:
 		return nil
 	case <-l.done:
 		return ErrNoLink
