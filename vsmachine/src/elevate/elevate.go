@@ -13,9 +13,8 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/install"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lifecycle"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/service"
 )
 
 // Config is what elevating reaches: what this process is, the computer's
@@ -25,12 +24,12 @@ import (
 // does.
 type Config struct {
 	Role       role.Role
-	Services   install.Services
+	Services   service.Services
 	Held       store.Config
 	Seed       []byte
 	Level      func(wire.Audience, wire.Kind) wire.Level
 	Session    func() bool
-	End        func(lifecycle.Reason)
+	End        func(service.Reason)
 	EndSession func()
 }
 
@@ -164,7 +163,7 @@ func (e *Elevate) elevate(c Caller, mode string, p wire.DeviceElevateParams, sai
 	// as an install does -- telling the app server nothing. A session's ending says
 	// its window closed, the app server archives on that, and the service, told its
 	// Device is archived, would uninstall itself.
-	e.cfg.End(lifecycle.HandedOff)
+	e.cfg.End(service.HandedOff)
 }
 
 // promote hands this Device to a service and keeps it the same Device. by is
@@ -175,7 +174,7 @@ func (e *Elevate) promote(mode, user, pass, by string) error {
 	}
 	// The elevated copy may run as a different administrator, so the identity is
 	// handed to it in a file rather than left in this account's own store.
-	adopt, err := install.WriteAdopt(e.cfg.Held, e.cfg.Seed, true, by)
+	adopt, err := service.WriteAdopt(e.cfg.Held, e.cfg.Seed, true, by)
 	if err != nil {
 		return err
 	}
@@ -229,7 +228,7 @@ func (e *Elevate) Announce(c Caller, say func(method string, params any)) {
 func (e *Elevate) InstallService() error {
 	// The identity is handed over as Elevate hands it, but not as a session:
 	// the copy Windows starts for an administrator installs it for good.
-	adopt, err := install.WriteAdopt(e.cfg.Held, e.cfg.Seed, false, "")
+	adopt, err := service.WriteAdopt(e.cfg.Held, e.cfg.Seed, false, "")
 	if err != nil {
 		return err
 	}
@@ -240,6 +239,6 @@ func (e *Elevate) InstallService() error {
 	audit.System("Installed.")
 	// The service now holds this Device; this session hands it over and ends,
 	// telling the app server nothing, as an elevation does.
-	e.cfg.End(lifecycle.HandedOff)
+	e.cfg.End(service.HandedOff)
 	return nil
 }

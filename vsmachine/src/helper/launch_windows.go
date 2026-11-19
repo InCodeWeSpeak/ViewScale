@@ -1,4 +1,4 @@
-package host
+package helper
 
 import (
 	"unsafe"
@@ -11,10 +11,10 @@ import (
 const secureTokenAccess = windows.TOKEN_DUPLICATE | windows.TOKEN_ASSIGN_PRIMARY |
 	windows.TOKEN_QUERY | windows.TOKEN_ADJUST_DEFAULT | windows.TOKEN_ADJUST_SESSIONID
 
-// LaunchAsSystemIn starts a copy of this program as SYSTEM inside one session,
+// launchAsSystemIn starts a copy of this program as SYSTEM inside one session,
 // on one desktop. It inherits no handle: it links back on a pipe only SYSTEM
 // can open.
-func LaunchAsSystemIn(session uint32, desktop, line string) (windows.Handle, error) {
+func launchAsSystemIn(session uint32, desktop, line string) (windows.Handle, error) {
 	var own windows.Token
 	if err := windows.OpenProcessToken(windows.CurrentProcess(), secureTokenAccess, &own); err != nil {
 		return 0, err

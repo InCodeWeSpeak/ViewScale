@@ -23,7 +23,7 @@ import (
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/files"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/install"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/service"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
 
@@ -171,7 +171,7 @@ func (d *Daemon) OpenChannel(p wire.ChannelOpenParams) (*wire.ChannelOpenOk, err
 		}, nil
 	}
 	elevateLevel := wire.LevelOff
-	if install.CanElevate {
+	if service.CanElevate {
 		elevateLevel = d.gate.Level(p.Audience, wire.KindElevate)
 	}
 	return &wire.ChannelOpenOk{

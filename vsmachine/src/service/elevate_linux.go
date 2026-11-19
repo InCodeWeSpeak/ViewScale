@@ -1,4 +1,4 @@
-package install
+package service
 
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"

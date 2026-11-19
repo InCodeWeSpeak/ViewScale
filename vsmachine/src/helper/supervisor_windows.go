@@ -173,7 +173,7 @@ func (s *Supervisor) follow() {
 	if err != nil {
 		return
 	}
-	process, err := host.LaunchAsSystemIn(session, desk, `"`+self+`" agent --link `+link+" --secure")
+	process, err := launchAsSystemIn(session, desk, `"`+self+`" agent --link `+link+" --secure")
 	if err != nil {
 		audit.System("Error: Session helper did not start.")
 		return
@@ -389,7 +389,7 @@ func (s *Supervisor) followTrays() {
 		if already {
 			continue
 		}
-		process, err := host.LaunchAsSystemIn(session, `winsta0\default`, `"`+self+`" tray --link `+link)
+		process, err := launchAsSystemIn(session, `winsta0\default`, `"`+self+`" tray --link `+link)
 		if err != nil {
 			continue
 		}

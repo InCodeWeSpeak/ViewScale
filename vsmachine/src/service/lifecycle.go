@@ -1,10 +1,15 @@
-// Package lifecycle is how a running Device ends. Every way it can -- stopped,
+// Package service is this Device as the computer runs it: registering it with
+// the service manager and removing it (service_*.go), elevating a session to
+// an install (elevate*.go), updating it in place (update.go), and every way it
+// ends (this file).
+package service
+
+// ---- ending ---- Every way a running Device can end -- stopped,
 // uninstalled, archived, handed to the computer's service, an elevated session
 // ending, a new build put in place -- is a Reason, and each Reason runs one
 // sequence in one order: its channels closed, the app server told, its key
 // forgotten, its service removed, its socket dropped. What ran is answered to
 // main as the code the process ends with; nothing here ends the process.
-package lifecycle
 
 import (
 	"fmt"
@@ -12,7 +17,6 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"sync"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/install"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 )
 
@@ -58,17 +62,11 @@ type Device interface {
 	Drop()
 }
 
-// Children are the copies of this program the service runs in people's
-// sessions: the helper and the trays.
-type Children interface {
-	Stop()
-}
-
 // Lifecycle is one running Device's ending.
 type Lifecycle struct {
 	device   Device
 	keys     store.Folder
-	services install.Services
+	services Services
 	children Children
 	role     role.Role
 	// session is a temporary session, which says its window closed when it is
@@ -86,7 +84,7 @@ type Lifecycle struct {
 type Config struct {
 	Device             Device
 	Keys               store.Folder
-	Services           install.Services
+	Services           Services
 	Children           Children
 	Role               role.Role
 	Session, Installed bool

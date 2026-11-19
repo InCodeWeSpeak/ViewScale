@@ -19,9 +19,8 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/install"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lifecycle"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/service"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
 
@@ -42,7 +41,7 @@ type Config struct {
 	UI     UI
 	Window func(Controls) UI
 	// Services is the computer's service manager. Nil is the real one.
-	Services install.Services
+	Services service.Services
 	// Children are the copies the service runs in people's sessions. Nil is
 	// none.
 	Children Children
@@ -74,8 +73,10 @@ type Children interface {
 	// the seat's helper alone, for a temporary session run as root.
 	Start(chat helper.Chat)
 	StartSeat(chat helper.Chat)
-	// Unpin has an elevated session's helper follow the console.
+	// Unpin has an elevated session's helper follow the console, and
+	// Changed is a session signed in, out, locked or switched to.
 	Unpin()
+	Changed()
 	Stop()
 	// Chatting is whether a copy's window has asked for the chat.
 	Chatting() bool
@@ -99,7 +100,7 @@ func New(cfg Config) *Daemon {
 		children: cfg.Children, chatLog: chat.New(), Ui: cfg.UI,
 	}
 	if d.services == nil {
-		d.services = install.System{Role: cfg.Role}
+		d.services = service.System{Role: cfg.Role}
 	}
 	if held.ServerPublicKey != "" {
 		key := held.ServerPublicKey
@@ -109,7 +110,7 @@ func New(cfg Config) *Daemon {
 	d.screen = viewing.New(cfg.Desktop, d.gate)
 	d.elevate = elevate.New(elevate.Config{Role: cfg.Role, Services: d.services, Held: d.held(), Seed: cfg.Seed,
 		Level:   func(a wire.Audience, k wire.Kind) wire.Level { return d.gate.Level(a, k) },
-		Session: d.isSession, End: func(r lifecycle.Reason) { d.life.End(r) }, EndSession: d.endElevatedSession})
+		Session: d.isSession, End: func(r service.Reason) { d.life.End(r) }, EndSession: d.endElevatedSession})
 	d.appliances = appliance.NewList(cfg.Keys.Dir, func() bool { return d.gate.Level(wire.AudiencePerson, wire.KindRoute) != wire.LevelOff },
 		func(state wire.RoutedStateParams) { d.send(wire.Notify("routed.state", state)) })
 	d.terminal = terminal.New(d.appliances, d.chatLog)
@@ -136,7 +137,7 @@ func RunDaemon(cfg Config) int {
 	d := New(cfg)
 	d.ident = ident
 	keys := cfg.Keys
-	d.life = lifecycle.New(lifecycle.Config{Device: d, Keys: keys, Services: d.services, Children: cfg.Children,
+	d.life = service.New(service.Config{Device: d, Keys: keys, Services: d.services, Children: cfg.Children,
 		Role: cfg.Role, Session: cfg.Mode == Temporary, Installed: cfg.Mode != Temporary})
 	// The window is handed the daemon to draw for.
 	// The chat log first: the window is handed the daemon to draw for.
@@ -182,7 +183,7 @@ func RunDaemon(cfg Config) int {
 			case <-ctx.Done():
 			case <-time.After(20 * time.Second):
 				fmt.Println("The app server could not be told, so this computer's key was removed anyway.")
-				d.life.End(lifecycle.Uninstalled)
+				d.life.End(service.Uninstalled)
 			}
 		}()
 	}
@@ -190,7 +191,7 @@ func RunDaemon(cfg Config) int {
 	// it is stopped; anything that ended it first has said what it had to.
 	go func() {
 		<-ctx.Done()
-		d.life.End(lifecycle.Stopped)
+		d.life.End(service.Stopped)
 	}()
 	d.up.Run(ctx)
 	<-d.life.Ended()

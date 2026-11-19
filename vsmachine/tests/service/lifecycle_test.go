@@ -1,4 +1,4 @@
-package lifecycle_test
+package service_test
 
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lifecycle"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/service"
 )
 
 // steps is everything an ending did, in order, to the Device, the service
@@ -38,6 +38,7 @@ func (s *steps) SayEnding(reason string) bool {
 }
 func (s *steps) Drop()                                { s.note("drop") }
 func (s *steps) Stop()                                { s.note("children stop") }
+func (s *steps) Changed()                             {}
 func (s *steps) Uninstall() error                     { s.note("uninstall"); return nil }
 func (s *steps) UninstallSelf()                       { s.note("uninstall self") }
 func (s *steps) KeepService() error                   { return nil }
@@ -48,7 +49,7 @@ func (s *steps) Elevated(_, _ string) error           { return nil }
 
 // ending runs one Reason on a Device holding its key, and answers what it did
 // and the code it ended with.
-func ending(t *testing.T, r lifecycle.Reason, kind role.Kind, session, installed bool) ([]string, int) {
+func ending(t *testing.T, r service.Reason, kind role.Kind, session, installed bool) ([]string, int) {
 	t.Helper()
 	dir := t.TempDir()
 	keys := store.Folder{Dir: dir}
@@ -56,12 +57,12 @@ func ending(t *testing.T, r lifecycle.Reason, kind role.Kind, session, installed
 		t.Fatal(err)
 	}
 	s := &steps{keys: keys, connected: true}
-	l := lifecycle.New(lifecycle.Config{Device: s, Keys: keys, Services: s, Children: s,
+	l := service.New(service.Config{Device: s, Keys: keys, Services: s, Children: s,
 		Role: role.Role{Kind: kind}, Session: session, Installed: installed})
 	if !l.End(r) {
 		t.Fatal("the first ending did not run")
 	}
-	if l.End(lifecycle.Stopped) {
+	if l.End(service.Stopped) {
 		t.Fatal("a second ending ran")
 	}
 	<-l.Ended()
@@ -76,34 +77,34 @@ func ending(t *testing.T, r lifecycle.Reason, kind role.Kind, session, installed
 func TestEachEndingInItsOrder(t *testing.T) {
 	cases := []struct {
 		name               string
-		reason             lifecycle.Reason
+		reason             service.Reason
 		kind               role.Kind
 		session, installed bool
 		want               []string
 		code               int
 	}{
 		// An install stopped by its service manager says nothing and keeps its key.
-		{"install stopped", lifecycle.Stopped, role.Service, false, true,
+		{"install stopped", service.Stopped, role.Service, false, true,
 			[]string{"drop", "end"}, 0},
 		// A session stopped says its window closed, which archives it.
-		{"session closed", lifecycle.Stopped, role.Session, true, false,
+		{"session closed", service.Stopped, role.Session, true, false,
 			[]string{"say: window-closed", "key gone", "drop", "end"}, 0},
-		{"uninstalled", lifecycle.Uninstalled, role.CLI, false, true,
+		{"uninstalled", service.Uninstalled, role.CLI, false, true,
 			[]string{"say: uninstalled", "key gone", "drop", "end"}, 0},
 		// Archived, the service's key goes before the service, after its copies.
-		{"service archived", lifecycle.Archived, role.Service, false, true,
+		{"service archived", service.Archived, role.Service, false, true,
 			[]string{"close: removed", "key gone", "children stop", "uninstall self", "drop", "end"}, 0},
-		{"install run by hand archived", lifecycle.Archived, role.CLI, false, true,
+		{"install run by hand archived", service.Archived, role.CLI, false, true,
 			[]string{"close: removed", "key gone", "uninstall", "drop", "end"}, 0},
-		{"session archived", lifecycle.Archived, role.Session, true, false,
+		{"session archived", service.Archived, role.Session, true, false,
 			[]string{"close: removed", "key gone", "drop", "end"}, 0},
 		// Handed to the service, a session says nothing: the service is the same
 		// Device, and a session ending would archive it.
-		{"session handed off", lifecycle.HandedOff, role.Session, true, false,
+		{"session handed off", service.HandedOff, role.Session, true, false,
 			[]string{"key gone", "drop", "end"}, 0},
-		{"elevated session ended", lifecycle.SessionEnded, role.Service, false, true,
+		{"elevated session ended", service.SessionEnded, role.Service, false, true,
 			[]string{"close: session_ended", "say: window-closed", "key gone", "children stop", "uninstall self", "drop", "end"}, 0},
-		{"updated", lifecycle.Updating, role.Service, false, true,
+		{"updated", service.Updating, role.Service, false, true,
 			[]string{"restart", "drop", "end"}, 1},
 	}
 	for _, c := range cases {

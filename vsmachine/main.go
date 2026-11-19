@@ -23,8 +23,8 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/device"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/install"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/service"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/window"
 )
@@ -36,7 +36,7 @@ var (
 )
 
 func main() {
-	install.BuildVersion = version
+	service.BuildVersion = version
 	words, flags := host.Split(os.Args[1:])
 	// A command word means somebody is at a prompt waiting to read an answer. A
 	// window started with flags alone -- the join script's --code -- is not
@@ -85,7 +85,7 @@ func main() {
 	case "":
 		if *detached {
 			go endEarly()
-			os.Exit(install.RunDetached(serveTemporary))
+			os.Exit(service.RunDetached(serveTemporary))
 		} else {
 			windowMode(*appServer, *code)
 		}
@@ -105,7 +105,7 @@ func main() {
 		policyCommand(words)
 	// What a copy about to end for an update leaves behind. Nobody types this.
 	case "restart-service":
-		if err := install.StartService(); err != nil {
+		if err := service.StartService(); err != nil {
 			stop(err.Error())
 		}
 	case "secure-attention":
@@ -162,7 +162,7 @@ func roleOf(command string) role.Role {
 // Window mode: consent, then join if needed, then a temporary session whose key
 // lives in memory only. Its log is kept in a folder of its own. On a Linux
 // desktop the session then goes on in its window, without the terminal it was
-// started from (install/detach_linux.go). The code decides, not how this copy was
+// started from (service/detach_linux.go). The code decides, not how this copy was
 // started: given a permanent code it installs instead.
 func windowMode(appServer, code string) {
 	if code == "" {
@@ -177,7 +177,7 @@ func windowMode(appServer, code string) {
 		stop("Nothing was allowed, so nothing is running.")
 	}
 	held, seed := joinSession(appServer, code)
-	if install.HandToWindow(self, held, seed) {
+	if service.HandToWindow(self, held, seed) {
 		return
 	}
 	os.Exit(serve(store.Folder{Logs: store.SessionLogDir(held.DeviceID)}, held, seed, appServer, device.Temporary))
@@ -188,7 +188,7 @@ func installMode(appServer, code string, console, consoleGiven bool, adopt strin
 	// to the computer's store -- as an elevated session, or as an install for
 	// good -- and installs the service.
 	if adopt != "" {
-		handed, seed, err := install.ReadAdopt(adopt)
+		handed, seed, err := service.ReadAdopt(adopt)
 		if err != nil {
 			stop(err.Error())
 		}
@@ -209,7 +209,7 @@ func installMode(appServer, code string, console, consoleGiven bool, adopt strin
 			}
 			audit.Open(keys.Dir, nil).Add(by, "Elevated.")
 		}
-		if err := install.Install(console); err != nil {
+		if err := service.Install(console); err != nil {
 			stop(err.Error())
 		}
 		fmt.Println("Installed. This device is " + held.DeviceID + ".")
@@ -219,18 +219,18 @@ func installMode(appServer, code string, console, consoleGiven bool, adopt strin
 	if code != "" && !permanentCode(code) {
 		stop(errTemporaryCode.Error())
 	}
-	if err := install.MayInstall(); err != nil {
+	if err := service.MayInstall(); err != nil {
 		stop(err.Error())
 	}
 	if !consoleGiven {
-		if yes, asked := install.AskConsole(); asked {
+		if yes, asked := service.AskConsole(); asked {
 			console = yes
 		}
 	}
 	if err := installWith(appServer, code, console); err != nil {
 		stop(err.Error())
 	}
-	install.OfferReboot()
+	service.OfferReboot()
 }
 
 // installWith joins with a permanent code and installs the service, or
@@ -241,7 +241,7 @@ func installWith(appServer, code string, console bool) error {
 		return errTemporaryCode
 	}
 	// Before a code is spent on a computer this cannot install on.
-	if err := install.MayInstall(); err != nil {
+	if err := service.MayInstall(); err != nil {
 		return err
 	}
 	// Without a code this installs a Device already here, so it is that one's.
@@ -259,7 +259,7 @@ func installWith(appServer, code string, console bool) error {
 	if err := keys.Save(*held, seed); err != nil {
 		return err
 	}
-	if err := install.Install(console); err != nil {
+	if err := service.Install(console); err != nil {
 		return err
 	}
 	fmt.Println("Installed. This device is " + held.DeviceID + ".")
@@ -272,11 +272,11 @@ func installWith(appServer, code string, console bool) error {
 // Windows for one, and the copy Windows starts installs. What happened is said
 // in a box, since a copy started this way has no console to print to.
 func installFromWindow(appServer, code string) {
-	err := install.MayInstall()
+	err := service.MayInstall()
 	if err == nil {
 		err = installWith(appServer, code, true)
 	} else {
-		err = install.AsAdmin(appServer, code)
+		err = service.AsAdmin(appServer, code)
 	}
 	if err != nil {
 		window.ShowError(err.Error())
@@ -295,7 +295,7 @@ func uninstallMode(appServer string) {
 		stop("Nothing is installed here.")
 	}
 	keys, held, seed := store.Find()
-	if err := install.Uninstall(); err != nil {
+	if err := service.Uninstall(); err != nil {
 		stop(err.Error())
 	}
 	if held == nil {
@@ -335,7 +335,7 @@ func runMode(appServer string) {
 	// lets the answers in; a temporary session does not ask.
 	direct.AskLocalNames()
 	work := func() { os.Exit(serve(keys, held, seed, appServer, device.Installed)) }
-	if !install.RunAsService(work, kids) {
+	if !service.RunAsService(work, kids) {
 		work()
 	}
 }

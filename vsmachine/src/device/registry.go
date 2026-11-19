@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lifecycle"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/service"
 )
 
 // ---- the channels on this Device ----
@@ -243,5 +243,5 @@ func (d *Daemon) aloneTooLong(turn uint64) {
 		return
 	}
 	d.endedAlone.Store(true)
-	d.life.End(lifecycle.Stopped)
+	d.life.End(service.Stopped)
 }

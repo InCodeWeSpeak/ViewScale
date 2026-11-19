@@ -1,7 +1,6 @@
-package install
+package service
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
@@ -9,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
 	"io"
 	"net/http"
 	"os"

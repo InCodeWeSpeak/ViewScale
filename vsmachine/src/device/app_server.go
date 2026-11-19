@@ -22,9 +22,8 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/gate"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/install"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lifecycle"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/service"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
 
@@ -54,11 +53,11 @@ type Daemon struct {
 		end context.CancelFunc
 	}
 	// life is how the Device ends.
-	life *lifecycle.Lifecycle
+	life *service.Lifecycle
 	// children are the copies the service runs in people's sessions.
 	children Children
 	// What the computer's service manager is asked.
-	services install.Services
+	services service.Services
 	// role is what this process is.
 	role role.Role
 	// store and installed are what this Device keeps on the computer.
@@ -109,7 +108,7 @@ func (d *Daemon) runContext() context.Context {
 	return d.run.ctx
 }
 
-// ---- what an ending asks of the Device (lifecycle) ----
+// ---- what an ending asks of the Device (service.Lifecycle) ----
 
 // SayEnding tells the app server the Device is ending, and why, and waits for
 // the word to be written before the socket can close behind it.
@@ -293,7 +292,7 @@ func (d *Daemon) connected() bool {
 	if !d.uninstalling {
 		return false
 	}
-	d.life.End(lifecycle.Uninstalled)
+	d.life.End(service.Uninstalled)
 	return true
 }
 
@@ -393,9 +392,9 @@ func (d *Daemon) reportPolicy() {
 // ---- ending ----
 
 // removeSelf: an installed Device uninstalls its service, a session discards
-// its key, and both stop (lifecycle.Archived). Its folder and log stay, as
+// its key, and both stop (service.Archived). Its folder and log stay, as
 // every Device's do.
-func (d *Daemon) removeSelf() { d.life.End(lifecycle.Archived) }
+func (d *Daemon) removeSelf() { d.life.End(service.Archived) }
 
 // isSession is this Device being an elevated session: a temporary session
 // running as SYSTEM.
@@ -409,7 +408,7 @@ func (d *Daemon) endElevatedSession() {
 	if !d.isSession() {
 		return
 	}
-	d.life.End(lifecycle.SessionEnded)
+	d.life.End(service.SessionEnded)
 }
 
 // installForComputer is Install for an elevated session: the service it
@@ -458,7 +457,7 @@ func (d *Daemon) updateTo(version string) {
 	go func() {
 		defer d.updating.Store(false)
 		if d.services.UpdateTo(d.appServer, version, d.ServerPublicKey()) {
-			d.life.End(lifecycle.Updating)
+			d.life.End(service.Updating)
 		}
 	}()
 }
@@ -493,7 +492,7 @@ func (d *Daemon) learnServerPublicKey(key string) {
 
 // End is the window closing, or the tray's Exit: the Device stops, as it
 // stops for the service manager, aside from whatever drew it.
-func (d *Daemon) End() { go d.life.End(lifecycle.Stopped) }
+func (d *Daemon) End() { go d.life.End(service.Stopped) }
 
 // Viewing is the Screen, as every channel reaches it.
 func (d *Daemon) Viewing() *viewing.Viewing { return d.screen }
