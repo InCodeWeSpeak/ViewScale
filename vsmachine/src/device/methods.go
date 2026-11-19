@@ -97,8 +97,8 @@ func methodTable() map[string]method {
 		"channel.heartbeat": {priority: priorityPace, appliance: true, needs: needsNothing, channel: func(*Daemon, *Channel, wire.ChannelMessage) {}},
 		// An offer is answered aside, one setup at a time, and each candidate goes
 		// to the setup it belongs to.
-		"p2p.offer":     {priority: priorityPace, appliance: true, needs: needsNothing, channel: On((*Daemon).offerDirect)},
-		"p2p.candidate": {priority: priorityPace, appliance: true, needs: needsNothing, channel: On((*Daemon).CandidateDirect)},
+		"p2p.offer":     {priority: priorityPace, appliance: true, needs: needsNothing, channel: On(func(_ *Daemon, c *Channel, p wire.DirectParams) { c.Paths.Offer(p) })},
+		"p2p.candidate": {priority: priorityPace, appliance: true, needs: needsNothing, channel: On(func(_ *Daemon, c *Channel, p wire.CandidateParams) { c.Paths.Candidate(p) })},
 		// How far into a file the client has asked for, and the download on its
 		// way, stopped: both about a download already allowed.
 		"files.more":   {priority: priorityPace, needs: needsNothing, channel: On(func(d *Daemon, c *Channel, p wire.FilesMoreParams) { c.Files.Asked(p.Upto) })},

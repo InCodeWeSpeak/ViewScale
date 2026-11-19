@@ -6,6 +6,7 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/elevate"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/gate"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/terminal"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/uplink"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/viewing"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
@@ -116,6 +117,7 @@ func New(cfg Config) *Daemon {
 	d.talk = chat.NewTalk(d.chatLog, d.chatParties, func(who, text string) {
 		window.NotifyDesktop(who, text, d.children != nil && d.children.Chatting())
 	})
+	d.up = uplink.New(cfg.AppServer, "/api/daemon/"+held.DeviceID+"/connect", d.signedConnect, d)
 	d.elevatedSession.Store(held.ElevatedSession)
 	d.reg.open, d.reg.pending = map[string]*Channel{}, map[string]*Channel{}
 	d.uninstalling = cfg.Mode == Uninstalling
@@ -158,9 +160,9 @@ func RunDaemon(cfg Config) int {
 	}
 	ctx, release := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 	defer release()
-	d.up.mu.Lock()
-	d.up.end, d.up.run = release, ctx
-	d.up.mu.Unlock()
+	d.run.mu.Lock()
+	d.run.end, d.run.ctx = release, ctx
+	d.run.mu.Unlock()
 	// A Device somebody runs in their own session draws its own chat window,
 	// watched until the run ends; an installed one is drawn by the copy in the
 	// session being used, which starts its own watch when it dials in. One
@@ -189,7 +191,7 @@ func RunDaemon(cfg Config) int {
 		<-ctx.Done()
 		d.life.End(lifecycle.Stopped)
 	}()
-	d.serve(ctx)
+	d.up.Run(ctx)
 	<-d.life.Ended()
 	// Ended for nobody being connected: the app server has been told, and the
 	// window says so before it goes.

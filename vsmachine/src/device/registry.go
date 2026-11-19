@@ -158,7 +158,7 @@ func (d *Daemon) CloseChannel(id string, why error) {
 	c.line.Close()
 	c.Stop()
 	c.Lanes.Close()
-	c.closeDirect()
+	c.Paths.Close()
 	// An upload cut off part way is closed and removed with its channel, or its
 	// file stays open in this process until it restarts.
 	c.Files.Close()

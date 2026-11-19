@@ -4,17 +4,15 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
-	"errors"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/elevate"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lanes"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/terminal"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/uplink"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/viewing"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
-	"math/rand/v2"
 	"net/http"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,18 +28,6 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/window"
 )
-
-// errRemoved is a close with 4410 on the socket already held: the Device was
-// archived while connected, and removes itself at once.
-var errRemoved = errors.New("this Device has been archived")
-
-// errGone is a 410 on the upgrade: the app server has no such Device, archived or
-// deleted alike. It is counted rather than obeyed, since a database restored
-// to an older snapshot says the same: only goneBeforeRemoving of nothing but
-// 410s removes the Device.
-var errGone = errors.New("the app server has no such Device")
-
-const goneBeforeRemoving = 10 * time.Minute
 
 type Daemon struct {
 	version   string
@@ -60,8 +46,14 @@ type Daemon struct {
 	Ui         window.UI
 	// uninstalling is an uninstall waiting to be connected before it can say so.
 	uninstalling bool
-	// The socket to the app server, and the run it belongs to.
-	up uplink
+	// The socket to the app server, and the run it belongs to and what ends
+	// that run.
+	up  *uplink.Uplink
+	run struct {
+		mu  sync.Mutex
+		ctx context.Context
+		end context.CancelFunc
+	}
 	// life is how the Device ends.
 	life *lifecycle.Lifecycle
 	// children are the copies the service runs in people's sessions.
@@ -110,24 +102,12 @@ type Daemon struct {
 // context, or, for a daemon a test built without running it, one that never
 // ends.
 func (d *Daemon) runContext() context.Context {
-	d.up.mu.Lock()
-	defer d.up.mu.Unlock()
-	if d.up.run == nil {
+	d.run.mu.Lock()
+	defer d.run.mu.Unlock()
+	if d.run.ctx == nil {
 		return context.Background()
 	}
-	return d.up.run
-}
-
-// uplink is the socket to the app server as it stands, under its own lock:
-// the link while one is open, the run it belongs to and what ends that run,
-// and what the app server was last told the Device ends for, which the
-// socket closes with.
-type uplink struct {
-	mu     sync.Mutex
-	link   *socket
-	run    context.Context
-	end    context.CancelFunc
-	ending string
+	return d.run.ctx
 }
 
 // ---- what an ending asks of the Device (lifecycle) ----
@@ -135,12 +115,10 @@ type uplink struct {
 // SayEnding tells the app server the Device is ending, and why, giving the
 // word a moment to go before the socket does.
 func (d *Daemon) SayEnding(reason string) bool {
-	if d.linkNow() == nil {
+	if !d.up.Linked() {
 		return false
 	}
-	d.up.mu.Lock()
-	d.up.ending = reason
-	d.up.mu.Unlock()
+	d.up.Ending(reason)
 	d.send(wire.Notify("device.ending", wire.EndingParams{Reason: reason}))
 	time.Sleep(200 * time.Millisecond)
 	return true
@@ -149,270 +127,35 @@ func (d *Daemon) SayEnding(reason string) bool {
 // Drop closes the socket, with the reason said last, and stops everything
 // serve started.
 func (d *Daemon) Drop() {
-	d.up.mu.Lock()
-	end, reason := d.up.end, d.up.ending
-	d.up.mu.Unlock()
-	if l := d.linkNow(); l != nil {
-		l.conn.Close(1000, reason)
-	}
+	d.run.mu.Lock()
+	end := d.run.end
+	d.run.mu.Unlock()
+	d.up.Close()
 	if end != nil {
 		end()
 	}
 }
 
-// ---- writing ----
-
-// socket is the one socket to the app server and its one writer. Every channel of
-// every client rides it, so the writer keeps the order they need: text and
-// interactive frames first, and a bulk frame -- part of a file -- only when nothing interactive is waiting. There is no line in front
-// of it: each channel hands the writer a frame at a time and waits in its own
-// queues, held to its own allowance, so channels with bulk to send are served
-// in the order they offered and take turns; the socket's own send buffer is
-// kept small, so what is interactive waits behind little of it.
-type socket struct {
-	conn   *ws.Conn
-	urgent chan outgoing
-	bulk   chan outgoing
-	done   chan struct{}
-}
-
-type outgoing struct {
-	opcode  int
-	payload []byte
-}
-
-// What the kernel may hold for the socket.
-const linkSendBuffer = 256 << 10
-
-func newLink(conn *ws.Conn) *socket {
-	conn.LimitSendBuffer(linkSendBuffer)
-	l := &socket{conn: conn, urgent: make(chan outgoing), bulk: make(chan outgoing), done: make(chan struct{})}
-	go l.run()
-	return l
-}
-
-func (l *socket) run() {
-	for {
-		select {
-		case m := <-l.urgent:
-			l.conn.WriteMessage(m.opcode, m.payload)
-			continue
-		case <-l.done:
-			return
-		default:
-		}
-		select {
-		case m := <-l.urgent:
-			l.conn.WriteMessage(m.opcode, m.payload)
-		case m := <-l.bulk:
-			l.conn.WriteMessage(m.opcode, m.payload)
-		case <-l.done:
-			return
-		}
-	}
-}
-
-func (d *Daemon) linkNow() *socket {
-	d.up.mu.Lock()
-	defer d.up.mu.Unlock()
-	return d.up.link
-}
-
-func (d *Daemon) sendRaw(opcode int, payload []byte) {
-	l := d.linkNow()
-	if l == nil {
-		return
-	}
-	select {
-	case l.urgent <- outgoing{opcode, payload}:
-	case <-l.done:
-	}
-}
-
-// appServerFrame is one channel frame for the app server. It waits until the writer
-// takes it, which holds its sender back as far as the link is: what waits
-// meanwhile waits in that channel's own queues.
-func (d *Daemon) appServerFrame(payload []byte, bulk bool) error {
-	l := d.linkNow()
-	if l == nil {
-		return errNoLink
-	}
-	queue := l.urgent
-	if bulk {
-		queue = l.bulk
-	}
-	select {
-	case queue <- outgoing{ws.OpBinary, payload}:
-		return nil
-	case <-l.done:
-		return errNoLink
-	}
-}
-
-var errNoLink = errors.New("not connected")
-
-// errEnded is a connection that ended the process: an uninstall that has
-// said so.
-var errEnded = errors.New("ended")
-
-// dialError is a connect that never opened the socket, as opposed to one that
-// opened and later dropped, which says so itself.
-type dialError struct{ err error }
-
-func (e *dialError) Error() string { return e.err.Error() }
-func (e *dialError) Unwrap() error { return e.err }
-
 // send takes what notify returns.
-func (d *Daemon) send(payload []byte, err error) {
-	if err == nil {
-		d.sendRaw(ws.OpText, payload)
-	}
+func (d *Daemon) send(payload []byte, err error) { d.up.Send(payload, err) }
+
+// ---- the socket, as it serves the Device (uplink) ----
+
+func (d *Daemon) Status(state string) { d.Ui.Status(state) }
+
+// Opened is the socket open: the server's key learned where none is held, an
+// update fetched where the app server runs another version, idle channels
+// closed while it lasts, and then connected.
+func (d *Daemon) Opened(ctx context.Context, header http.Header) bool {
+	d.learnServerPublicKey(header.Get("X-ViewScale-Server-Public-Key"))
+	d.updateTo(header.Get("X-ViewScale-Version"))
+	go d.closeIdle(ctx)
+	return d.connected()
 }
 
-// ---- the loop ----
+func (d *Daemon) Message(msg wire.Envelope) { go d.Safely(d.askedOn(msg), func() { d.dispatch(msg) }) }
 
-// serve dials, and keeps dialling.
-func (d *Daemon) serve(ctx context.Context) {
-	wait := time.Second
-	var goneSince time.Time
-	// Why the last dial failed, written once until the reason changes: a Device
-	// that never comes online otherwise leaves nothing to say why.
-	var failed string
-	for ctx.Err() == nil {
-		d.Ui.Status("connecting")
-		since := time.Now()
-		err := d.connect(ctx)
-		var dial *dialError
-		switch {
-		case errors.As(err, &dial) && ctx.Err() == nil:
-			if why := strings.TrimSuffix(dial.err.Error(), "."); why != failed {
-				failed = why
-				audit.System("Could not connect to " + d.appServer + ": " + why + ".")
-			}
-		case err == nil || !errors.Is(err, errGone):
-			failed = ""
-		}
-		if errors.Is(err, errRemoved) {
-			d.removeSelf()
-			return
-		}
-		if errors.Is(err, errGone) {
-			if goneSince.IsZero() {
-				goneSince = since
-			}
-			if time.Since(goneSince) >= goneBeforeRemoving {
-				d.removeSelf()
-				return
-			}
-		} else {
-			goneSince = time.Time{}
-		}
-		if ctx.Err() != nil {
-			return
-		}
-		// A link that stood up for a while is not a failing link.
-		if time.Since(since) > 30*time.Second {
-			wait = time.Second
-		}
-		d.Ui.Status("connecting")
-		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(wait + rand.N(wait/2+1)):
-		}
-		if wait *= 2; wait > time.Minute {
-			wait = time.Minute
-		}
-	}
-}
-
-func (d *Daemon) connect(ctx context.Context) (ended error) {
-	conn, response, err := ws.Dial(ctx, d.appServer+"/api/daemon/"+d.deviceID+"/connect", d.signedConnect())
-	if err != nil {
-		if response != nil && response.StatusCode == http.StatusGone {
-			return errGone
-		}
-		return &dialError{err}
-	}
-	d.learnServerPublicKey(response.Header.Get("X-ViewScale-Server-Public-Key"))
-	d.updateTo(response.Header.Get("X-ViewScale-Version"))
-	// The app server answers the ping sent every minute, so three minutes with
-	// nothing heard is a link that died without saying so, and redialling is
-	// what brings the Device back.
-	conn.ReadWithin(3 * time.Minute)
-	l := newLink(conn)
-	d.up.mu.Lock()
-	d.up.link = l
-	d.up.mu.Unlock()
-
-	linked, stop := context.WithCancel(ctx)
-	defer func() {
-		stop()
-		conn.Close(1000, "")
-		d.CloseChannels(nil)
-		d.up.mu.Lock()
-		d.up.link = nil
-		d.up.mu.Unlock()
-		close(l.done)
-	}()
-	go d.keepUp(linked)
-	go d.closeIdle(linked)
-	if d.connected() {
-		return errEnded
-	}
-
-	for {
-		opcode, payload, err := conn.ReadMessage()
-		if err != nil {
-			var closed *ws.CloseError
-			if errors.As(err, &closed) && closed.Code == 4410 {
-				return errRemoved
-			}
-			// Every channel closes with the socket, so why it ended is kept:
-			// the app server closing it, a read that timed out, or the network.
-			if ctx.Err() == nil {
-				audit.System("Disconnected: " + strings.TrimSuffix(err.Error(), ".") + ".")
-			}
-			return err
-		}
-		if opcode == ws.OpBinary {
-			d.onBinary(payload)
-			continue
-		}
-		var msg wire.Envelope
-		if json.Unmarshal(payload, &msg) != nil {
-			continue
-		}
-		go d.Safely(d.askedOn(msg), func() { d.dispatch(msg) })
-	}
-}
-
-// keepUp is what runs for as long as the link does. A ping every minute
-// keeps both ends' read deadlines fed; whether the link is there is all it
-// says. The Policy is a file the tray and the command line both write
-// without telling the daemon anything, so it is looked at every two seconds:
-// Get Policy pressed is asked of the app server, and a state that changed is
-// told to it. The app server says whatever changes on its side as it
-// changes.
-func (d *Daemon) keepUp(ctx context.Context) {
-	ping := time.NewTicker(60 * time.Second)
-	defer ping.Stop()
-	watch := time.NewTicker(2 * time.Second)
-	defer watch.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-watch.C:
-			d.askForPolicy()
-			d.reportPolicy()
-		case <-ping.C:
-			d.sendRaw(ws.OpText, []byte("ping"))
-		}
-	}
-}
-
-func (d *Daemon) onBinary(payload []byte) {
+func (d *Daemon) Frame(payload []byte) {
 	id, body, ok := wire.FrameDecode(payload)
 	if !ok {
 		return
@@ -422,6 +165,18 @@ func (d *Daemon) onBinary(payload []byte) {
 		return
 	}
 	d.Safely(c, func() { d.Heard(c, body) })
+}
+
+func (d *Daemon) Dropped() { d.CloseChannels(nil) }
+func (d *Daemon) Removed() { d.removeSelf() }
+
+// Watch looks at the Policy file, which the tray and the command line both
+// write without telling the daemon anything: Get Policy pressed is asked of
+// the app server, and a state that changed is told to it. The app server
+// says whatever changes on its side as it changes.
+func (d *Daemon) Watch() {
+	d.askForPolicy()
+	d.reportPolicy()
 }
 
 // askedOn is the channel an agent's ask was asked on, if it names one that is
@@ -448,7 +203,7 @@ func (d *Daemon) dispatch(msg wire.Envelope) {
 			release, err := d.askArrived(msg.Params)
 			if err != nil {
 				if raw, marshalled := wire.Answer(msg.ID, nil, err); marshalled == nil {
-					d.sendRaw(ws.OpText, raw)
+					d.up.SendRaw(ws.OpText, raw)
 				}
 				return
 			}
@@ -456,7 +211,7 @@ func (d *Daemon) dispatch(msg wire.Envelope) {
 		}
 		result, err := d.request(msg.Method, msg.Params)
 		if raw, marshalled := wire.Answer(msg.ID, result, err); marshalled == nil {
-			d.sendRaw(ws.OpText, raw)
+			d.up.SendRaw(ws.OpText, raw)
 		}
 		return
 	}
@@ -684,9 +439,7 @@ func (d *Daemon) installForComputer() error {
 	audit.System("Installed.")
 	// The app server learns it is an install from the hello that opens the next
 	// link, so this one is let go.
-	if l := d.linkNow(); l != nil {
-		l.conn.Close(1000, "")
-	}
+	d.up.Close()
 	return nil
 }
 

@@ -367,13 +367,13 @@ func directOverTheChannel(t *testing.T, deviceCandidates bool) {
 
 	// A setup is already under way, so the offer waits and its candidates are
 	// held.
-	c.Offering.Store(true)
+	c.Paths.Offering.Store(true)
 	direct, err := ch.GoDirect(pass(toViewer), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer direct.Close()
-	setup := c.Offered
+	setup := c.Paths.Offered
 	held := func() []string {
 		s := setup()
 		if s == nil {
@@ -386,13 +386,13 @@ func directOverTheChannel(t *testing.T, deviceCandidates bool) {
 	time.Sleep(300 * time.Millisecond)
 	before := held()
 	stale := "candidate:1 1 udp 2130706431 192.0.2.1 9 typ host"
-	d.CandidateDirect(c, wire.CandidateParams{Setup: setup().ID() + 1, Candidate: stale})
+	c.Paths.Candidate(wire.CandidateParams{Setup: setup().ID() + 1, Candidate: stale})
 	if after := held(); len(after) != len(before) || slices.Contains(after, stale) {
 		t.Fatalf("a candidate for another setup was held: %q", after)
 	}
 
 	released := time.Now()
-	go d.DirectOffers(c)
+	go c.Paths.Offers()
 	select {
 	case at := <-answered:
 		if took := at.Sub(released); took > time.Second {

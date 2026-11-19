@@ -17,7 +17,6 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
 	"runtime/debug"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -48,8 +47,7 @@ type Channel struct {
 	// kept for the session, for its audience, once the channel has its place.
 	admitted bool
 	// mu is this channel's own lock, for what it has put aside while the
-	// person at the computer is asked, its direct path, the offer of one
-	// being set up, and whether it has closed.
+	// person at the computer is asked.
 	mu sync.Mutex
 	// What this channel has put aside while the person at the computer is
 	// asked, by the kind asked about (approvals.go).
@@ -61,22 +59,13 @@ type Channel struct {
 	Lanes   *lanes.Lanes
 	Ctx     context.Context
 	Stop    context.CancelFunc
-	// The direct path to the client, once one is offered and opens, and
-	// whether the channel has closed, after which none is taken; how many
-	// have dropped under the channel since it opened, and the ICE servers the
-	// app server handed this end for the channel, which each offer is answered
+	// The direct path to the client and the offers of one, how many have
+	// dropped under the channel since it opened, and the ICE servers the app
+	// server handed this end for the channel, which each offer is answered
 	// with.
-	direct *direct.Direct
-	closed bool
-	drops  atomic.Int32
-	Ice    []wire.ICEServer
-	// An offer of a direct path waiting to be set up, and whether one is being
-	// set up now: one at a time, the latest replacing any that waits. setup is
-	// the latest offered, waiting or not, which the client's candidates are
-	// taken for.
-	offer    atomic.Pointer[DirectSetup]
-	Offering atomic.Bool
-	setup    *DirectSetup
+	Paths *direct.Setups
+	drops atomic.Int32
+	Ice   []wire.ICEServer
 	// What the client sends, waiting for the channel's one worker: tagged and
 	// queued by whichever loop read it, and taken highest priority first.
 	Inbox *lanes.Queue[Inbound]
@@ -159,7 +148,7 @@ func (d *Daemon) OpenChannel(p wire.ChannelOpenParams) (*wire.ChannelOpenOk, err
 	}
 	c.Lanes = lanes.NewLanes(seal,
 		func(sealed []byte, bulk bool) error {
-			return d.appServerFrame(wire.FrameEncode(c.ChannelID, sealed), bulk)
+			return d.up.Frame(wire.FrameEncode(c.ChannelID, sealed), bulk)
 		},
 		func() *direct.Direct { return d.DirectOf(c) }, c.Allow)
 	if !d.AddChannel(c) {
@@ -217,6 +206,14 @@ func (d *Daemon) Prepare(c *Channel) *Channel {
 	}, d.talk.Landed)
 	// In the chat, but hearing nothing until it is let in (OpenChannel).
 	c.party = d.talk.Party(c, c.Allow, chat.Who{Name: c.who, UserID: c.userID, Log: c.logWho(), Agent: c.Audience == wire.AudienceAgent}, sealed)
+	c.Paths = &direct.Setups{Sealed: sealed, Ice: c.Ice,
+		Take:    func(n int) bool { return d.takeIn(c, n) },
+		Give:    c.Allow.GiveIn,
+		Heard:   func(frame []byte) { d.Heard(c, frame) },
+		Switch:  func(path *direct.Direct) { c.Lanes.Switch(path) },
+		Dropped: func() { d.DirectDropped(c) },
+		Say:     func(method string, params any) { d.say(c, method, params) },
+		Safely:  func(work func()) { d.Safely(c, work) }}
 	return c
 }
 
@@ -330,215 +327,7 @@ func (d *Daemon) sayNow(c *Channel, method string, params any) {
 	c.Lanes.SayNow(method, params)
 }
 
-func (d *Daemon) DirectOf(c *Channel) *direct.Direct {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.direct
-}
-
-// closeDirect is the channel closed: its direct path closes, and none is
-// taken after.
-func (c *Channel) closeDirect() {
-	c.mu.Lock()
-	direct := c.direct
-	c.closed = true
-	c.mu.Unlock()
-	direct.Close()
-}
-
-// Offered is the latest offer of a direct path the client made, waiting or
-// not, which its candidates are taken for; nil for none.
-func (c *Channel) Offered() *DirectSetup {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.setup
-}
-
-// DirectSetup is one offer of a direct path, and the client's candidates for
-// it: held while the offer waits to be answered, and handed to its path once it
-// has been.
-type DirectSetup struct {
-	id  int64
-	sdp string
-
-	mu     sync.Mutex
-	held   []string
-	taken  int
-	direct *direct.Direct
-	over   bool
-}
-
-// ID is the setup's number, as the client gave it.
-func (s *DirectSetup) ID() int64 { return s.id }
-
-// Held is the client's candidates held for the setup, waiting for its path.
-func (s *DirectSetup) Held() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.Clone(s.held)
-}
-
-// Path is the setup's direct path, once it has been answered.
-func (s *DirectSetup) Path() *direct.Direct {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.direct
-}
-
-// add is one of the client's candidates for this setup. It answers the path
-// to add it to, once there is one; until then it is held, and held says so.
-// Past MaxCandidates, or once the setup is over, it is dropped.
-func (s *DirectSetup) add(candidate string) (to *direct.Direct, held bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.over || s.taken >= direct.MaxCandidates {
-		return nil, false
-	}
-	s.taken++
-	if s.direct != nil {
-		return s.direct, false
-	}
-	s.held = append(s.held, candidate)
-	return nil, true
-}
-
-// answered gives the setup its path, and answers what was held for it.
-func (s *DirectSetup) answered(direct *direct.Direct) []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	held := s.held
-	s.held, s.direct = nil, direct
-	return held
-}
-
-// end is the setup closed unanswered, or overtaken while it waited: nothing
-// more is held for it, and it answers what was.
-func (s *DirectSetup) end() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	held := s.held
-	s.held, s.over = nil, true
-	return held
-}
-
-// offerDirect takes a client's offer of a direct path. One is set up at a time
-// on a channel: an offer arriving meanwhile waits, replacing any that already
-// waits, and the setup it overtakes is closed rather than answered. The
-// client's candidates are taken for the latest offer alone. A waiting offer,
-// and the candidates held for it, count against the channel's allowance.
-func (d *Daemon) offerDirect(c *Channel, p wire.DirectParams) {
-	if !d.takeIn(c, len(p.SDP)) {
-		return
-	}
-	s := &DirectSetup{id: p.Setup, sdp: p.SDP}
-	c.mu.Lock()
-	c.setup = s
-	c.mu.Unlock()
-	if old := c.offer.Swap(s); old != nil {
-		c.Allow.GiveIn(len(old.sdp))
-		d.giveBack(c, old.end())
-	}
-	if c.Offering.CompareAndSwap(false, true) {
-		go d.Safely(c, func() { d.DirectOffers(c) })
-	}
-}
-
-// CandidateDirect is one of the client's candidates, sent as it found it after
-// its offer. One for any setup but the latest offered is dropped.
-func (d *Daemon) CandidateDirect(c *Channel, p wire.CandidateParams) {
-	s := c.Offered()
-	if s == nil || s.id != p.Setup || !d.takeIn(c, len(p.Candidate)) {
-		return
-	}
-	to, held := s.add(p.Candidate)
-	if !held {
-		c.Allow.GiveIn(len(p.Candidate))
-	}
-	to.Candidate(p.Candidate)
-}
-
-// giveBack is candidates no longer held, given back to the allowance.
-func (d *Daemon) giveBack(c *Channel, held []string) {
-	for _, candidate := range held {
-		c.Allow.GiveIn(len(candidate))
-	}
-}
-
-// DirectOffers sets up the waiting offers, one after another, until none waits.
-func (d *Daemon) DirectOffers(c *Channel) {
-	for {
-		s := c.offer.Swap(nil)
-		if s == nil {
-			c.Offering.Store(false)
-			// One may have arrived between the two.
-			if c.offer.Load() == nil || !c.Offering.CompareAndSwap(false, true) {
-				return
-			}
-			continue
-		}
-		d.directOffer(c, s)
-		c.Allow.GiveIn(len(s.sdp))
-	}
-}
-
-// directOffer answers one setup, and hands its path the candidates the client
-// sent while it waited; a setup not answered drops them.
-func (d *Daemon) directOffer(c *Channel, s *DirectSetup) {
-	direct := d.answerDirect(c, s)
-	if direct == nil {
-		d.giveBack(c, s.end())
-		return
-	}
-	held := s.answered(direct)
-	for _, candidate := range held {
-		direct.Candidate(candidate)
-	}
-	d.giveBack(c, held)
-}
-
-// answerDirect answers a client's offer of a direct path, and answers the path,
-// or nil when it was not answered. Only a sealed channel goes direct: the
-// direct path carries the same sealed frames, and a channel with no keys has
-// nothing sealed to carry. The answer goes at once, and this end's candidates
-// follow it as they are found. Once the data channel opens, the word that this
-// end has switched goes on the app server path after everything sent before it, and
-// then frames go direct. A client may offer again after a path drops; the new
-// one replaces the old.
-func (d *Daemon) answerDirect(c *Channel, s *DirectSetup) *direct.Direct {
-	if c.Keys == nil || s.sdp == "" {
-		return nil
-	}
-	var path *direct.Direct
-	path, answer, err := direct.AnswerDirect(s.sdp, c.Ice,
-		func(frame []byte) { d.Safely(c, func() { d.Heard(c, frame) }) },
-		func() { go d.Safely(c, func() { c.Lanes.Switch(path) }) },
-		func() { d.Safely(c, func() { d.DirectDropped(c) }) })
-	if err != nil {
-		return nil
-	}
-	// A newer offer arrived while this one was set up: this one is closed, and
-	// that one answered instead.
-	if c.offer.Load() != nil {
-		path.Close()
-		return nil
-	}
-	c.mu.Lock()
-	old, live := c.direct, !c.closed
-	if live {
-		c.direct = path
-	}
-	c.mu.Unlock()
-	old.Close()
-	if !live {
-		path.Close()
-		return nil
-	}
-	d.say(c, "p2p.answer", wire.DirectParams{Setup: s.id, SDP: answer})
-	path.Trickle(func(candidate string) {
-		d.say(c, "p2p.candidate", wire.CandidateParams{Setup: s.id, Candidate: candidate})
-	})
-	return path
-}
+func (d *Daemon) DirectOf(c *Channel) *direct.Direct { return c.Paths.Path() }
 
 // DirectDropped is a direct path lost after it carried this channel. Frames
 // sent on it in the seconds before may not have arrived, and the channel carries
