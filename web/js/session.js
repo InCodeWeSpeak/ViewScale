@@ -56,8 +56,10 @@ function sessionMount(){
   const slot=document.getElementById('sessionslot');
   if(!slot)return;
   slot.append(sessionBuild());
-  // Moving the element takes the keyboard away from it.
-  if(SESSION.on){sessionFit();SESSION.term.focus({preventScroll:true})}
+  // Moving the element takes the keyboard away from it: it is given back only
+  // when the Terminal was the last thing tapped, so opening a panel never
+  // brings a phone's keyboard up.
+  if(SESSION.on){sessionFit();if(SESSION.wantKeys)SESSION.term.focus({preventScroll:true})}
   else if(!SESSION.asked&&!SESSION.stopped&&!SESSION.signIn&&linkOpen())sessionConnect();
 }
 
@@ -92,6 +94,17 @@ function sessionSized(){
   linkSay('session.size',{cols:t.cols,rows:t.rows});
 }
 addEventListener('focus',()=>{if(SESSION.on){SESSION.sizedAt=0;sessionSized()}});
+// Whether the keyboard belongs to the Terminal: a tap on it says yes, a tap
+// anywhere else no. A phone starts without, so entering the Terminal does not
+// cover half the screen before anybody types.
+SESSION.wantKeys=!matchMedia('(pointer:coarse)').matches;
+addEventListener('pointerdown',e=>{SESSION.wantKeys=Boolean(SESSION.box&&SESSION.box.contains(e.target))},true);
+// The part of the page the on-screen keyboard leaves visible, for .acc.
+if(window.visualViewport){
+  const vv=visualViewport,root=document.documentElement.style;
+  const seen=()=>{root.setProperty('--vvh',vv.height+'px');root.setProperty('--vvt',vv.offsetTop+'px');sessionFit()};
+  vv.addEventListener('resize',seen);vv.addEventListener('scroll',seen);seen();
+}
 
 function sessionFit(){
   if(SESSION.fit&&!SESSION.box.hidden&&SESSION.box.clientWidth)SESSION.fit.fit();
