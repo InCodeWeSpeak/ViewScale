@@ -414,29 +414,29 @@ func (c *channel) terminalOn(cols, rows int) error {
 	return nil
 }
 
-// run types command into the Terminal with an end mark after it, and answers
-// what the shell printed in between. The mark is typed with a quote the shell
-// takes out, so only the shell's own echo of it ends the read: bash and
-// PowerShell both join quoted pieces of a word.
+// run types command into the Terminal between two marks, and answers what
+// the shell printed between them. Each mark is typed with a quote the shell
+// takes out, so only the shell's own echo of it is the mark: whatever echoes
+// the typed line -- the terminal while a slow shell is busy, then the shell
+// again as it redraws it -- never matches. bash and PowerShell both join
+// quoted pieces of a word.
 func (c *channel) run(command string, wait time.Duration) (string, error) {
 	if err := c.terminalOn(200, 50); err != nil {
 		return "", err
 	}
 	id := lower(8)
-	end := "SMOKE_END_" + id
+	begin, end := "SMOKE_BEGIN_"+id, "SMOKE_END_"+id
 	from := c.shown.Len()
-	if err := c.lanes.Bulk(wire.SessionFrame([]byte(command + "; echo SMOKE_EN''D_" + id + "\r"))); err != nil {
+	line := "echo SMOKE_BEG''IN_" + id + "; " + command + "; echo SMOKE_EN''D_" + id + "\r"
+	if err := c.lanes.Bulk(wire.SessionFrame([]byte(line))); err != nil {
 		return "", err
 	}
 	for deadline := time.Now().Add(wait); ; {
 		text := terminal.Plain(c.shown.String()[from:])
-		if at := strings.Index(text, "EN''D_"+id); at >= 0 {
-			after := text[at:]
-			if nl := strings.IndexByte(after, '\n'); nl >= 0 {
-				out := after[nl+1:]
-				if stop := strings.Index(out, end); stop >= 0 {
-					return strings.TrimSpace(out[:stop]), nil
-				}
+		if at := strings.Index(text, begin); at >= 0 {
+			out := text[at+len(begin):]
+			if stop := strings.Index(out, end); stop >= 0 {
+				return strings.TrimSpace(out[:stop]), nil
 			}
 		}
 		left := time.Until(deadline)

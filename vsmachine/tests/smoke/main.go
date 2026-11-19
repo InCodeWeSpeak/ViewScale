@@ -17,7 +17,11 @@
 // The full tier adds the feature groups of docs/full-test.md, run against each
 // VM in the lab file (-lab, lab.example.json shows its shape), one table a VM.
 // Each Device is found by its hostname at run time, since reinstalls change
-// the ids.
+// the ids. The full tier changes the VMs and puts them back: it locks and
+// signs out their consoles, reboots them, drops their network for half a
+// minute, and installs a second Device beside each VM's own and removes it
+// again. Its RDP sessions come from xfreerdp in tests/xvfb's container, so it
+// needs podman or docker for the Windows "Which screen" checks.
 //
 // The run signs in with an address and password, as the sign-in page does,
 // and signs an agent in through OAuth from that Session. Against a scratch

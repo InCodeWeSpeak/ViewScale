@@ -5,7 +5,6 @@ package screen_test
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/screen"
 	"os"
-	"os/exec"
 	"testing"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/tests/xvfb"
@@ -13,7 +12,7 @@ import (
 
 // These exercise the X11 screen code against an X server each test starts
 // for itself (Xvfb), so painting the root window never touches the desktop of
-// whoever runs the tests. They are skipped where Xvfb is not installed.
+// whoever runs the tests. Xvfb runs in a container where it is not installed.
 func needX(t *testing.T) {
 	xvfb.Start(t)
 }
@@ -48,7 +47,7 @@ func TestX11Capture(t *testing.T) {
 	}
 
 	paint := func(hex string) []byte {
-		if err := exec.Command("xsetroot", "-solid", hex).Run(); err != nil {
+		if err := xvfb.Command("xsetroot", "-solid", hex).Run(); err != nil {
 			t.Skipf("xsetroot %s: %v", hex, err)
 		}
 		pixels, err := src.Grab()

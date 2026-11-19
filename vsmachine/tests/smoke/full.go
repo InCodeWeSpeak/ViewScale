@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"os/exec"
 	"strings"
 	"time"
 )
@@ -27,6 +26,8 @@ type target struct {
 	online bool
 	// Why ssh does not reach the VM, or nil once it has.
 	sshErr error
+	// What is known of why the Device is offline, when it is.
+	offlineWhy string
 }
 
 const notAutomated = "not automated yet"
@@ -44,6 +45,8 @@ func fullTier(lab *labFile, acc *account) []*table {
 	return tables
 }
 
+// run runs the groups that leave the VM as it is first, then the ones that
+// change its console, its network or its installs, each putting it back.
 func (x *target) run() {
 	x.lifecycle()
 	x.whichScreen()
@@ -56,6 +59,17 @@ func (x *target) run() {
 	x.guests()
 	x.appliances()
 	x.network()
+	if x.v.windows() {
+		x.windowsScreens()
+	} else {
+		x.elevationLinux()
+	}
+	x.consoleStates()
+	x.network2()
+	x.lifecycleChanges()
+	if x.v.windows() && x.sshErr == nil {
+		x.v.endTasks()
+	}
 }
 
 // ---- what a check needs ----
@@ -97,7 +111,9 @@ func (x *target) needs(what ...string) error {
 				return skip("no Device found for " + x.v.Hostname)
 			}
 			if !x.online {
-				return skip("offline")
+				// An installed Device that is offline is a failure of its own,
+				// whatever the check that needed it.
+				return errors.New("offline" + x.offlineWhy)
 			}
 		}
 	}
@@ -112,14 +128,6 @@ func (x *target) check(group, name string, needs []string, test func() error) {
 		}
 		return test()
 	})
-}
-
-// later records each name as a step of the plan not automated yet, or as
-// skipped for the first thing it needs that is missing.
-func (x *target) later(group string, needs []string, names ...string) {
-	for _, n := range names {
-		x.check(group, n, needs, func() error { return skip(notAutomated) })
-	}
 }
 
 // open opens the run's person's channel to the Device.
@@ -158,6 +166,20 @@ func (x *target) allowed(field string) error {
 		return skip(field + " is " + l)
 	}
 	return nil
+}
+
+// person is the account a temporary session runs as: the one signed in at
+// the console on Windows, the lab's standard account on Linux.
+func (x *target) person() string {
+	if x.v.windows() {
+		return x.v.SSHUser
+	}
+	for _, a := range x.v.Accounts {
+		if !a.Admin {
+			return a.Name
+		}
+	}
+	return x.v.SSHUser
 }
 
 // tempDir is a folder anybody may write to on the VM.
@@ -263,22 +285,13 @@ func (x *target) lifecycle() {
 		return nil
 	})
 
-	const changes = "changes the install: " + notAutomated
-	for _, n := range []string{
-		"a temporary code session joins, and is gone when it ends",
-		"a permanent install joins as a service",
-		"a reboot keeps it",
-		"an update after a VERSION bump is taken",
-		"uninstall leaves only audit.log",
-	} {
-		x.check(group, n, []string{"ssh"}, func() error { return skip(changes) })
-	}
 }
 
 // find reads the Device's id and row from the app server: by the lab file's
-// id, or by hostname, the newest live one when a reinstall left several.
+// id, or by hostname, the newest live install when a reinstall left several:
+// a temporary session started on the VM is never it.
 func (x *target) find() error {
-	path := "/api/devices?archived_at=&limit=50&q=" + url.QueryEscape(x.v.Hostname)
+	path := "/api/devices?archived_at=&session=false&limit=50&q=" + url.QueryEscape(x.v.Hostname)
 	if x.v.DeviceID != "" {
 		path = "/api/devices?id=" + url.QueryEscape(x.v.DeviceID)
 	} else if x.v.Hostname == "" {
@@ -305,21 +318,15 @@ func (x *target) find() error {
 	state := "online"
 	if !x.online {
 		state = "offline"
+		if why := x.v.quarantined(x.id); why != "" {
+			x.offlineWhy = ": " + why
+			return fmt.Errorf("%s (%s) is offline: %s", x.id, best["name"], why)
+		}
 	}
 	return note(fmt.Sprintf("%s (%s), %s", x.id, best["name"], state))
 }
 
 // ---- Which screen ----
-
-// rdpClient is the RDP client on this computer, or "" for none.
-func rdpClient() string {
-	for _, name := range []string{"xfreerdp3", "xfreerdp", "sdl-freerdp3"} {
-		if p, err := exec.LookPath(name); err == nil {
-			return p
-		}
-	}
-	return ""
-}
 
 func (x *target) whichScreen() {
 	const group = "Which screen"
@@ -340,26 +347,6 @@ func (x *target) whichScreen() {
 		})
 	})
 
-	if x.v.windows() {
-		rdp := []string{"device", "rdp"}
-		names := []string{
-			"a temporary session started inside RDP shows that RDP session",
-			"an install shows the console whoever is signed in over RDP",
-			"an elevated session stays in its RDP session, then follows the console",
-			"two RDP users at once: each temporary session shows its own",
-			"console locked while RDP is active: the install shows the lock screen",
-		}
-		for _, n := range names {
-			x.check(group, n, rdp, func() error {
-				if rdpClient() == "" {
-					return skip("no RDP client (xfreerdp) on this computer")
-				}
-				return skip(notAutomated)
-			})
-		}
-		return
-	}
-	x.later(group, []string{"device", "desktop"}, "an install made over SSH still shows the seat's console")
 }
 
 // ---- Screen ----
@@ -426,12 +413,6 @@ func (x *target) screen() {
 		})
 	})
 
-	x.later(group, []string{"device", "desktop"},
-		"a resolution change is sent at the new size",
-		"the login screen", "the lock screen", "after logout")
-	if x.v.windows() {
-		x.later(group, []string{"device", "desktop"}, "fast user switching")
-	}
 }
 
 // ---- Clipboard ----
@@ -468,10 +449,6 @@ func (x *target) clipboard() {
 			return nil
 		})
 	})
-	x.later(group, []string{"device", "desktop"}, "at the login screen")
-	if x.v.windows() {
-		x.later(group, []string{"device", "desktop", "uac"}, "during a UAC prompt")
-	}
 }
 
 // ---- Elevation ----
@@ -510,14 +487,6 @@ func (x *target) elevation() {
 			return nil
 		})
 	})
-	elevate := "sudo"
-	if x.v.windows() {
-		elevate = "uac"
-	}
-	x.later(group, []string{"device", elevate}, "from a standard user ("+map[string]string{"sudo": "sudo, polkit", "uac": "UAC"}[elevate]+")")
-	x.later(group, []string{"device"},
-		"an elevated session survives a reboot",
-		"an elevated session ends cleanly and leaves nothing")
 }
 
 // ---- Terminal and files ----
@@ -594,7 +563,24 @@ func (x *target) terminalAndFiles() {
 		return nil
 	}))
 
-	x.later(group, []string{"device"}, "a temporary session's shell runs as the signed-in person")
+	x.check(group, "a temporary session's shell runs as the signed-in person", []string{"device", "ssh"}, func() error {
+		account := x.person()
+		t, err := x.startTemp(account, fmt.Sprint(x.row["policy_id"]))
+		if err != nil {
+			return err
+		}
+		defer t.end()
+		return t.open(func(c *channel) error {
+			out, err := c.run("whoami", 60*time.Second)
+			if err != nil {
+				return err
+			}
+			if got := strings.ToLower(out[strings.LastIndex(out, `\`)+1:]); got != strings.ToLower(account) {
+				return fmt.Errorf("whoami printed %q, the session is %s's", out, account)
+			}
+			return note(t.id + " as " + account)
+		})
+	})
 
 	files := func(size int) func() error {
 		return func() error {
@@ -612,142 +598,6 @@ func (x *target) terminalAndFiles() {
 	}
 	x.check(group, "a 1 MB file goes up and comes back the same", []string{"device"}, files(1<<20))
 	x.check(group, "a 64 MB file goes up and comes back the same", []string{"device"}, files(64<<20))
-}
-
-// ---- Policy ----
-
-func (x *target) policy() {
-	const group = "Policy"
-	names := []string{
-		"a new Policy assigned is taken and held",
-		"person_commands off refuses a person's Terminal (not_allowed)",
-		"agent_commands allow lets an agent type while people are refused",
-	}
-	if err := x.needs("device"); err != nil {
-		x.t.skipAll(group, err.Error(), names...)
-	} else {
-		x.policySwap(group, names)
-	}
-	x.later(group, []string{"device"},
-		"prompt shows the consent on the device",
-		"Policy updates off freezes the Device's and its Appliances' Policies")
-}
-
-// policySwap puts the Device on a Policy of the run's own -- its own Policy
-// with person_commands off and agents let into the Terminal -- checks what
-// follows, and puts the Device back on its own, pass or fail.
-func (x *target) policySwap(group string, names []string) {
-	p := x.acc.person
-	own, err := x.policyRow()
-	if err != nil {
-		x.t.check(group, names[0], func() error { return err })
-		x.t.skipAll(group, "the Device's Policy did not read", names[1:]...)
-		return
-	}
-	ownID := fmt.Sprint(own["id"])
-	body := map[string]any{"name": "smoke-policy-" + x.v.Name + "-" + lower(4)}
-	for k, v := range own {
-		level := fmt.Sprint(v)
-		if (strings.HasPrefix(k, "person_") || strings.HasPrefix(k, "agent_")) && (level == "off" || level == "prompt" || level == "allow") {
-			body[k] = v
-		}
-	}
-	body["person_commands"], body["agent_connect"], body["agent_commands"] = "off", "allow", "allow"
-	var made string
-	defer func() {
-		if made == "" {
-			return
-		}
-		// Put back, pass or fail; a failure here is said, since it leaves the
-		// Device on the run's Policy.
-		if _, err := p.want(204, "PATCH", "/api/devices/"+x.id, map[string]any{"policy_id": ownID}); err != nil {
-			fmt.Printf("FAIL %s putting its Policy %s back: %v\n", x.v.Name, ownID, err)
-			return
-		}
-		if err := x.held(ownID, time.Minute); err != nil {
-			fmt.Printf("FAIL %s taking its Policy %s back: %v\n", x.v.Name, ownID, err)
-		}
-		if _, err := p.want(204, "DELETE", "/api/policies/"+made, nil); err != nil {
-			fmt.Printf("FAIL %s deleting the run's Policy %s: %v\n", x.v.Name, made, err)
-		}
-	}()
-
-	taken := false
-	x.t.check(group, names[0], func() error {
-		got, err := p.want(201, "POST", "/api/policies", body)
-		if err != nil {
-			return err
-		}
-		made = fmt.Sprint(got["id"])
-		if _, err := p.want(204, "PATCH", "/api/devices/"+x.id, map[string]any{"policy_id": made}); err != nil {
-			return err
-		}
-		if err := x.held(made, time.Minute); err != nil {
-			return err
-		}
-		taken = true
-		return nil
-	})
-
-	x.t.check(group, names[1], func() error {
-		if !taken {
-			return skip("the run's Policy was not taken")
-		}
-		return x.open(func(c *channel) error {
-			err := c.terminalOn(80, 24)
-			if reasonOf(err) != "not_allowed" {
-				return fmt.Errorf("session.open answered %v, wanted not_allowed", err)
-			}
-			return nil
-		})
-	})
-
-	x.t.check(group, names[2], func() error {
-		if !taken {
-			return skip("the run's Policy was not taken")
-		}
-		agent, err := x.acc.agentOf()
-		if err != nil {
-			return err
-		}
-		agent = agent.inWindow("policy-" + x.v.Name)
-		if _, err := agent.tool("instructions_list", map[string]any{"device": x.id}); err != nil {
-			return err
-		}
-		if _, err := agent.tool("connect", map[string]any{"device": x.id}); err != nil {
-			return fmt.Errorf("connect: %v", err)
-		}
-		mark := "smoke-agent-" + lower(6)
-		if _, err := agent.tool("terminal_type", map[string]any{"device": x.id, "text": "echo " + mark}); err != nil {
-			return fmt.Errorf("terminal_type: %v", err)
-		}
-		for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
-			read, err := agent.tool("terminal_read", map[string]any{"device": x.id})
-			if err != nil {
-				return fmt.Errorf("terminal_read: %v", err)
-			}
-			raw, _ := json.Marshal(read)
-			if strings.Count(string(raw), mark) >= 2 {
-				return nil
-			}
-		}
-		return errors.New("what the agent typed did not run")
-	})
-}
-
-// held waits until the Device is on this Policy and says it holds it.
-func (x *target) held(policy string, within time.Duration) error {
-	var last map[string]any
-	for deadline := time.Now().Add(within); time.Now().Before(deadline); time.Sleep(2 * time.Second) {
-		rows, err := x.acc.person.list("/api/devices?id="+x.id, "devices")
-		if err == nil && len(rows) == 1 {
-			last = rows[0]
-			if fmt.Sprint(last["policy_id"]) == policy && last["compliant"] == float64(1) {
-				return nil
-			}
-		}
-	}
-	return fmt.Errorf("not holding %s within %v: on %v, compliant %v", policy, within, last["policy_id"], last["compliant"])
 }
 
 // ---- MCP ----
@@ -807,6 +657,7 @@ func (x *target) mcp() {
 	})
 	// Commands over MCP are checked under Policy, on the run's own Policy
 	// that lets an agent type.
+	x.mcpTools()
 }
 
 // ---- Guests ----
@@ -897,7 +748,9 @@ func (x *target) appliances() {
 		x.t.skipAll(group, why, names...)
 		return
 	}
-	x.later(group, []string{"device", "appliance-host"}, names...)
+	// An appliance-host in the lab file is not one yet: its SSH box and web UI
+	// containers are still to be set up, and these checks with them.
+	x.t.skipAll(group, "lab: the appliance-host's SSH box and web UI are not set up", names...)
 }
 
 // ---- Network ----
@@ -925,5 +778,4 @@ func (x *target) network() {
 			return note(fmt.Sprintf("%.0f ms", time.Since(at).Seconds()*1000))
 		})
 	})
-	x.later(group, []string{"device"}, "the network dropped and back", "the app server restarted", "sleep and resume")
 }
