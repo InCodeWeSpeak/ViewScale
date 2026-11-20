@@ -65,11 +65,9 @@ Each device keeps its own folder: `/var/lib/viewscale/<id>/` on Linux, `%Program
 
 ### Example 1: LAN only
 
-Set:
-
-| Setting | Value |
-| --- | --- |
-| `STUN_URLS` | `""` |
+```yaml
+STUN_URLS: ""
+```
 
 Restrict to your network:
 
@@ -79,12 +77,10 @@ Restrict to your network:
 
 ### Example 2: Cloudflare Access with Remote Devices
 
-Set:
-
-| Setting | Value |
-| --- | --- |
-| `PROXY_IP_HEADER` | `CF-Connecting-IP` |
-| `STUN_URLS` | `stun:stun.cloudflare.com:3478` |
+```yaml
+PROXY_IP_HEADER: CF-Connecting-IP
+STUN_URLS: stun:stun.cloudflare.com:3478
+```
 
 Require a sign-in on the App Server, or restrict it to your network or VPN:
 
