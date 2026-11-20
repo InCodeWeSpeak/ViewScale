@@ -1,6 +1,6 @@
 # ViewScale
 
-Self-hosted remote access to your Windows and Linux devices, for people and AI agents.
+Work together: remote access for AI agents and people. Self-hosted.
 
 ## Run
 
