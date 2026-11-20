@@ -38,10 +38,6 @@ volumes:
 
 Open `https://localhost:8080`. To update, run `docker compose pull` and `docker compose up -d` again.
 
-## Settings
-
-Mail for 2FA codes is set in the web app, under Team → Settings.
-
 ## Data
 
 ### App Server
