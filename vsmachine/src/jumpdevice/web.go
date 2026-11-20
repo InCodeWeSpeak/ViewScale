@@ -1,4 +1,4 @@
-package appliance
+package jumpdevice
 
 import (
 	"context"
@@ -561,4 +561,4 @@ func browserIn(paths []string) (string, bool) {
 	return "", false
 }
 
-var errNoBrowser = wire.FeatureUnavailable("no_browser", "Web Appliance", "no Chromium-based browser installed")
+var errNoBrowser = wire.FeatureUnavailable("no_browser", "Web Jump Device", "no Chromium-based browser installed")

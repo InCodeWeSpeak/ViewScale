@@ -188,12 +188,12 @@ function connectPanel(which){
 }
 
 // What the screen's place shows: the Screen, or the Terminal everybody on this
-// Device shares. An Appliance has the one it is: a page is a Screen, watched
+// Device shares. A Jump Device has the one it is: a page is a Screen, watched
 // and driven as a desktop is, and an SSH login a Terminal.
 let MODE='screen';
 const modeOf=n=>n&&n.protocol?(n.protocol==='web'?'screen':'terminal'):MODE;
 const sessionShown=n=>!!n&&(n.protocol?n.protocol!=='web':MODE==='terminal');
-// A Web Appliance's page: a Screen with no software behind it.
+// A Web Jump Device's page: a Screen with no software behind it.
 const pageShown=()=>Boolean(DEVICE)&&DEVICE.protocol==='web';
 function setMode(m){
   if(m===MODE||(DEVICE&&DEVICE.protocol))return;
@@ -233,7 +233,7 @@ let DETAILS_TAB='details';
 function setDetailsTab(t){DETAILS_TAB=t;metricsWatch();render()}
 const metricsShown=()=>CONNECT_OVERLAY==='details'&&DETAILS_TAB==='metrics';
 
-// Screen and Terminal, whichever this Device or Appliance has: an Appliance
+// Screen and Terminal, whichever this Device or Jump Device has: a Jump Device
 // has the one its protocol is, an installed Device what its Policy lets
 // people see.
 const modesOf=(n,pol)=>n.protocol
@@ -246,13 +246,13 @@ function rail(n,pol){
     CONNECT_OVERLAY===key?' on':''}${extra?' extra':''}" aria-pressed="${CONNECT_OVERLAY===key}"
     onclick="${call('connectPanel',key)}">${I[icon]}<span>${PANELS[key]}</span>${
     count?`<span class="count">${count}</span>`:''}</button>`;
-  // Screen and Terminal at the foot, whichever this Device or Appliance has.
+  // Screen and Terminal at the foot, whichever this Device or Jump Device has.
   const shown=modeOf(n);
   const modeBtn=(m,icon,label)=>`<button type="button" class="railbtn${shown===m?' on':''}" aria-pressed="${shown===m}"
     onclick="setMode('${m}')">${I[icon]}<span>${label}</span></button>`;
   // At the foot of the rail on a desktop; on a phone they are in More.
   const modes=`<div class="railmodes">${modesOf(n,pol).map(m=>modeBtn(...m)).join('')}</div>`;
-  // An Appliance has no software on it: nothing to move files with or raise.
+  // A Jump Device has no software on it: nothing to move files with or raise.
   // A page has the Screen's Tools and pop-out; both have what it is and how
   // the connection goes.
   if(n.protocol)return `<nav class="accrail" aria-label="Panels">${n.protocol==='web'?item('tools','keys'):''}
@@ -535,7 +535,7 @@ function page(n){
   const pol=devicePolicy(n);
   const wall=declined(n);
   const online=n.status==='online';
-  // The Terminal, or an Appliance's page or terminal, is drawn in the screen's
+  // The Terminal, or a Jump Device's page or terminal, is drawn in the screen's
   // place: sessionMount puts it in.
   const sessioned=sessionShown(n);
   const state=sessioned?sessionState():screenState();
@@ -547,7 +547,7 @@ function page(n){
     :!online?`<div class="accempty"><div class="empty"><b><span class="spin"></span> <span id="retryin">${retryWords()}</span></b></div></div>`
     :termOff?`<div class="accempty">${offLink(pol,'does not allow the Terminal.')}</div>`
     :sessioned?'':consolePanel(n,pol);
-  const routed=sessioned;
+  const jumpDevice=sessioned;
   return `<div class="acc">
     <header class="acctop">
       ${GUEST?'':`<a class="btn icon" href="${consoleAt('devices')}" onclick="backToList(event)" aria-label="Back to Devices">${I.prev}</a>`}
@@ -556,12 +556,12 @@ function page(n){
       ${(slot&&SESSION.on)||(n.protocol==='web'&&SCREEN_ON)?`<button class="btn" type="button" onclick="sessionReset()">Reset</button>`:''}
       ${slot&&sessionToggleShown()?`<button class="btn icon" type="button"
         aria-label="${SESSION.on||SESSION.asked?'Leave':'Join'}" onclick="sessionToggle()">${SESSION.on||SESSION.asked?I.pause:I.play}</button>`:''}
-      ${!routed&&online&&pol.control!=='off'&&!wall?`<button id="ctrlbtn" type="button" class="btn ${CONTROL?'p':''}"
+      ${!jumpDevice&&online&&pol.control!=='off'&&!wall?`<button id="ctrlbtn" type="button" class="btn ${CONTROL?'p':''}"
         aria-pressed="${CONTROL}" onclick="toggleControl();render()">${I.pointer}<span>Control</span></button>`:''}
       ${!n.protocol&&online&&pol.view!=='off'&&!wall?`<button id="soundbtn" type="button" class="btn icon ${SOUND_ON?'p':''}"
         aria-pressed="${SOUND_ON}" aria-label="Sound" title="${esc(SOUND_NOTE||'Sound')}"
         onclick="soundToggle()">${SOUND_ON?I.sound:I.muted}</button>`:''}
-      ${!routed&&online&&pol.view!=='off'&&!wall?`<button id="playbtn" class="btn icon" type="button"
+      ${!jumpDevice&&online&&pol.view!=='off'&&!wall?`<button id="playbtn" class="btn icon" type="button"
         aria-label="${state==='live'?'pause the stream':'watch this screen'}"
         onclick="screenToggle()">${state==='connecting'?'<span class="spin"></span>'
           :state==='live'?I.pause:I.play}</button>`:''}

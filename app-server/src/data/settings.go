@@ -110,7 +110,7 @@ func SettingsCreate(ctx context.Context, db *sql.DB, email, passwordHash string)
 	}{
 		// Everything is allowed, for people and agents alike, so a new
 		// install works before anybody has written a Policy; tightening it is
-		// the owner's. Route Appliances is no audience's, and stays off. A
+		// the owner's. Jump Server is no audience's, and stays off. A
 		// Policy added later starts from the column defaults instead.
 		{`INSERT INTO policies (id,name,description,
 		    person_connect,person_commands,person_screen_view,person_screen_control,person_files,person_elevate,person_instruction,

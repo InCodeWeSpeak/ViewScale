@@ -29,10 +29,10 @@ const deviceCols=view=>[sortTh(view,'name','Name'),
   sortTh(view,'policy_name','Policy'),
   sortTh(view,'group_name','Group'),
   sortTh(view,'os','Type'),''];
-// What a Device is: its operating system, or an Appliance and how it is
+// What a Device is: its operating system, or a Jump Device and how it is
 // reached. Its line under the name is where it is, the same for either: the
-// hostname and address it reported, or an Appliance's address and port.
-const typeName=n=>n.protocol?(n.protocol==='web'?'Web':'SSH')+' Appliance':OS_NAME[n.os]||n.os;
+// hostname and address it reported, or a Jump Device's address and port.
+const typeName=n=>n.protocol?(n.protocol==='web'?'Web':'SSH')+' Jump Device':OS_NAME[n.os]||n.os;
 const whereLine=n=>n.protocol?`${esc(n.address)} · ${esc(String(n.port))}`:`${esc(n.host)} · ${esc(n.ip)}`;
 const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
     <td><div class="row">${dot(n)}${esc(n.name)}</div><span class="sub">${whereLine(n)}</span></td>
@@ -184,10 +184,10 @@ F.devices=id=>{
     // picking another makes a new code. A permanent code is made on the Join
     // Codes tab.
     const inSegment=G(devicesSegment());
-    // An Appliance is a power user's to add, from a link under the code.
-    if(can.power()&&ADD_TYPE==='appliance')return applianceAdd();
+    // A Jump Device is a power user's to add, from a link under the code.
+    if(can.power()&&ADD_TYPE==='jump_device')return jumpDeviceAdd();
     // The link sits in the footer, apart from the code it is not about.
-    const more=can.power()?`<a class="link" href="#" onclick="event.preventDefault();addType('appliance')">Click here to add Web or SSH Devices (Appliances)</a>`:'';
+    const more=can.power()?`<a class="link" href="#" onclick="event.preventDefault();addType('jump_device')">Click here to add a Web or SSH Jump Device</a>`:'';
     const title=inSegment?`Add Device — ${esc(inSegment.name)}`:'Add Device';
     if(!LOADED.has('policies'))
       return modal({title,save:null,size:'medium',danger:more,body:pickRow('Policy',readingPick('Policy'))});
@@ -257,9 +257,9 @@ F.devices=id=>{
         fact('Account',acct(n)),
         fact('ViewScale Machine',esc(n.ver))])),
     // Where it is on the network: the addresses it reported, or for an
-    // Appliance the Device it is reached through and where it answers.
+    // Jump Device the Device it is reached through and where it answers.
     panel(...(n.protocol?[
-        fact('Routing Device',esc((N(n.route)||{}).name||'—')),
+        fact('Jump Server',esc((N(n.jumpServer)||{}).name||'—')),
         fact('Address',esc(n.address)),
         fact('Port',esc(String(n.port))),
         fact('Protocol',esc(n.protocol==='web'?'Web':n.protocol.toUpperCase()))]:[
@@ -292,73 +292,73 @@ F.devices=id=>{
     save:TAB<4&&TAB!==1&&n.status!=='archived'&&can.edit()?'Save':null});
 };
 // Which kind of Device the Add dialog is adding. Installed is a join code, as
-// it always was; an Appliance is one reached through an Installed Device. The
+// it always was; a Jump Device is one reached through an Installed Device. The
 // dialog opens on Installed whenever it is opened again.
 let ADD_TYPE='installed';
-function addType(type){ADD_TYPE=type;APPLIANCE=null;render()}
-function closeAppliance(){ADD_TYPE='installed';APPLIANCE=null;ROUTING_FOUND=null;close_()}
+function addType(type){ADD_TYPE=type;JUMP_DEVICE=null;render()}
+function closeJumpDevice(){ADD_TYPE='installed';JUMP_DEVICE=null;JUMP_SERVER_FOUND=null;close_()}
 
 // What has been typed and picked, kept here rather than in the page: every draw
 // builds the dialog again -- the code arriving, a refusal shown over it -- and
 // took it all back to empty and SSH.
-let APPLIANCE=null;
-const applianceSet=(key,value)=>{if(APPLIANCE)APPLIANCE[key]=value};
-// The Routing Device is searched for, not picked from a list: there can be
-// hundreds. Only the Devices whose Policy lets them carry an Appliance are
+let JUMP_DEVICE=null;
+const jumpDeviceSet=(key,value)=>{if(JUMP_DEVICE)JUMP_DEVICE[key]=value};
+// The Jump Server is searched for, not picked from a list: there can be
+// hundreds. Only the Devices whose Policy lets them carry a Jump Device are
 // found, so nothing offered is refused on Add.
-let ROUTING_FOUND=null,ROUTING_TYPING=null;
-function routingSearch(value){
-  const a=APPLIANCE;if(!a)return;
-  a.routeQ=value;
-  clearTimeout(ROUTING_TYPING);
+let JUMP_SERVER_FOUND=null,JUMP_SERVER_TYPING=null;
+function jumpServerSearch(value){
+  const a=JUMP_DEVICE;if(!a)return;
+  a.jumpServerQ=value;
+  clearTimeout(JUMP_SERVER_TYPING);
   const q=value.trim();
-  if(!q){ROUTING_FOUND=null;render();return}
-  ROUTING_TYPING=setTimeout(async()=>{
+  if(!q){JUMP_SERVER_FOUND=null;render();return}
+  JUMP_SERVER_TYPING=setTimeout(async()=>{
     let rows=[];
-    try{rows=(await api('/devices?'+qs({q,routes:true,archived_at:null,sort:'name',limit:20}))).devices}catch(e){}
-    if(APPLIANCE&&APPLIANCE.routeQ.trim()===q)ROUTING_FOUND={q,rows:rows.map(n=>({id:n.id,name:n.name,policy:n.policy_id}))};
+    try{rows=(await api('/devices?'+qs({q,jump_server:true,archived_at:null,sort:'name',limit:20}))).devices}catch(e){}
+    if(JUMP_DEVICE&&JUMP_DEVICE.jumpServerQ.trim()===q)JUMP_SERVER_FOUND={q,rows:rows.map(n=>({id:n.id,name:n.name,policy:n.policy_id}))};
     render();
   },250);
 }
-// Choosing one starts the Appliance on its Policy, where that is one to give.
-function routingChosen(id){
-  const a=APPLIANCE;if(!a||!ROUTING_FOUND)return;
-  const n=ROUTING_FOUND.rows.find(x=>x.id===id);if(!n)return;
-  a.route=n.id;a.routeName=n.name;a.routeQ='';ROUTING_FOUND=null;
+// Choosing one starts the Jump Device on its Policy, where that is one to give.
+function jumpServerChosen(id){
+  const a=JUMP_DEVICE;if(!a||!JUMP_SERVER_FOUND)return;
+  const n=JUMP_SERVER_FOUND.rows.find(x=>x.id===id);if(!n)return;
+  a.jumpServer=n.id;a.jumpServerName=n.name;a.jumpServerQ='';JUMP_SERVER_FOUND=null;
   if(assignablePolicies().some(x=>x.id===n.policy))a.policy=n.policy;
   render();
 }
-const applianceAdd=()=>{
-  if(!APPLIANCE)APPLIANCE={name:'',route:'',routeName:'',routeQ:'',address:'',port:'',protocol:'ssh',policy:''};
-  const a=APPLIANCE;
+const jumpDeviceAdd=()=>{
+  if(!JUMP_DEVICE)JUMP_DEVICE={name:'',jumpServer:'',jumpServerName:'',jumpServerQ:'',address:'',port:'',protocol:'ssh',policy:''};
+  const a=JUMP_DEVICE;
   const offered=assignablePolicies();
   if(!offered.some(x=>x.id===a.policy))a.policy=offered.length?offered[0].id:'';
-  const typed=(key,attrs='')=>`<input value="${esc(a[key])}" oninput="applianceSet('${key}',this.value)" ${attrs}>`;
+  const typed=(key,attrs='')=>`<input value="${esc(a[key])}" oninput="jumpDeviceSet('${key}',this.value)" ${attrs}>`;
   // What the search found, else the one chosen.
-  const q=a.routeQ.trim(),found=q&&ROUTING_FOUND&&ROUTING_FOUND.q===q?ROUTING_FOUND.rows:null;
-  const choices=q?(found?found.map(n=>`<label class="check"><input type="radio" name="apRouting" ${n.id===a.route?'checked':''}
-      onchange="routingChosen(${literal(n.id)})"><span>${esc(n.name)}</span></label>`).join('')
+  const q=a.jumpServerQ.trim(),found=q&&JUMP_SERVER_FOUND&&JUMP_SERVER_FOUND.q===q?JUMP_SERVER_FOUND.rows:null;
+  const choices=q?(found?found.map(n=>`<label class="check"><input type="radio" name="jumpServer" ${n.id===a.jumpServer?'checked':''}
+      onchange="jumpServerChosen(${literal(n.id)})"><span>${esc(n.name)}</span></label>`).join('')
       ||'<div class="r"><span class="m">None found.</span></div>':'')
-    :a.route?fact('Chosen',esc(a.routeName)):'';
-  return modal({title:'Add Appliance',size:'medium',save:'Add',onsave:'saveRouted()',close:'closeAppliance()',
+    :a.jumpServer?fact('Chosen',esc(a.jumpServerName)):'';
+  return modal({title:'Add Jump Device',size:'medium',save:'Add',onsave:'saveJumpDevice()',close:'closeJumpDevice()',
     danger:`<a class="link" href="#" onclick="event.preventDefault();addType('installed')">Back to Installed Devices</a>`,body:panel(
     pickRow('Name',typed('name','required')),
-    pickRow('Routing Device',`<input id="apRoutingSearch" autocomplete="off" spellcheck="false" placeholder="Search…"
-      value="${esc(a.routeQ)}" oninput="routingSearch(this.value)">`),
+    pickRow('Jump Server',`<input id="jumpServerQuery" autocomplete="off" spellcheck="false" placeholder="Search…"
+      value="${esc(a.jumpServerQ)}" oninput="jumpServerSearch(this.value)">`),
     choices,
     pickRow('Address',typed('address','required spellcheck="false"')),
     pickRow('Port',typed('port','type="number" min="1" max="65535" placeholder="Default"')),
-    pickRow('Protocol',`<select onchange="applianceSet('protocol',this.value)">${pickOptions([['ssh','SSH'],['web','Web']],a.protocol,PAIRS)}</select>`),
-    pickRow('Policy',`<select onchange="applianceSet('policy',this.value)">${pickOptions(offered,a.policy)}</select>`))});
+    pickRow('Protocol',`<select onchange="jumpDeviceSet('protocol',this.value)">${pickOptions([['ssh','SSH'],['web','Web']],a.protocol,PAIRS)}</select>`),
+    pickRow('Policy',`<select onchange="jumpDeviceSet('policy',this.value)">${pickOptions(offered,a.policy)}</select>`))});
 };
 
-async function saveRouted(){
-  const a=APPLIANCE;
+async function saveJumpDevice(){
+  const a=JUMP_DEVICE;
   if(!a)return;
   try{
-    await api('/devices',{method:'POST',body:{name:a.name,route_id:a.route,
+    await api('/devices',{method:'POST',body:{name:a.name,jump_server_id:a.jumpServer,
       address:a.address,protocol:a.protocol,port:Number(a.port)||undefined,policy_id:a.policy||undefined}});
-    ADD_TYPE='installed';APPLIANCE=null;
+    ADD_TYPE='installed';JUMP_DEVICE=null;
     await refreshAll();
     close_();
   }catch(e){fail(e)}

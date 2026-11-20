@@ -1,4 +1,4 @@
-package appliance
+package jumpdevice
 
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
@@ -53,7 +53,7 @@ func lowerRights(cmd *exec.Cmd, _ string) error {
 	var token windows.Token
 	r, _, _ := logonUser.Call(uintptr(unsafe.Pointer(user)), uintptr(unsafe.Pointer(domain)), 0, logonService, providerDefault, uintptr(unsafe.Pointer(&token)))
 	if r == 0 {
-		return wire.Requires("runs_as_a_service", "Web Appliance", "the daemon to run as a service")
+		return wire.Requires("runs_as_a_service", "Web Jump Device", "the daemon to run as a service")
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Token: syscall.Token(token), HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
 	return nil

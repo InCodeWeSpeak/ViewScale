@@ -6,13 +6,13 @@ const defined=o=>Object.fromEntries(Object.entries(o).filter(([,v])=>v!==undefin
 // A new Policy starts as the app server's own column defaults do, so what is shown
 // before anything is changed is what is made.
 const blankPolicy=()=>({id:NEW_ID('policy'),name:'',desc:'',
-  connect:'allow',commands:'prompt',view:'prompt',control:'prompt',files:'prompt',elevate:'prompt',route:'off',
+  connect:'allow',commands:'prompt',view:'prompt',control:'prompt',files:'prompt',elevate:'prompt',jumpServer:'off',
   agentConnect:'allow',agentCommands:'prompt',agentView:'prompt',agentControl:'off',agentElevate:'off'});
 
 // Every setting a Policy holds, for each audience and for the Device itself:
 // the record's key, the field the app server takes, and its label. Agents have
-// no Files: they work on files through commands. Route Appliances is the Device's, on
-// Details: whether Appliances can be added through it.
+// no Files: they work on files through commands. Jump Server is the Device's, on
+// Details: whether Jump Devices can be added through it.
 const POLICY_LEVELS={
   person:[
     ['connect','person_connect','Connect'],
@@ -30,7 +30,7 @@ const POLICY_LEVELS={
     ['agentElevate','agent_elevate','Elevate'],
   ],
   device:[
-    ['route','route','Route Appliances'],
+    ['jumpServer','jump_server','Jump Server'],
   ],
 };
 const ALL_LEVELS=[...POLICY_LEVELS.person,...POLICY_LEVELS.agent,...POLICY_LEVELS.device];

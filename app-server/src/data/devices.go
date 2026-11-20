@@ -19,7 +19,7 @@ import (
 func DeviceList(c *common.Caller, admin bool) common.ListOf {
 	reach := c.Reachable("devices", true)
 	cols := strings.Split(common.DeviceCols, ",")
-	cols = append(cols, "session", "shared_by", "routes")
+	cols = append(cols, "session", "shared_by", "jump_server")
 	// The names of its Policy, Group and Segment sort the list, and a search
 	// with resolve finds a Device by them.
 	named := ",devices.policy_name,devices.group_name,devices.segment_name"
@@ -44,7 +44,7 @@ func DeviceList(c *common.Caller, admin bool) common.ListOf {
 		(SELECT segments.name FROM segments WHERE segments.id=devices.segment_id) AS segment_name FROM `+common.DeviceFrom+") AS devices")
 	return common.ListOf{
 		Name: "devices", From: from.SQL, FromArgs: from.Args, Cols: strings.Join(cols, ","), Also: also,
-		Scope: scope, Sort: "name", Viewer: common.ViewerOf(c), Flags: []string{"session", "routes"},
+		Scope: scope, Sort: "name", Viewer: common.ViewerOf(c), Flags: []string{"session", "jump_server"},
 	}
 }
 
@@ -71,7 +71,7 @@ func DeviceSweep(ctx context.Context, db *sql.DB, cutoff int64, keep int) error 
 
 // DeviceArchiveInactive archives, at now, every installed Device that is
 // offline and has been since before cutoff, or was never online and was made
-// before it. An Appliance and a session are left alone.
+// before it. A Jump Device and a session are left alone.
 func DeviceArchiveInactive(ctx context.Context, db *sql.DB, cutoff, now int64) error {
 	_, err := db.ExecContext(ctx, `UPDATE devices SET archived_at=?,public_ip=NULL,local_ips=NULL
 		WHERE archived_at IS NULL AND installed=1 AND protocol IS NULL
@@ -107,7 +107,7 @@ func DeviceDelete(ctx context.Context, db *sql.DB, id string) error {
 }
 
 // DevicePersonalCount is how many live installed Devices userID owns: a
-// session or an Appliance is not installed, and counts toward nothing.
+// session or a Jump Device is not installed, and counts toward nothing.
 func DevicePersonalCount(ctx context.Context, db *sql.DB, userID string) (int64, error) {
 	return common.Count(ctx, db, "SELECT COUNT(*) FROM devices WHERE owner_id=? AND archived_at IS NULL AND installed=1", userID)
 }
@@ -305,33 +305,33 @@ func DeviceInviteEnd(ctx context.Context, db *sql.DB, inviteID string) error {
 	return tx.Commit()
 }
 
-// DeviceIsRouted is whether id is an Appliance.
-func DeviceIsRouted(ctx context.Context, db *sql.DB, id string) (bool, error) {
+// DeviceIsJumpDevice is whether id is a Jump Device.
+func DeviceIsJumpDevice(ctx context.Context, db *sql.DB, id string) (bool, error) {
 	var n int
 	err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM devices WHERE id=? AND protocol IS NOT NULL", id).Scan(&n)
 	return n > 0, err
 }
 
-// DeviceRoutes is whether id's Policy has Route Appliances on, so that Appliances
+// DeviceIsJumpServer is whether id's Policy has Jump Server on, so that Jump Devices
 // can be added through it.
-func DeviceRoutes(ctx context.Context, db *sql.DB, id string) (bool, error) {
+func DeviceIsJumpServer(ctx context.Context, db *sql.DB, id string) (bool, error) {
 	var n int
-	err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM devices JOIN policies ON policies.id = devices.policy_id WHERE devices.id=? AND policies.route <> 'off'", id).Scan(&n)
+	err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM devices JOIN policies ON policies.id = devices.policy_id WHERE devices.id=? AND policies.jump_server <> 'off'", id).Scan(&n)
 	return n > 0, err
 }
 
-// DeviceRoutedNew is an Appliance to write.
-type DeviceRoutedNew struct {
-	ID, Name, Route, Address, Protocol string
-	Port, CreatedAt                    int64
-	Segment, Policy                    any
+// DeviceJumpDeviceNew is a Jump Device to write.
+type DeviceJumpDeviceNew struct {
+	ID, Name, JumpServer, Address, Protocol string
+	Port, CreatedAt                         int64
+	Segment, Policy                         any
 }
 
-// DeviceRoutedCreate writes an Appliance: nothing on it reports, so what
+// DeviceJumpDeviceCreate writes a Jump Device: nothing on it reports, so what
 // the software would have said is left empty.
-func DeviceRoutedCreate(ctx context.Context, db *sql.DB, d DeviceRoutedNew) error {
-	_, err := db.ExecContext(ctx, `INSERT INTO devices (id,name,hostname,os,arch,public_key,installed,run_as,route_id,address,port,protocol,segment_id,policy_id,created_at)
+func DeviceJumpDeviceCreate(ctx context.Context, db *sql.DB, d DeviceJumpDeviceNew) error {
+	_, err := db.ExecContext(ctx, `INSERT INTO devices (id,name,hostname,os,arch,public_key,installed,run_as,jump_server_id,address,port,protocol,segment_id,policy_id,created_at)
 		VALUES (?,?,?,'other','','',0,'user',?,?,?,?,?,?,?)`,
-		d.ID, d.Name, d.Address, d.Route, d.Address, d.Port, d.Protocol, d.Segment, d.Policy, d.CreatedAt)
+		d.ID, d.Name, d.Address, d.JumpServer, d.Address, d.Port, d.Protocol, d.Segment, d.Policy, d.CreatedAt)
 	return err
 }

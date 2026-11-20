@@ -17,7 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/appliance"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/jumpdevice"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/gate"
@@ -34,9 +34,9 @@ type Daemon struct {
 	ident     *store.Identity
 	seed      []byte
 	policy    *store.Policy
-	// The Appliances this Device carries, each with the Policy it holds for
+	// The Jump Devices this Device carries, each with the Policy it holds for
 	// it, the host key its SSH login showed and its page's profile.
-	appliances *appliance.List
+	jumpDevices *jumpdevice.List
 	chatLog    *chat.Log
 	talk       *chat.Talk
 	terminal   *terminal.Terminal
@@ -298,8 +298,8 @@ func (d *Daemon) connected() bool {
 
 func (d *Daemon) notification(method string, params json.RawMessage) {
 	switch method {
-	case "routed.set":
-		d.routedSet(params)
+	case "jump_devices.set":
+		d.jumpDevicesSet(params)
 	case "channel.close":
 		var p wire.ChannelCloseParams
 		if json.Unmarshal(params, &p) == nil {
@@ -366,13 +366,13 @@ func (d *Daemon) policyState() wire.PolicyStateParams {
 	return state
 }
 
-// tell is the Policy state this Device holds, its Appliances' with it,
+// tell is the Policy state this Device holds, its Jump Devices' with it,
 // counted as told to the app server, and whether it differs from what it was
 // last told on this connection.
 func (d *Daemon) tell() (wire.PolicyStateParams, bool) {
 	held := d.policy.Get()
 	state := wire.PolicyStateParams{Hash: held.HeldHash(), AcceptsUpdates: held.AcceptsUpdates, Compliant: held.Compliant(),
-		Appliances: d.appliances.Hashes()}
+		JumpDevices: d.jumpDevices.Hashes()}
 	said, _ := json.Marshal(state)
 	d.told.mu.Lock()
 	defer d.told.mu.Unlock()
@@ -500,8 +500,8 @@ func (d *Daemon) Viewing() *viewing.Viewing { return d.screen }
 // Policy is the Policy this Device holds, as written beside its key.
 func (d *Daemon) Policy() *store.Policy { return d.policy }
 
-// Routes is the Appliances this Device carries.
-func (d *Daemon) Appliances() *appliance.List { return d.appliances }
+// JumpDevices is the Jump Devices this Device carries.
+func (d *Daemon) JumpDevices() *jumpdevice.List { return d.jumpDevices }
 
 func (d *Daemon) Switches() store.PolicyFile { return d.policy.Get() }
 

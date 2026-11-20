@@ -101,7 +101,7 @@ func (s Folder) Save(held Config, seed []byte) error {
 }
 
 // Forget removes config.json, the key and the Policy with it, and every
-// Appliance's folder, and leaves the folder and its log: what was done on this
+// Jump Device's folder, and leaves the folder and its log: what was done on this
 // computer stays readable on it after ViewScale is gone, whether it was an
 // install or a session.
 func (s Folder) Forget() error {
@@ -111,7 +111,7 @@ func (s Folder) Forget() error {
 	if err := os.Remove(s.Path(ConfigFile)); err != nil && !os.IsNotExist(err) {
 		return err
 	}
-	return os.RemoveAll(s.Path(AppliancesFolder))
+	return os.RemoveAll(s.Path(JumpDevicesFolder))
 }
 
 // Installed says a Device is held here.

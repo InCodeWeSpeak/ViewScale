@@ -21,8 +21,8 @@ func (a asker) Ask(q wire.Question, wait time.Duration, gone <-chan struct{}) (w
 // caller is the channel as the gate asks about it.
 func (c *Channel) caller() gate.Caller {
 	g := gate.Caller{Audience: c.Audience, Who: c.named(), Name: c.shown(), Log: c.logWho(), Gone: c.Ctx.Done()}
-	if c.Routed != nil {
-		g.Routed = c.Routed.Name
+	if c.JumpDevice != nil {
+		g.JumpDevice = c.JumpDevice.Name
 	}
 	return g
 }
@@ -59,11 +59,11 @@ func (d *Daemon) Approval(c *Channel, k wire.Kind, waiting func()) error {
 // approvalNow is approval for an agent's ask, which waits for the answer in
 // the call: the app server is told it waits, so it waits for the call that
 // long. It answers the refusal, or nil. Every ask reaches this computer, so
-// one on an Appliance's channel is refused before anybody here is asked
+// one on a Jump Device's channel is refused before anybody here is asked
 // anything.
 func (d *Daemon) approvalNow(c *Channel, k wire.Kind) error {
-	if c.Routed != nil {
-		return wire.RefusedBy(wire.FeatureUnavailable("on_appliance", feature[k], "channel is to an Appliance"))
+	if c.JumpDevice != nil {
+		return wire.RefusedBy(wire.FeatureUnavailable("on_jump_device", feature[k], "channel is to a Jump Device"))
 	}
 	why := d.Approval(c, k, func() {
 		d.send(wire.Notify("ask.waiting", wire.AskWaitingParams{ChannelID: c.ChannelID, Kind: k}))

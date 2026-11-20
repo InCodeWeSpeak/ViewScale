@@ -1,7 +1,7 @@
 package terminal
 
 // ---- one session, shared ---- A Hub is one session shared by every channel
-// on it: a Device's shell, an SSH Appliance's login or a Web Appliance's page.
+// on it: a Device's shell, an SSH Jump Device's login or a Web Jump Device's page.
 // Whoever connects joins the one that runs, sees what it shows now and
 // everything after, and types into it; nobody has a session of their own.
 

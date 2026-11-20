@@ -1,18 +1,18 @@
-// Package appliance is the Appliances this Device carries: what the app server
+// Package jumpdevice is the Jump Devices this Device carries: what the app server
 // last said it carries, each kept in a folder of its own, and the watch that
 // tries each one's port and says which answer, which is all that makes an
-// Appliance online. A channel opened for one is held to the Appliance's own
-// Policy (gate.Appliance), and carries nothing but a connection there
+// Jump Device online. A channel opened for one is held to the Jump Device's own
+// Policy (gate.Jump Device), and carries nothing but a connection there
 // (terminal).
 //
-// Each Appliance's folder is appliances/<id> beside the Device's config.json.
+// Each Jump Device's folder is jump-devices/<id> beside the Device's config.json.
 // Its config.json is where it is, the Policy held for it and the SSH host key
-// it showed first; its profile folder is what a Web Appliance's page signs in
+// it showed first; its profile folder is what a Web Jump Device's page signs in
 // with. Its Policy is taken or kept by the Device's own Policy updates switch,
-// as the Device's own Policy is: with updates off, an Appliance keeps the
+// as the Device's own Policy is: with updates off, a Jump Device keeps the
 // Policy it holds until Get Policy is pressed. Where it is, and whether it is
 // carried at all, is always taken.
-package appliance
+package jumpdevice
 
 import (
 	"context"
@@ -26,12 +26,12 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
-// beat is how often each Appliance's port is tried.
+// beat is how often each Jump Device's port is tried.
 const beat = time.Minute
 
-// appliance is one Appliance's config.json.
-type appliance struct {
-	wire.RoutedDevice
+// jumpDevice is one Jump Device's config.json.
+type jumpDevice struct {
+	wire.JumpDevice
 	// HostKeyFingerprint is the SSH host key it showed first. One showing
 	// another is refused, since that is what somebody in the middle looks like.
 	HostKeyFingerprint string `json:"host_key_fingerprint,omitempty"`
@@ -40,31 +40,31 @@ type appliance struct {
 // List is what this Device carries, as the app server last said, with the
 // Policy held for each.
 type List struct {
-	// dir is the appliances folder, empty for a temporary session, which
+	// dir is the jump-devices folder, empty for a temporary session, which
 	// keeps nothing on disk.
 	dir string
 	// carries is whether the Policy this Device holds carries anything now,
 	// and said is the watch saying what answered.
 	carries func() bool
-	said    func(wire.RoutedStateParams)
+	said    func(wire.JumpDevicesStateParams)
 
 	mu      sync.Mutex
-	devices map[string]*appliance
+	devices map[string]*jumpDevice
 	once    sync.Once
 	// Wakes the watch, so a change is tried now and not at the next beat.
 	wake chan struct{}
 }
 
-// New is the Appliances kept in dir, the Device's folder, empty for none.
-func NewList(dir string, carries func() bool, said func(wire.RoutedStateParams)) *List {
-	r := &List{carries: carries, said: said, devices: map[string]*appliance{}, wake: make(chan struct{}, 1)}
+// New is the Jump Devices kept in dir, the Device's folder, empty for none.
+func NewList(dir string, carries func() bool, said func(wire.JumpDevicesStateParams)) *List {
+	r := &List{carries: carries, said: said, devices: map[string]*jumpDevice{}, wake: make(chan struct{}, 1)}
 	if dir == "" {
 		return r
 	}
-	r.dir = filepath.Join(dir, store.AppliancesFolder)
+	r.dir = filepath.Join(dir, store.JumpDevicesFolder)
 	entries, _ := os.ReadDir(r.dir)
 	for _, entry := range entries {
-		var a appliance
+		var a jumpDevice
 		if !entry.IsDir() || store.ReadJSON(filepath.Join(r.dir, entry.Name(), store.ConfigFile), &a) != nil || a.ID != entry.Name() {
 			continue
 		}
@@ -74,16 +74,16 @@ func NewList(dir string, carries func() bool, said func(wire.RoutedStateParams))
 }
 
 // Set is the app server saying what this Device carries now. take is whether
-// a Policy offered for an Appliance already held replaces the one it holds; a
-// new Appliance takes the one offered, having none. It answers what is held
-// now, whether any Appliance was added or moved, and those gone or moved,
+// a Policy offered for a Jump Device already held replaces the one it holds; a
+// new Jump Device takes the one offered, having none. It answers what is held
+// now, whether any Jump Device was added or moved, and those gone or moved,
 // protocol and all, whose shared sessions go with them.
-func (r *List) Set(devices []wire.RoutedDevice, take bool) (held map[string]wire.RoutedDevice, changed bool, forgotten []string) {
-	next := make(map[string]*appliance, len(devices))
+func (r *List) Set(devices []wire.JumpDevice, take bool) (held map[string]wire.JumpDevice, changed bool, forgotten []string) {
+	next := make(map[string]*jumpDevice, len(devices))
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, device := range devices {
-		a := &appliance{RoutedDevice: device}
+		a := &jumpDevice{JumpDevice: device}
 		if had, ok := r.devices[device.ID]; ok {
 			a.HostKeyFingerprint = had.HostKeyFingerprint
 			if !take {
@@ -109,14 +109,14 @@ func (r *List) Set(devices []wire.RoutedDevice, take bool) (held map[string]wire
 		}
 	}
 	r.devices = next
-	held = make(map[string]wire.RoutedDevice, len(next))
+	held = make(map[string]wire.JumpDevice, len(next))
 	for id, a := range next {
-		held[id] = a.RoutedDevice
+		held[id] = a.JumpDevice
 	}
 	return held, changed, forgotten
 }
 
-// Prune removes the folder of every Appliance no longer carried, its profile
+// Prune removes the folder of every Jump Device no longer carried, its profile
 // with it. It is run once their sessions have ended, so nothing holds a file
 // in one.
 func (r *List) Prune() {
@@ -134,14 +134,14 @@ func (r *List) Prune() {
 }
 
 // same is whether a and b would be written the same.
-func same(a, b *appliance) bool {
+func same(a, b *jumpDevice) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
 	return string(x) == string(y)
 }
 
 // write keeps a in its config.json, with r.mu held.
-func (r *List) write(a *appliance) {
+func (r *List) write(a *jumpDevice) {
 	if r.dir == "" {
 		return
 	}
@@ -150,7 +150,7 @@ func (r *List) write(a *appliance) {
 	}
 }
 
-// Hashes is the hash of the Policy held for each Appliance, by its id, as the
+// Hashes is the hash of the Policy held for each Jump Device, by its id, as the
 // app server is told it.
 func (r *List) Hashes() map[string]string {
 	r.mu.Lock()
@@ -162,7 +162,7 @@ func (r *List) Hashes() map[string]string {
 	return out
 }
 
-// Pin answers the SSH host key held for the Appliance id, keeping fingerprint
+// Pin answers the SSH host key held for the Jump Device id, keeping fingerprint
 // as it when it holds none (HostKeys).
 func (r *List) Pin(id, fingerprint string) string {
 	r.mu.Lock()
@@ -178,12 +178,12 @@ func (r *List) Pin(id, fingerprint string) string {
 	return a.HostKeyFingerprint
 }
 
-// Browser is the folder a Web Appliance's browser keeps what it signs in with,
+// Browser is the folder a Web Jump Device's browser keeps what it signs in with,
 // between one opening and the next: in its own folder, or for a temporary
 // session, which keeps nothing of its own, in the temp folder.
 func (r *List) Browser(id string) string {
 	if r.dir == "" {
-		return filepath.Join(os.TempDir(), "vsmachine-appliances", id)
+		return filepath.Join(os.TempDir(), "vsmachine-jump-devices", id)
 	}
 	return filepath.Join(r.dir, id, "browser")
 }
@@ -200,17 +200,17 @@ func (r *List) Watch(ctx context.Context, changed bool) {
 	}
 }
 
-// For is the Appliance id as this Device holds it: one it was told it
+// For is the Jump Device id as this Device holds it: one it was told it
 // carries, with the Policy it holds for it. Whether it carries the connection
 // is asked as the channel opens.
-func (r *List) For(id string) (*wire.RoutedDevice, error) {
+func (r *List) For(id string) (*wire.JumpDevice, error) {
 	r.mu.Lock()
 	held, ok := r.devices[id]
 	r.mu.Unlock()
 	if !ok {
-		return nil, wire.RefusedBy(wire.FeatureUnavailable("route_not_held", "Route", "Appliance not in routed.set yet"))
+		return nil, wire.RefusedBy(wire.FeatureUnavailable("jump_device_not_held", "Jump Device", "Jump Device not in jump_devices.set yet"))
 	}
-	device := held.RoutedDevice
+	device := held.JumpDevice
 	return &device, nil
 }
 
@@ -218,14 +218,14 @@ func (r *List) For(id string) (*wire.RoutedDevice, error) {
 func (r *List) watch(ctx context.Context) {
 	for ctx.Err() == nil {
 		r.mu.Lock()
-		held := make([]wire.RoutedDevice, 0, len(r.devices))
+		held := make([]wire.JumpDevice, 0, len(r.devices))
 		for _, device := range r.devices {
-			held = append(held, device.RoutedDevice)
+			held = append(held, device.JumpDevice)
 		}
 		r.mu.Unlock()
 		// Nothing is tried while the Policy it holds carries nothing.
 		carries := r.carries()
-		state := wire.RoutedStateParams{Online: []string{}, Offline: []string{}}
+		state := wire.JumpDevicesStateParams{Online: []string{}, Offline: []string{}}
 		var wait sync.WaitGroup
 		var mu sync.Mutex
 		for _, device := range held {

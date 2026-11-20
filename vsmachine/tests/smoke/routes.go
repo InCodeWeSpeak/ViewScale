@@ -73,7 +73,7 @@ var routeList = []route{
 	{method: "POST", path: "/api/groups", body: "{\n  \"name\": \"Reception\",\n  \"description\": \"\"\n}"},
 	{method: "PATCH", path: "/api/groups/{{groupId}}", body: "{\n  \"name\": \"Reception\"\n}"},
 	{method: "DELETE", path: "/api/groups/{{groupId}}"},
-	{method: "POST", path: "/api/devices", body: "{\n  \"name\": \"\",\n  \"route_id\": \"\",\n  \"address\": \"\",\n  \"protocol\": \"ssh\",\n  \"port\": 22\n}"},
+	{method: "POST", path: "/api/devices", body: "{\n  \"name\": \"\",\n  \"jump_server_id\": \"\",\n  \"address\": \"\",\n  \"protocol\": \"ssh\",\n  \"port\": 22\n}"},
 	{method: "GET", path: "/api/devices", query: []string{"id", "archived_at", "archived_at_from", "owner_id", "segment_id", "group_id", "policy_id", "session", "shared_by", "shared_by_from", "q", "sort", "dir", "page", "limit", "resolve"}},
 	{method: "PATCH", path: "/api/devices/{{deviceId}}", body: "{\n  \"name\": \"{{deviceName}}\",\n  \"policy_id\": \"{{policyId}}\",\n  \"segment_id\": \"{{segmentId}}\",\n  \"group_id\": null,\n  \"owner_id\": null,\n  \"person_notes\": \"\",\n  \"agent_notes\": \"\"\n}"},
 	{method: "POST", path: "/api/devices/{{deviceId}}/install", body: "{\n  \"segment_id\": \"{{segmentId}}\",\n  \"policy_id\": null\n}"},

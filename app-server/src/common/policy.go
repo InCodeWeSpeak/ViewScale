@@ -30,7 +30,7 @@ var Handed = []string{
 	"person_files",
 	"person_elevate",
 	"agent_elevate",
-	"route",
+	"jump_server",
 }
 
 // ForDevice is the Policy as a Device is handed it: its id, its name, and
@@ -72,7 +72,7 @@ func PolicyHash(p ForDevice) string {
 }
 
 // PolicyCols are a Policy's columns, as its route answers them.
-const PolicyCols = "id,name,description,hash,person_connect,agent_connect,person_commands,agent_commands,person_screen_view,agent_screen_view,person_screen_control,agent_screen_control,person_files,person_elevate,agent_elevate,route,updated_at"
+const PolicyCols = "id,name,description,hash,person_connect,agent_connect,person_commands,agent_commands,person_screen_view,agent_screen_view,person_screen_control,agent_screen_control,person_files,person_elevate,agent_elevate,jump_server,updated_at"
 
 // Rehash works the Policy's hash out again and keeps it, whenever its rules
 // change. Its name and description are not in it, so renaming changes nothing a Device

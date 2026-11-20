@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/appliance"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/jumpdevice"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/terminal"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
@@ -56,10 +56,10 @@ func TestOpenWhileOpeningIsRefusedEveryTime(t *testing.T) {
 		}
 	}()
 	port := listener.Addr().(*net.TCPAddr).Port
-	routed := &wire.RoutedDevice{ID: "mch_ssh", Name: "Appliance", Protocol: "ssh", Address: "127.0.0.1", Port: port,
+	jumpDevice := &wire.JumpDevice{ID: "mch_ssh", Name: "Jump Device", Protocol: "ssh", Address: "127.0.0.1", Port: port,
 		Policy: wire.PolicyForDevice{PersonCommands: wire.LevelAllow}}
-	term := terminal.New(appliance.NewList(t.TempDir(), func() bool { return false }, func(wire.RoutedStateParams) {}), chat.New())
-	line := term.Line(client{done: make(chan struct{})}, routed, wire.AudiencePerson, true)
+	term := terminal.New(jumpdevice.NewList(t.TempDir(), func() bool { return false }, func(wire.JumpDevicesStateParams) {}), chat.New())
+	line := term.Line(client{done: make(chan struct{})}, jumpDevice, wire.AudiencePerson, true)
 
 	answers := make(chan error, 3)
 	open := func() {

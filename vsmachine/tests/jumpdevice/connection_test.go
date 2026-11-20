@@ -1,4 +1,4 @@
-package appliance_test
+package jumpdevice_test
 
 import (
 	"bytes"
@@ -11,17 +11,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/appliance"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/jumpdevice"
 	"golang.org/x/crypto/ssh"
 )
 
-// carrying is the Appliances kept in dir, carrying ids: what an SSH login
+// carrying is the Jump Devices kept in dir, carrying ids: what an SSH login
 // keeps its host key in.
-func carrying(dir string, ids ...string) *appliance.List {
-	r := appliance.NewList(dir, func() bool { return false }, func(wire.RoutedStateParams) {})
-	var held []wire.RoutedDevice
+func carrying(dir string, ids ...string) *jumpdevice.List {
+	r := jumpdevice.NewList(dir, func() bool { return false }, func(wire.JumpDevicesStateParams) {})
+	var held []wire.JumpDevice
 	for _, id := range ids {
-		held = append(held, wire.RoutedDevice{ID: id, Protocol: "ssh", Address: "127.0.0.1", Port: 22})
+		held = append(held, wire.JumpDevice{ID: id, Protocol: "ssh", Address: "127.0.0.1", Port: 22})
 	}
 	r.Set(held, true)
 	return r
@@ -120,13 +120,13 @@ func serveSSH(conn net.Conn, config *ssh.ServerConfig) {
 func TestSSHSignsInAndCarries(t *testing.T) {
 	port := sshServer(t, "right")
 	keys := carrying(t.TempDir(), "mch_a")
-	target := appliance.Target{ID: "mch_a", Protocol: "ssh", Address: "127.0.0.1", Port: port, User: "u", Password: "wrong"}
-	if _, err := appliance.Open(target, keys, func([]byte) {}, func(error) {}); err == nil || err.Error() != "SSH refused: authentication failed." {
+	target := jumpdevice.Target{ID: "mch_a", Protocol: "ssh", Address: "127.0.0.1", Port: port, User: "u", Password: "wrong"}
+	if _, err := jumpdevice.Open(target, keys, func([]byte) {}, func(error) {}); err == nil || err.Error() != "SSH refused: authentication failed." {
 		t.Fatalf("a wrong password answered %v", err)
 	}
 	target.Password = "right"
 	var out collected
-	s, err := appliance.Open(target, keys, out.add, func(error) {})
+	s, err := jumpdevice.Open(target, keys, out.add, func(error) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,8 +139,8 @@ func TestSSHSignsInAndCarries(t *testing.T) {
 func TestSSHRefusesAChangedHostKey(t *testing.T) {
 	dir := t.TempDir()
 	keys := carrying(dir, "mch_b")
-	first := appliance.Target{ID: "mch_b", Protocol: "ssh", Address: "127.0.0.1", Port: sshServer(t, "p"), User: "u", Password: "p"}
-	s, err := appliance.Open(first, keys, func([]byte) {}, func(error) {})
+	first := jumpdevice.Target{ID: "mch_b", Protocol: "ssh", Address: "127.0.0.1", Port: sshServer(t, "p"), User: "u", Password: "p"}
+	s, err := jumpdevice.Open(first, keys, func([]byte) {}, func(error) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestSSHRefusesAChangedHostKey(t *testing.T) {
 	// outlasts a restart.
 	second := first
 	second.Port = sshServer(t, "p")
-	if _, err := appliance.Open(second, appliance.NewList(dir, func() bool { return false }, func(wire.RoutedStateParams) {}), func([]byte) {}, func(error) {}); wire.CodeOf(err) != wire.CodeOf(wire.ErrHostKeyChanged) {
+	if _, err := jumpdevice.Open(second, jumpdevice.NewList(dir, func() bool { return false }, func(wire.JumpDevicesStateParams) {}), func([]byte) {}, func(error) {}); wire.CodeOf(err) != wire.CodeOf(wire.ErrHostKeyChanged) {
 		t.Fatalf("a changed key answered %v", err)
 	}
 }
@@ -160,11 +160,11 @@ func TestAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
-	if !appliance.Answers("127.0.0.1", port) {
+	if !jumpdevice.Answers("127.0.0.1", port) {
 		t.Error("an open port did not answer")
 	}
 	listener.Close()
-	if appliance.Answers("127.0.0.1", port) {
+	if jumpdevice.Answers("127.0.0.1", port) {
 		t.Error("a closed port answered: " + strconv.Itoa(port))
 	}
 }

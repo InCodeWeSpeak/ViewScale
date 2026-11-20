@@ -20,7 +20,7 @@ func TestLevel(t *testing.T) {
 		PersonScreenView: wire.LevelPrompt, PersonScreenControl: wire.LevelAllow,
 		AgentScreenView: wire.LevelAllow, AgentScreenControl: wire.LevelPrompt,
 		PersonFiles: wire.LevelAllow, PersonCommands: "credentials",
-		Route: wire.LevelPrompt,
+		JumpServer: wire.LevelPrompt,
 	}
 	cases := []struct {
 		who  wire.Audience
@@ -36,8 +36,8 @@ func TestLevel(t *testing.T) {
 		{wire.AudienceAgent, wire.KindFiles, wire.LevelOff},
 		{wire.AudiencePerson, wire.KindCommands, wire.LevelOff},
 		{wire.AudienceAgent, wire.KindElevate, wire.LevelOff},
-		{wire.AudiencePerson, wire.KindRoute, wire.LevelPrompt},
-		{wire.AudienceAgent, wire.KindRoute, wire.LevelPrompt},
+		{wire.AudiencePerson, wire.KindJumpServer, wire.LevelPrompt},
+		{wire.AudienceAgent, wire.KindJumpServer, wire.LevelPrompt},
 	}
 	for _, c := range cases {
 		if got := f.Level(c.who, c.kind); got != c.want {

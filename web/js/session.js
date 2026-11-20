@@ -1,8 +1,8 @@
 // The shared terminal on the Connect page, in the screen's place: a Device's
-// Terminal or an SSH Appliance's login. A Web Appliance's page is shown on the
+// Terminal or an SSH Jump Device's login. A Web Jump Device's page is shown on the
 // Screen itself (connect.js). There is one of each, shared by everybody on
 // it, people and agents: opening it joins what runs and shows what it shows
-// now. A Terminal opens by itself; an SSH Appliance nobody is signed in to asks for a sign-in,
+// now. A Terminal opens by itself; an SSH Jump Device nobody is signed in to asks for a sign-in,
 // whose password and key go sealed, are used once and are kept nowhere.
 // Leaving never signs out: a shell or an SSH login goes on signed in for
 // whoever comes next, as a computer left unlocked does.
@@ -18,17 +18,17 @@ const SESSION={host:null,form:null,box:null,term:null,fit:null,on:false,asked:fa
 function sessionBuild(){
   if(SESSION.host)return SESSION.host;
   const host=document.createElement('div');
-  host.className='routehost';
-  // Only an SSH Appliance nobody is signed in to asks for anything.
-  host.innerHTML=`<form class="routeform" onsubmit="event.preventDefault();sessionConnect()" hidden>
+  host.className='jumphost';
+  // Only an SSH Jump Device nobody is signed in to asks for anything.
+  host.innerHTML=`<form class="jumpform" onsubmit="event.preventDefault();sessionConnect()" hidden>
     ${pickRow('Username','<input id="rtUser" autocomplete="off" required>')
       +pickRow('Password','<input id="rtPass" type="password" autocomplete="off">')
       +pickRow('Key','<textarea id="rtKey" rows="3" autocomplete="off" spellcheck="false"></textarea>')}
     <div class="row"><button class="btn p" type="submit">Connect</button></div>
-  </form><div class="routeterm" hidden></div>`;
+  </form><div class="jumpterm" hidden></div>`;
   SESSION.host=host;
-  SESSION.form=host.querySelector('.routeform');
-  SESSION.box=host.querySelector('.routeterm');
+  SESSION.form=host.querySelector('.jumpform');
+  SESSION.box=host.querySelector('.jumpterm');
   return host;
 }
 
@@ -143,7 +143,7 @@ function sessionLeave(){
 
 // Off the session, for any reason: back to the start, saying why. A Terminal
 // or a page joins again by itself unless it was left by hand; an SSH
-// Appliance that asks for a sign-in shows it.
+// Jump Device that asks for a sign-in shows it.
 function sessionShut(why){
   SESSION.on=false;SESSION.asked=false;
   if(SESSION.host){

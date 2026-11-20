@@ -66,12 +66,12 @@ var SettingKeys = []SettingKey{
 	// is sealed as sign_in's secret is, and never read back out.
 	{Key: "mail", Kind: SettingObject, Panel: true, Owner: true, Default: `{"host":"","port":587,"user":"","from":""}`},
 	// Whether a member may install a Device of their own, and how many
-	// installed ones each may have, 0 for no most: a session or an Appliance
+	// installed ones each may have, 0 for no most: a session or a Jump Device
 	// counts toward nothing. Lowering either archives nothing; it stops new
 	// ones.
 	{Key: "personal_devices", Kind: SettingObject, Panel: true, Default: `{"enabled":true,"limit":5}`, Most: 10000, Field: "personal_devices.limit"},
 	// Days an installed Device may be offline before it is archived; 0
-	// archives none. An Appliance and a session are never archived by it.
+	// archives none. A Jump Device and a session are never archived by it.
 	{Key: "archive_inactive_days", Kind: SettingNumber, Panel: true, Default: "0", Most: RetentionMost, Field: "archive_inactive_days"},
 	// Days the activity trail, signed-out Connections and archived Devices
 	// are kept; 0 keeps everything.

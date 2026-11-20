@@ -1,12 +1,11 @@
 package device_test
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"encoding/json"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"sync/atomic"
 	"testing"
 	"time"
-
 )
 
 // countingInjector counts its Closes.

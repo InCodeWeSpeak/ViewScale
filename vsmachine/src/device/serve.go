@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/appliance"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/jumpdevice"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
@@ -111,9 +111,9 @@ func New(cfg Config) *Daemon {
 	d.elevate = elevate.New(elevate.Config{Role: cfg.Role, Services: d.services, Held: d.held(), Seed: cfg.Seed,
 		Level:   func(a wire.Audience, k wire.Kind) wire.Level { return d.gate.Level(a, k) },
 		Session: d.isSession, End: func(r service.Reason) { d.life.End(r) }, EndSession: d.endElevatedSession})
-	d.appliances = appliance.NewList(cfg.Keys.Dir, func() bool { return d.gate.Level(wire.AudiencePerson, wire.KindRoute) != wire.LevelOff },
-		func(state wire.RoutedStateParams) { d.send(wire.Notify("routed.state", state)) })
-	d.terminal = terminal.New(d.appliances, d.chatLog)
+	d.jumpDevices = jumpdevice.NewList(cfg.Keys.Dir, func() bool { return d.gate.Level(wire.AudiencePerson, wire.KindJumpServer) != wire.LevelOff },
+		func(state wire.JumpDevicesStateParams) { d.send(wire.Notify("jump_devices.state", state)) })
+	d.terminal = terminal.New(d.jumpDevices, d.chatLog)
 	d.talk = chat.NewTalk(d.chatLog, d.chatParties, func(who, text string) {
 		if w, drawn := d.Ui.(Window); drawn {
 			w.Notify(who, text, d.children != nil && d.children.Chatting())

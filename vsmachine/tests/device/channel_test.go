@@ -155,21 +155,21 @@ func TestPingAnsweredWithItsID(t *testing.T) {
 	}
 }
 
-// A call to a method there is not, or one an Appliance's channel may not
+// A call to a method there is not, or one a Jump Device's channel may not
 // make, is answered "Method not found." with its own id; the same sent as a
 // notification is answered by nothing.
 func TestUnknownCallAnsweredNoMethod(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		routed *wire.RoutedDevice
-		method string
+		name       string
+		jumpDevice *wire.JumpDevice
+		method     string
 	}{
 		{"no such method", nil, "no.such"},
-		{"not on an Appliance", &wire.RoutedDevice{ID: "mch_r", Protocol: "ssh"}, "files.list"},
+		{"not on a Jump Device", &wire.JumpDevice{ID: "mch_r", Protocol: "ssh"}, "files.list"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := device.New(device.Config{})
-			c := &device.Channel{ChannelID: "c", Routed: tc.routed}
+			c := &device.Channel{ChannelID: "c", JumpDevice: tc.jumpDevice}
 			sent := replyingChannel(t, d, c)
 			frame, err := wire.Message(tc.method, struct{}{})
 			if err != nil {

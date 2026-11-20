@@ -31,7 +31,7 @@ const DOCS=[
 <p>The <b>Settings</b> tab holds these, for every Device:</p>
 <div class="tw"><table><thead><tr><th>Setting</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Personal Devices</td><td><b>Enabled</b> lets members install Devices of their own. <b>Max Per Member</b> is how many each may have; 0 is no limit.</td></tr>
-  <tr><td>Archive After Days Offline</td><td>An installed Device offline longer than this is archived. 0 never archives one. Temporary sessions and <b>Appliances</b> are never archived this way.</td></tr>
+  <tr><td>Archive After Days Offline</td><td>An installed Device offline longer than this is archived. 0 never archives one. Temporary sessions and <b>Jump Devices</b> are never archived this way.</td></tr>
 </tbody></table></div>
 <p>Both happen the next time the Devices are listed.</p>
 <p class="perm">Only <b>Owners</b> and <b>Admins</b> can see this tab.</p>
@@ -66,6 +66,10 @@ const DOCS=[
   <tr><td>Local IPs</td><td>The local addresses of the Device.</td></tr>
   <tr><td>Version</td><td>The ViewScale Machine software version.</td></tr>
 </tbody></table></div>
+<h3 id="docs-devices-jump">Jump Devices</h3>
+<p>A Jump Device is a router, switch, NAS or other box with no ViewScale software on it, reached through an installed Device on its network: its <b>Jump Server</b>. It is a Device like any other, with its own Segment and Policy, and starts in its Jump Server's Segment. A <b>Web</b> Jump Device's page is its Screen; an <b>SSH</b> Jump Device's login is its Terminal.</p>
+<p>A Device is offered as a Jump Server only while its Policy's <b>Jump Server</b> setting is not <b>Off</b>. On <b>Prompt</b>, the person at the Jump Server is asked each time.</p>
+<p class="perm">Only <b>Power Users</b> and above can add a Jump Device, from the link under the join code.</p>
 <h3 id="docs-devices-ending">Ending a Device</h3>
 <p>Open the Device's dialog and use one of these buttons:</p>
 <div class="tw"><table><thead><tr><th>Button</th><th>What Happens</th></tr></thead><tbody>
@@ -82,7 +86,7 @@ const DOCS=[
 <p>While this tab is hidden, the screen pauses. A hidden tab with <b>Sound</b> off disconnects after 10 minutes.</p>
 <h3 id="docs-connect-page-terminal">Terminal</h3>
 <p>Press <b>Terminal</b>, under the panels, to use the Device's shell in place of the screen: PowerShell on Windows, bash or sh on Linux. Press <b>Screen</b> to go back.</p>
-<p>There is one shell for the Device, shared by everybody connected to it, agents included: you see what they type, and they see what you type. Joining shows what is already on it. Leaving signs nobody out: the shell keeps running, signed in, until somebody types <code>exit</code>, like a computer left unlocked. <b>Reset</b> ends it for everybody and starts a fresh one; on an SSH Appliance it signs out, and on a Web Appliance it clears the browser's cookies and sign-ins. The Policy's <a href="#docs/policy">Commands</a> setting decides whether you can open it, or whether the person at the computer is asked first, once.</p>
+<p>There is one shell for the Device, shared by everybody connected to it, agents included: you see what they type, and they see what you type. Joining shows what is already on it. Leaving signs nobody out: the shell keeps running, signed in, until somebody types <code>exit</code>, like a computer left unlocked. <b>Reset</b> ends it for everybody and starts a fresh one; on an SSH Jump Device it signs out, and on a Web Jump Device it clears the browser's cookies and sign-ins. The Policy's <a href="#docs/policy">Commands</a> setting decides whether you can open it, or whether the person at the computer is asked first, once.</p>
 <h3 id="docs-connect-page-rail">Panels</h3>
 <div class="tw"><table><thead><tr><th>Panel</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Chat</td><td>Talk to whoever is at the computer.</td></tr>
@@ -129,6 +133,7 @@ const DOCS=[
   <tr><td>Screen Control</td><td>The mouse and keyboard, choosing a screen, and the clipboard. It cannot be higher than <b>Screen View</b>.</td></tr>
   <tr><td>Files</td><td>Browsing, uploading, downloading and deleting files. People only.</td></tr>
   <tr><td>Elevate</td><td>Running the Device as administrator.*</td></tr>
+  <tr><td>Jump Server</td><td>Whether Jump Devices can be added through the Device, and whether it carries connections to them. The Device's own, on the <b>Details</b> tab.</td></tr>
 </tbody></table></div>
 <p class="notes">* For <b>Elevate</b>, <b>Prompt</b> means the person at the computer approves a Windows UAC prompt, every time. <b>Allow</b> also lets you type an administrator's name and password instead.</p>
 <h3 id="docs-policy-prompt">Prompt</h3>

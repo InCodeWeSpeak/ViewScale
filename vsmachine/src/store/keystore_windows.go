@@ -10,7 +10,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// systemRoot holds the installs' config.json, Appliances and log, one folder a
+// systemRoot holds the installs' config.json, Jump Devices and log, one folder a
 // Device; their copies of this program are under ProgramRoot.
 func SystemRoot() string {
 	data := os.Getenv("ProgramData")

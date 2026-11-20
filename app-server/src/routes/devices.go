@@ -42,7 +42,7 @@ type Devices struct {
 func (m *Devices) Register(handle common.Handle) {
 	handle("/api/devices", func(w http.ResponseWriter, r *http.Request) error {
 		if r.Method == http.MethodPost {
-			return m.addRouted(w, r)
+			return m.addJumpDevice(w, r)
 		}
 		return m.list(w, r)
 	})
@@ -250,7 +250,7 @@ func (m *Devices) change(w http.ResponseWriter, r *http.Request) error {
 	// between Segments the same way, and keeps its Policy when it does. Whose
 	// a Device is, is said at Install alone: owner_id is not taken here.
 	installed, _ := row.Get("installed")
-	if routed, _ := row.String("protocol"); installed == int64(0) && routed == "" && b.Has("segment_id") {
+	if jumpDevice, _ := row.String("protocol"); installed == int64(0) && jumpDevice == "" && b.Has("segment_id") {
 		return common.Requires("segment_id on a session", "POST /api/devices/:id/install")
 	}
 	if segment, _ := row.String("segment_id"); segment == "" && b.Has("segment_id") {
@@ -276,8 +276,8 @@ func (m *Devices) change(w http.ResponseWriter, r *http.Request) error {
 		}
 		p.Put("segment_id", *v)
 	}
-	if b.Has("route_id") || b.Has("address") || b.Has("port") || b.Has("protocol") {
-		if err := m.changeRouted(ctx, c, row, b, &p); err != nil {
+	if b.Has("jump_server_id") || b.Has("address") || b.Has("port") || b.Has("protocol") {
+		if err := m.changeJumpDevice(ctx, c, row, b, &p); err != nil {
 			return err
 		}
 	}
@@ -286,13 +286,13 @@ func (m *Devices) change(w http.ResponseWriter, r *http.Request) error {
 	}
 	// A name is unique among the live Devices. A new Policy is offered to
 	// the Device now, a new Segment reaches who is on it, and what carries
-	// an Appliance, before the change and after, hears of it.
+	// a Jump Device, before the change and after, hears of it.
 	err = data.DeviceUpdate(ctx, m.DB, id, p)
 	if err := common.Unique(err, "Device name"); err != nil {
 		return err
 	}
-	route, _ := row.String("route_id")
-	m.Hub.Settle(ctx, id, route)
+	jumpServer, _ := row.String("jump_server_id")
+	m.Hub.Settle(ctx, id, jumpServer)
 	return common.Empty(w)
 }
 
@@ -303,7 +303,7 @@ func personalFull(have, most int64) error {
 }
 
 // delete is deleting a Device for good, an admin's. Connected, it is told
-// it is gone at once, as an archived one is; an Appliance's Routing Device
+// it is gone at once, as an archived one is; a Jump Device's Jump Server
 // hears it is gone.
 func (m *Devices) delete(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
@@ -327,8 +327,8 @@ func (m *Devices) delete(w http.ResponseWriter, r *http.Request) error {
 	if err := data.DeviceDelete(ctx, m.DB, id); err != nil {
 		return err
 	}
-	route, _ := row.String("route_id")
-	m.Hub.Settle(ctx, id, route)
+	jumpServer, _ := row.String("jump_server_id")
+	m.Hub.Settle(ctx, id, jumpServer)
 	return common.Empty(w)
 }
 
@@ -538,11 +538,11 @@ func (c *Connect) open(w http.ResponseWriter, r *http.Request, m *common.Row, er
 	// Who is on it travels with it, and everybody on the Device sees who
 	// else is.
 	who(&open)
-	// An Appliance has nothing of its own to open a channel on: the Device
+	// A Jump Device has nothing of its own to open a channel on: the Device
 	// carrying it opens one, and holds it to this Device's Policy.
 	on := id
-	if route, _ := m.String("route_id"); route != "" {
-		on, open.Routed = route, id
+	if jumpServer, _ := m.String("jump_server_id"); jumpServer != "" {
+		on, open.JumpDevice = jumpServer, id
 	}
 	err = c.Hub.ViewerOn(on, w, r, open, func() { c.written(ctx, id, client, http.StatusSwitchingProtocols) })
 	if err != nil {
@@ -708,9 +708,9 @@ func (c *Connect) Agent(ctx context.Context, caller *common.Caller, w *Window, d
 	if caller.Token == nil || caller.Token.ClientID == "" {
 		return nil, common.ErrSignIn
 	}
-	if routed, err := data.DeviceIsRouted(ctx, c.DB, device); err != nil {
+	if jumpDevice, err := data.DeviceIsJumpDevice(ctx, c.DB, device); err != nil {
 		return nil, err
-	} else if routed {
+	} else if jumpDevice {
 		return nil, common.Requires("This channel", "a person")
 	}
 	h := hold{status: http.StatusInternalServerError}

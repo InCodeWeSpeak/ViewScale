@@ -12,7 +12,7 @@ import (
 // ---- which install this is ----
 //
 // A computer holds any number of Devices, each installed apart from the others: its own copy of this program, its own
-// service, and its own directory of config.json, Appliances and log, all named
+// service, and its own directory of config.json, Jump Devices and log, all named
 // after its Device's ID, which never changes. Which one a copy is comes from
 // the folder it runs from -- <root>/<device>/ -- or from --device, which an
 // install passes to what it starts; a copy that is not installed yet learns it

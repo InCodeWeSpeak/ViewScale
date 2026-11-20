@@ -164,7 +164,7 @@ func (p *Policies) policies(w http.ResponseWriter, r *http.Request) error {
 		}
 		// Editing a level changes the hash, and every Device on the
 		// Policy reads as not holding it until it takes it: each online is
-		// offered it now, and Appliances on it go to their Routing Devices
+		// offered it now, and Jump Devices on it go to their Jump Servers
 		// again. Nothing is written about the Devices.
 		rehash := slices.ContainsFunc(f.Cols, func(c string) bool { return slices.Contains(common.Handed, c) })
 		if err := data.PoliciesUpdate(ctx, p.DB, id, f, check, rehash); err != nil {

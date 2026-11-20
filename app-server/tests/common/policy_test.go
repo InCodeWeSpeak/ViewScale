@@ -14,7 +14,7 @@ func TestHashIsPinned(t *testing.T) {
 		Vals: []any{"pol_abc", "Default Policy", "allow", "prompt", "prompt", "off", "allow", "prompt", "prompt", "off", "prompt", "prompt", "off"},
 	}
 	p := common.PolicyOf(row)
-	if got := common.PolicyHash(p); got != "A4Cfyp1QGTPduqRUC-7qHcwWPyz4ztY1zH5J6A93xyA" {
+	if got := common.PolicyHash(p); got != "wGSfpWTTCBxQ7AePBahzCtFvjxCXGOi_J3xTZ4kg9Dw" {
 		t.Errorf("rules alone: %s", got)
 	}
 }

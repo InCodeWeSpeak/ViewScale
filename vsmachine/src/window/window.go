@@ -587,7 +587,7 @@ func cardTitle(q wire.Question) string {
 		return "Allow remote control?"
 	case wire.KindFiles:
 		return "Share files?"
-	case wire.KindRoute:
+	case wire.KindJumpServer:
 		return "Connect through here?"
 	}
 	return "Allow this?"

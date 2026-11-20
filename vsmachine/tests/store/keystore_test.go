@@ -11,7 +11,7 @@ import (
 
 // Who the Device is and the Policy it holds share its config.json, each
 // written without undoing the other. Forget takes config.json and every
-// Appliance's folder, and leaves the log.
+// Jump Device's folder, and leaves the log.
 func TestConfigHoldsTheDeviceAndForgetLeavesTheLog(t *testing.T) {
 	keys := store.Folder{Dir: t.TempDir()}
 	key := []byte("0123456789abcdef0123456789abcdef")
@@ -39,7 +39,7 @@ func TestConfigHoldsTheDeviceAndForgetLeavesTheLog(t *testing.T) {
 		t.Fatal("saving the Device undid its Policy")
 	}
 
-	os.MkdirAll(filepath.Join(keys.Dir, "appliances", "mch_a", "browser"), 0o700)
+	os.MkdirAll(filepath.Join(keys.Dir, "jump-devices", "mch_a", "browser"), 0o700)
 	os.WriteFile(keys.Path("audit.log"), []byte("Started.\n"), 0o600)
 	if err := keys.Forget(); err != nil {
 		t.Fatal(err)
@@ -47,8 +47,8 @@ func TestConfigHoldsTheDeviceAndForgetLeavesTheLog(t *testing.T) {
 	if keys.Installed() {
 		t.Error("config.json stayed")
 	}
-	if _, err := os.Stat(keys.Path("appliances")); !os.IsNotExist(err) {
-		t.Error("the appliances folder stayed")
+	if _, err := os.Stat(keys.Path("jump-devices")); !os.IsNotExist(err) {
+		t.Error("the jump-devices folder stayed")
 	}
 	if _, err := os.Stat(keys.Path("audit.log")); err != nil {
 		t.Error("the log went")

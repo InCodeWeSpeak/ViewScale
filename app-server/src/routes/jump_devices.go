@@ -9,18 +9,18 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/app-server/src/data"
 )
 
-// routedTarget is where an Appliance answers, as a write gives it.
-type routedTarget struct {
-	route, address, protocol string
-	port                     int64
+// jumpTarget is where a Jump Device answers, as a write gives it.
+type jumpTarget struct {
+	jumpServer, address, protocol string
+	port                          int64
 }
 
-// routedFrom reads a target out of b, on top of what the Device already has.
-func routedFrom(b common.Body, had routedTarget) (routedTarget, error) {
+// jumpTargetFrom reads a target out of b, on top of what the Device already has.
+func jumpTargetFrom(b common.Body, had jumpTarget) (jumpTarget, error) {
 	t := had
 	var err error
-	if b.Has("route_id") {
-		if t.route, err = b.MustText("route_id", 40); err != nil {
+	if b.Has("jump_server_id") {
+		if t.jumpServer, err = b.MustText("jump_server_id", 40); err != nil {
 			return t, err
 		}
 	}
@@ -58,34 +58,34 @@ func routedFrom(b common.Body, had routedTarget) (routedTarget, error) {
 	return t, nil
 }
 
-// checkRoute is whether c may send t through its Device: one c reaches, with
-// the software on it, on a Policy whose Route Appliances is not Off. The Device
+// checkJumpServer is whether c may send t through its Device: one c reaches, with
+// the software on it, on a Policy whose Jump Server is not Off. The Device
 // holds the same level and checks it again as each channel opens, Prompt asking
 // the person at it.
-func (m *Devices) checkRoute(ctx context.Context, c *common.Caller, t routedTarget) (*common.Row, error) {
-	route, err := c.Reached(ctx, m.DB, t.route, true, false)
+func (m *Devices) checkJumpServer(ctx context.Context, c *common.Caller, t jumpTarget) (*common.Row, error) {
+	jumpServer, err := c.Reached(ctx, m.DB, t.jumpServer, true, false)
 	if err != nil {
 		return nil, err
 	}
-	installed, _ := route.Get("installed")
-	carried, _ := route.String("protocol")
+	installed, _ := jumpServer.Get("installed")
+	carried, _ := jumpServer.String("protocol")
 	if installed == nil || installed == int64(0) || installed == false || carried != "" {
-		return nil, common.Requires("route_id", "an installed Device")
+		return nil, common.Requires("jump_server_id", "an installed Device")
 	}
-	routes, err := data.DeviceRoutes(ctx, m.DB, t.route)
+	isJumpServer, err := data.DeviceIsJumpServer(ctx, m.DB, t.jumpServer)
 	if err != nil {
 		return nil, err
 	}
-	if !routes {
-		return nil, common.PolicyForbids("route", "off")
+	if !isJumpServer {
+		return nil, common.PolicyForbids("jump_server", "off")
 	}
-	return route, nil
+	return jumpServer, nil
 }
 
-// addRouted is adding an Appliance. It starts in the Segment of the Device
+// addJumpDevice is adding a Jump Device. It starts in the Segment of the Device
 // carrying it, nobody's own, on the Policy named, one the caller is given, or
 // else on the carrying Device's, and is an ordinary row from then on.
-func (m *Devices) addRouted(w http.ResponseWriter, r *http.Request) error {
+func (m *Devices) addJumpDevice(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	c, err := common.Require(ctx, m.DB, r, common.Power)
 	if err != nil {
@@ -99,22 +99,22 @@ func (m *Devices) addRouted(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	for _, field := range []string{"route_id", "address", "protocol"} {
+	for _, field := range []string{"jump_server_id", "address", "protocol"} {
 		if !b.Has(field) {
 			return common.Required(field)
 		}
 	}
-	t, err := routedFrom(b, routedTarget{})
+	t, err := jumpTargetFrom(b, jumpTarget{})
 	if err != nil {
 		return err
 	}
-	route, err := m.checkRoute(ctx, c, t)
+	jumpServer, err := m.checkJumpServer(ctx, c, t)
 	if err != nil {
 		return err
 	}
 	id := common.NewID("mch")
-	segment, _ := route.Get("segment_id")
-	policy, _ := route.Get("policy_id")
+	segment, _ := jumpServer.Get("segment_id")
+	policy, _ := jumpServer.Get("policy_id")
 	named, _, err := common.Ref(ctx, m.DB, b, "policy_id", common.Optional)
 	if err != nil {
 		return err
@@ -125,8 +125,8 @@ func (m *Devices) addRouted(w http.ResponseWriter, r *http.Request) error {
 		}
 		policy = *named
 	}
-	err = data.DeviceRoutedCreate(ctx, m.DB, data.DeviceRoutedNew{
-		ID: id, Name: name, Route: t.route, Address: t.address, Port: t.port, Protocol: t.protocol,
+	err = data.DeviceJumpDeviceCreate(ctx, m.DB, data.DeviceJumpDeviceNew{
+		ID: id, Name: name, JumpServer: t.jumpServer, Address: t.address, Port: t.port, Protocol: t.protocol,
 		Segment: segment, Policy: policy, CreatedAt: common.Now(),
 	})
 	if err := common.Unique(err, "Device name"); err != nil {
@@ -136,29 +136,29 @@ func (m *Devices) addRouted(w http.ResponseWriter, r *http.Request) error {
 	return common.JSON(w, http.StatusCreated, map[string]any{"id": id})
 }
 
-// changeRouted is a write to where an Appliance answers, put on p.
-func (m *Devices) changeRouted(ctx context.Context, c *common.Caller, row *common.Row, b common.Body, p *common.Patch) error {
-	var had routedTarget
-	had.route, _ = row.String("route_id")
+// changeJumpDevice is a write to where a Jump Device answers, put on p.
+func (m *Devices) changeJumpDevice(ctx context.Context, c *common.Caller, row *common.Row, b common.Body, p *common.Patch) error {
+	var had jumpTarget
+	had.jumpServer, _ = row.String("jump_server_id")
 	had.address, _ = row.String("address")
 	had.protocol, _ = row.String("protocol")
 	if v, _ := row.Get("port"); v != nil {
 		had.port, _ = v.(int64)
 	}
 	if had.protocol == "" {
-		return common.InState("Device", "not an Appliance")
+		return common.InState("Device", "not a Jump Device")
 	}
-	t, err := routedFrom(b, had)
+	t, err := jumpTargetFrom(b, had)
 	if err != nil {
 		return err
 	}
-	if _, err := m.checkRoute(ctx, c, t); err != nil {
+	if _, err := m.checkJumpServer(ctx, c, t); err != nil {
 		return err
 	}
-	p.Put("route_id", t.route)
+	p.Put("jump_server_id", t.jumpServer)
 	// What the Policy held for it is, is the carrying Device's to say: one
 	// carried by another holds nothing yet.
-	if t.route != had.route {
+	if t.jumpServer != had.jumpServer {
 		p.Put("policy_hash", nil)
 	}
 	p.Put("address", t.address)

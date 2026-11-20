@@ -17,13 +17,13 @@ import (
 	"time"
 )
 
-// ConfigFile is the file's name: the Device's in its folder, and each Appliance's in
+// ConfigFile is the file's name: the Device's in its folder, and each Jump Device's in
 // its own.
 const ConfigFile = "config.json"
 
-// AppliancesFolder is the folder beside the Device's config.json that holds a
-// folder for each Appliance it routes, and each its own config.json.
-const AppliancesFolder = "appliances"
+// JumpDevicesFolder is the folder beside the Device's config.json that holds a
+// folder for each Jump Device it is the Jump Server for, and each its own config.json.
+const JumpDevicesFolder = "jump-devices"
 
 // Read decodes the JSON object at path into v. Fields v does not have are
 // someone else's and are left alone.

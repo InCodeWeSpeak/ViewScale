@@ -57,7 +57,7 @@ Each device keeps its own folder: `/var/lib/viewscale/<id>/` on Linux, `%Program
 | Path | What |
 | --- | --- |
 | `config.json` | The device: app server, ID, its private key, the server's public key, its Policy and the Policy updates switch. |
-| `appliances/<id>/` | Each appliance it routes: its settings, Policy, SSH host key and browser data. |
+| `jump-devices/<id>/` | Each Jump Device it is the Jump Server for: its settings, Policy, SSH host key and browser data. |
 | `audit.log` | What was done on the device. Uninstalling removes the rest and keeps this. |
 
 ## Deployment Examples

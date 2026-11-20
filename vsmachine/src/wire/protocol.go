@@ -1,9 +1,9 @@
 package wire
 
 import (
-	"github.com/pion/webrtc/v4"
 	"encoding/json"
 	"errors"
+	"github.com/pion/webrtc/v4"
 	"slices"
 )
 
@@ -38,7 +38,7 @@ const (
 	KindScreenControl Kind = "screen_control"
 	KindFiles         Kind = "files"
 	KindElevate       Kind = "elevate"
-	KindRoute         Kind = "route"
+	KindJumpServer    Kind = "jump_server"
 )
 
 // How an ask to elevate is made: a UAC prompt at the computer, or an
@@ -71,16 +71,16 @@ type PolicyForDevice struct {
 	// computer; allow is that, or an administrator's own name and password.
 	PersonElevate Level `json:"person_elevate"`
 	AgentElevate  Level `json:"agent_elevate"`
-	// Whether this Device carries connections to Appliances at all, and
+	// Whether this Device carries connections to Jump Devices at all, and
 	// so whether one can be added through it. The Device's own, not an
 	// audience's.
-	Route Level `json:"route"`
+	JumpServer Level `json:"jump_server"`
 }
 
-// RoutedDevice is one Device this one reaches for others, held to its own
+// JumpDevice is one Device this one reaches for others, held to its own
 // Policy, which is kept under the hash it was offered with, as this Device's
 // own is.
-type RoutedDevice struct {
+type JumpDevice struct {
 	ID       string          `json:"id"`
 	Name     string          `json:"name"`
 	Address  string          `json:"address"`
@@ -90,21 +90,21 @@ type RoutedDevice struct {
 	Hash     string          `json:"hash"`
 }
 
-// routed.set: every Device this one carries, on connect and at each change.
-type RoutedSetParams struct {
-	Devices []RoutedDevice `json:"devices"`
+// jump_devices.set: every Device this one carries, on connect and at each change.
+type JumpDevicesSetParams struct {
+	Devices []JumpDevice `json:"devices"`
 }
 
-// routed.state: which ports answered.
-type RoutedStateParams struct {
+// jump_devices.state: which ports answered.
+type JumpDevicesStateParams struct {
 	Online  []string `json:"online"`
 	Offline []string `json:"offline"`
 }
 
 // session.open: the channel joins the session everybody on it shares, the
-// Terminal on a Device or an Appliance's page or login. Sealed, like
+// Terminal on a Device or a Jump Device's page or login. Sealed, like
 // everything on a person's channel. The user, password and key sign in to an
-// SSH Appliance not signed in yet, are used once and not kept.
+// SSH Jump Device not signed in yet, are used once and not kept.
 type SessionOpenParams struct {
 	User     string `json:"user"`
 	Password string `json:"password"`
@@ -299,9 +299,9 @@ type PolicyStateParams struct {
 	Hash           *string `json:"hash"`
 	AcceptsUpdates bool    `json:"accepts_updates"`
 	Compliant      bool    `json:"compliant"`
-	// Appliances is the hash of the Policy held for each Appliance this
-	// Device routes, by its id: taken or kept by the same switch.
-	Appliances map[string]string `json:"appliances"`
+	// Jump Devices is the hash of the Policy held for each Jump Device this
+	// Device is the Jump Server for, by its id: taken or kept by the same switch.
+	JumpDevices map[string]string `json:"jump_devices"`
 }
 
 // A client's one channel: who it is and its key, and nothing about what it
@@ -320,8 +320,8 @@ type ChannelOpenParams struct {
 	// The ICE servers the app server handed this end for the channel, which its
 	// direct path is answered with: STUN. None for an agent's.
 	ICEServers []ICEServer `json:"ice_servers,omitempty"`
-	// The Appliance it is for, when it is not for this Device.
-	Routed string `json:"routed,omitempty"`
+	// The Jump Device it is for, when it is not for this Device.
+	JumpDevice string `json:"jump_device,omitempty"`
 }
 
 // One client on this Device, as everybody on it is told.
@@ -360,7 +360,7 @@ type SoundAskParams struct {
 // by asking again: this Device switched the sound off, or has none.
 type SoundStoppedParams struct {
 	Why
-	Final  bool   `json:"final,omitempty"`
+	Final bool `json:"final,omitempty"`
 }
 
 // device.elevate answered: administrator rights given. Also device.elevated,
@@ -449,7 +449,7 @@ type ScreenControlParams struct {
 type ScreenStartParams struct {
 	FPS     int `json:"fps,omitempty"`
 	Quality int `json:"quality,omitempty"`
-	// A Web Appliance's page is the size of the space it is shown in; a
+	// A Web Jump Device's page is the size of the space it is shown in; a
 	// desktop is the size it is, and ignores these.
 	Width  int `json:"width,omitempty"`
 	Height int `json:"height,omitempty"`
@@ -480,7 +480,7 @@ type ScreenSecureParams struct {
 // answer by asking again: this Device switched the screen off.
 type ScreenStoppedParams struct {
 	Why
-	Final  bool   `json:"final,omitempty"`
+	Final bool `json:"final,omitempty"`
 }
 
 // ---- files ----
@@ -693,7 +693,6 @@ type ChatSaidParams struct {
 	Message *ChatMessage `json:"message,omitempty"`
 }
 
-
 // Size is what a message holds while it waits.
 // IsCall is whether m is a call, to be answered: it has an id, and not null.
 func (m ChannelMessage) IsCall() bool { return len(m.ID) > 0 && string(m.ID) != "null" }
@@ -790,8 +789,8 @@ func (p *PolicyForDevice) Level(a Audience, k Kind) Level {
 		l = p.PersonFiles
 	case KindElevate:
 		l = pair[Level]{p.PersonElevate, p.AgentElevate}.of(a)
-	case KindRoute:
-		l = p.Route
+	case KindJumpServer:
+		l = p.JumpServer
 	}
 	switch l {
 	case LevelPrompt, LevelAllow:
@@ -835,9 +834,9 @@ type Question struct {
 	Name string `json:"name,omitempty"`
 	// The command, exactly as it would run; empty for anything else.
 	Command string `json:"command,omitempty"`
-	// The Appliance to be reached through this computer, by name; empty
+	// The Jump Device to be reached through this computer, by name; empty
 	// for anything else.
-	Routed string `json:"routed,omitempty"`
+	JumpDevice string `json:"jump_device,omitempty"`
 	// The answers offered, in the order they are drawn: Deny first, always.
 	Offers []Choice `json:"offers"`
 }

@@ -28,11 +28,11 @@ type Asker interface {
 
 // Caller is who asks: its audience, how the person at the computer reads it
 // (Who, with its address; Name, its name alone), how the log names it, the
-// Appliance it is for, and when it has gone.
+// Jump Device it is for, and when it has gone.
 type Caller struct {
 	Audience       wire.Audience
 	Who, Name, Log string
-	Routed         string
+	JumpDevice     string
 	Gone           <-chan struct{}
 }
 
@@ -238,8 +238,8 @@ func (g *Gate) Check(c Caller, k wire.Kind, waiting func()) error {
 			if k == wire.KindScreenView || k == wire.KindScreenControl {
 				q.Offers = g.Offers(c.Audience, k)
 			}
-			if k == wire.KindRoute {
-				q.Routed = c.Routed
+			if k == wire.KindJumpServer {
+				q.JumpDevice = c.JumpDevice
 			}
 			return q
 		})
@@ -294,21 +294,21 @@ var what = map[wire.Kind]string{
 	wire.KindScreenView:    "Screen",
 	wire.KindScreenControl: "Control",
 	wire.KindFiles:         "Files",
-	wire.KindRoute:         "Appliance",
+	wire.KindJumpServer:    "Jump Device",
 }
 
-// Appliance is a level on an Appliance's own Policy. There is nobody at a
+// JumpDevice is a level on a Jump Device's own Policy. There is nobody at a
 // switch to ask, so what would ask is off.
-func Appliance(r *wire.RoutedDevice, a wire.Audience, k wire.Kind) wire.Level {
+func JumpDevice(r *wire.JumpDevice, a wire.Audience, k wire.Kind) wire.Level {
 	if r.Policy.Level(a, k) == wire.LevelAllow {
 		return wire.LevelAllow
 	}
 	return wire.LevelOff
 }
 
-// ApplianceKind is the setting an Appliance's protocol is held to: a page is
+// JumpDeviceKind is the setting a Jump Device's protocol is held to: a page is
 // the screen, driven; anything else is commands.
-func ApplianceKind(protocol string) wire.Kind {
+func JumpDeviceKind(protocol string) wire.Kind {
 	if protocol == "web" {
 		return wire.KindScreenControl
 	}

@@ -16,14 +16,14 @@ func (f PolicyFile) Level(a wire.Audience, k wire.Kind) wire.Level { return f.Po
 // PolicyFile is the Policy's part of the Device's config.json: what the app server
 // handed over, and the one switch this Device has over it. The Device never
 // narrows or widens the Policy itself; it only decides whether a new one is
-// taken. The switch holds every Appliance's Policy too (package appliance).
+// taken. The switch holds every Jump Device's Policy too (package jumpdevice).
 type PolicyFile struct {
 	Policy *wire.PolicyForDevice `json:"policy"`
 	Hash   string                `json:"hash"`
 	// The hash of the Policy the app server last offered, taken or not: whether this
 	// Device holds what it is assigned is compared here, against it.
 	Offered string `json:"offered,omitempty"`
-	// Off keeps the Policies held now, this Device's and each Appliance's,
+	// Off keeps the Policies held now, this Device's and each Jump Device's,
 	// whatever is edited elsewhere, until somebody at the computer gets the
 	// new ones.
 	AcceptsUpdates bool `json:"accepts_updates"`

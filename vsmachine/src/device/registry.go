@@ -86,14 +86,14 @@ func (d *Daemon) channels() []*Channel {
 	return out
 }
 
-// chatChannels is every client connected to this Device, not an Appliance,
+// chatChannels is every client connected to this Device, not a Jump Device,
 // so a line said at this computer reaches all of them and a line said by one
 // reaches the others.
 func (d *Daemon) chatChannels() []*Channel {
 	open := d.channels()
 	out := open[:0]
 	for _, c := range open {
-		if c.Routed == nil {
+		if c.JumpDevice == nil {
 			out = append(out, c)
 		}
 	}

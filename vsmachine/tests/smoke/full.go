@@ -57,7 +57,7 @@ func (x *target) run() {
 	x.policy()
 	x.mcp()
 	x.guests()
-	x.appliances()
+	x.jumpDevices()
 	x.network()
 	if x.v.windows() {
 		x.windowsScreens()
@@ -729,28 +729,28 @@ func (x *target) guests() {
 	})
 }
 
-// ---- Appliances ----
+// ---- Jump Devices ----
 
-func (x *target) appliances() {
-	const group = "Appliances"
-	why := "lab: no appliance-host"
+func (x *target) jumpDevices() {
+	const group = "Jump Devices"
+	why := "lab: no jump-device-host"
 	for _, v := range x.lab.VMs {
-		if v.has("appliance-host") {
+		if v.has("jump-device-host") {
 			why = ""
 		}
 	}
 	names := []string{
 		"SSH: the host key is pinned, and a changed key is refused",
 		"Web: a sign-in is kept between openings, and Reset clears it",
-		"an Appliance's Policy is frozen with updates off",
+		"a Jump Device's Policy is frozen with updates off",
 	}
 	if why != "" {
 		x.t.skipAll(group, why, names...)
 		return
 	}
-	// An appliance-host in the lab file is not one yet: its SSH box and web UI
+	// A jump-device-host in the lab file is not one yet: its SSH box and web UI
 	// containers are still to be set up, and these checks with them.
-	x.t.skipAll(group, "lab: the appliance-host's SSH box and web UI are not set up", names...)
+	x.t.skipAll(group, "lab: the jump-device-host's SSH box and web UI are not set up", names...)
 }
 
 // ---- Network ----

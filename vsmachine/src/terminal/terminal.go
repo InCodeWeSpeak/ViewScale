@@ -1,7 +1,7 @@
 // Package terminal is the shared sessions on this Device and each channel's
 // place on one. A channel on this Device opens its Terminal: the one shell
 // this Device keeps, shared by everybody on it, people and agents, as the
-// screen is. A channel for an Appliance opens the Appliance: its one SSH
+// screen is. A channel for a Jump Device opens the Jump Device: its one SSH
 // login, or its one page. Whoever opens one joins what runs, sees what it
 // shows now and from then on, and types into it. A shell and an SSH login go
 // on with nobody on them, signed in, until somebody signs out, as a computer
@@ -14,41 +14,41 @@ import (
 	"os"
 	"sync"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/appliance"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/gate"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/jumpdevice"
 )
 
 // Terminal is every shared session on this Device, by key: this Device's own
-// shell, and each Appliance's by its id.
+// shell, and each Jump Device's by its id.
 type Terminal struct {
-	// appliances keeps the host key each SSH login showed and each page's
+	// jumpDevices keeps the host key each SSH login showed and each page's
 	// profile, and chat is the log a line typed by an agent is noted in.
-	appliances Appliances
-	chat       *chat.Log
+	jumpDevices JumpDevices
+	chat        *chat.Log
 
 	mu   sync.Mutex
 	hubs map[string]*Hub
 }
 
-// Appliances is what an Appliance's session keeps between openings, in the
-// Appliance's own folder (package appliance).
-type Appliances interface {
-	appliance.HostKeys
-	// Browser is where a Web Appliance's browser keeps what it signs in with.
+// JumpDevices is what a Jump Device's session keeps between openings, in the
+// Jump Device's own folder (package jumpdevice).
+type JumpDevices interface {
+	jumpdevice.HostKeys
+	// Browser is where a Web Jump Device's browser keeps what it signs in with.
 	Browser(id string) string
 }
 
-func New(appliances Appliances, chat *chat.Log) *Terminal {
-	return &Terminal{appliances: appliances, chat: chat, hubs: map[string]*Hub{}}
+func New(jumpDevices JumpDevices, chat *chat.Log) *Terminal {
+	return &Terminal{jumpDevices: jumpDevices, chat: chat, hubs: map[string]*Hub{}}
 }
 
 // shellHub is the key of this Device's own shell among the hubs.
 const shellHub = ""
 
-// hub is the shared session for key: this Device's shell, or an Appliance's.
+// hub is the shared session for key: this Device's shell, or a Jump Device's.
 func (t *Terminal) hub(key string, pictures bool) *Hub {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -60,7 +60,7 @@ func (t *Terminal) hub(key string, pictures bool) *Hub {
 	return h
 }
 
-// Forget ends an Appliance's session for good: it is gone from this Device,
+// Forget ends a Jump Device's session for good: it is gone from this Device,
 // or moved to another, so what its page signed in with goes too.
 func (t *Terminal) Forget(id string) {
 	t.mu.Lock()
@@ -70,17 +70,17 @@ func (t *Terminal) Forget(id string) {
 	if h != nil {
 		h.Close(wire.ErrDisconnected)
 	}
-	os.RemoveAll(t.appliances.Browser(id))
+	os.RemoveAll(t.jumpDevices.Browser(id))
 }
 
 // Line is one channel's place on a session: the session it is on, and
 // whether one is being opened for it.
 type Line struct {
-	t        *Terminal
-	client   wire.Client
-	routed   *wire.RoutedDevice
-	audience wire.Audience
-	sealed   bool
+	t          *Terminal
+	client     wire.Client
+	jumpDevice *wire.JumpDevice
+	audience   wire.Audience
+	sealed     bool
 
 	mu      sync.Mutex
 	session *Hub
@@ -89,28 +89,28 @@ type Line struct {
 }
 
 // Line is a channel's place, on nothing yet: for this Device, or for the
-// Appliance routed, nil for none. Only a sealed channel opens a session.
-func (t *Terminal) Line(client wire.Client, routed *wire.RoutedDevice, audience wire.Audience, sealed bool) *Line {
-	return &Line{t: t, client: client, routed: routed, audience: audience, sealed: sealed}
+// Jump Device it is for, nil for none. Only a sealed channel opens a session.
+func (t *Terminal) Line(client wire.Client, jumpDevice *wire.JumpDevice, audience wire.Audience, sealed bool) *Line {
+	return &Line{t: t, client: client, jumpDevice: jumpDevice, audience: audience, sealed: sealed}
 }
 
 // Open joins the channel to its terminal: this Device's Terminal, or an SSH
-// Appliance's login. A Web Appliance's page is watched on the Screen instead
+// Jump Device's login. A Web Jump Device's page is watched on the Screen instead
 // (OpenPage).
 func (l *Line) Open(p wire.SessionOpenParams, reply wire.Reply) {
-	if r := l.routed; r != nil && r.Protocol == "web" {
-		reply(nil, wire.RefusedBy(wire.FeatureUnavailable("not_terminal", "Terminal", "Appliance protocol is web")))
+	if r := l.jumpDevice; r != nil && r.Protocol == "web" {
+		reply(nil, wire.RefusedBy(wire.FeatureUnavailable("not_terminal", "Terminal", "Jump Device protocol is web")))
 		return
 	}
 	l.join(p, wire.FrameSession, func(err error) { reply(nil, err) })
 }
 
-// OpenPage is the Screen started on a Web Appliance: the channel joins its
+// OpenPage is the Screen started on a Web Jump Device: the channel joins its
 // one page as the Screen joins a desktop, the page sized to the space it is
 // shown in.
 func (l *Line) OpenPage(width, height int, done func(error)) {
-	if l.routed == nil || l.routed.Protocol != "web" {
-		done(wire.RefusedBy(wire.FeatureUnavailable("not_page", "Screen", "not a Web Appliance")))
+	if l.jumpDevice == nil || l.jumpDevice.Protocol != "web" {
+		done(wire.RefusedBy(wire.FeatureUnavailable("not_page", "Screen", "not a Web Jump Device")))
 		return
 	}
 	l.join(wire.SessionOpenParams{Cols: width, Rows: height}, wire.FramePicture, done)
@@ -118,8 +118,8 @@ func (l *Line) OpenPage(width, height int, done func(error)) {
 
 // join joins the channel to its session, starting it when none runs, and
 // sends what it shows as frames of kind. On this Device it is the Terminal,
-// held to Commands before it arrives here. On an Appliance it is the
-// Appliance's own level; an SSH login that is not running yet needs a user to
+// held to Commands before it arrives here. On a Jump Device it is the
+// Jump Device's own level; an SSH login that is not running yet needs a user to
 // sign in as.
 func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
 	refuse := func(why error) { done(wire.RefusedBy(why)) }
@@ -143,8 +143,8 @@ func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
 	var h *Hub
 	var start Start
 	what := "Terminal"
-	if r := l.routed; r != nil {
-		if k := gate.ApplianceKind(r.Protocol); gate.Appliance(r, l.audience, k) != wire.LevelAllow {
+	if r := l.jumpDevice; r != nil {
+		if k := gate.JumpDeviceKind(r.Protocol); gate.JumpDevice(r, l.audience, k) != wire.LevelAllow {
 			l.opened(nil)
 			refuse(wire.Forbidden(l.audience, k, r.Policy.Level(l.audience, k)))
 			return
@@ -155,10 +155,10 @@ func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
 			refuse(wire.Required(wire.CodeSignIn, "user"))
 			return
 		}
-		target := appliance.Target{ID: r.ID, Protocol: r.Protocol, Address: r.Address, Port: r.Port,
-			User: p.User, Password: p.Password, Key: p.Key, Cols: p.Cols, Rows: p.Rows, Browser: l.t.appliances.Browser(r.ID)}
+		target := jumpdevice.Target{ID: r.ID, Protocol: r.Protocol, Address: r.Address, Port: r.Port,
+			User: p.User, Password: p.Password, Key: p.Key, Cols: p.Cols, Rows: p.Rows, Browser: l.t.jumpDevices.Browser(r.ID)}
 		start = func(out func([]byte), gone func(error)) (Session, error) {
-			return appliance.Open(target, l.t.appliances, out, gone)
+			return jumpdevice.Open(target, l.t.jumpDevices, out, gone)
 		}
 	} else {
 		h, start = l.t.hub(shellHub, false), Shell()
@@ -231,7 +231,7 @@ func (l *Line) ended(h *Hub, why error) {
 // the Screen as a screen stopped, waiting for play; a terminal as
 // session.closed.
 func (l *Line) closedSaid(why error) (string, any) {
-	if l.routed != nil && l.routed.Protocol == "web" {
+	if l.jumpDevice != nil && l.jumpDevice.Protocol == "web" {
 		return "screen.stopped", wire.ScreenStoppedParams{Why: wire.WhyOf(why), Final: true}
 	}
 	return "session.closed", wire.SessionClosedParams{Why: wire.WhyOf(why)}
@@ -288,29 +288,29 @@ func (l *Line) Reset() (any, error) {
 		return nil, wire.RefusedBy(wire.InState("not_connected", "Session", "not open"))
 	}
 	what := "the Terminal"
-	if l.routed != nil {
-		what = l.routed.Name
+	if l.jumpDevice != nil {
+		what = l.jumpDevice.Name
 	}
 	h.Close(wire.InState("reset", "Session", "reset"))
-	if r := l.routed; r != nil && r.Protocol == "web" {
-		os.RemoveAll(l.t.appliances.Browser(r.ID))
+	if r := l.jumpDevice; r != nil && r.Protocol == "web" {
+		os.RemoveAll(l.t.jumpDevices.Browser(r.ID))
 	}
 	audit.Line(l.client.Who(), "Reset "+what+".")
 	return nil, nil
 }
 
-// Page is what a Web Appliance's page does for the Screen beyond showing.
+// Page is what a Web Jump Device's page does for the Screen beyond showing.
 type Page interface {
 	Pointer() input.Injector
 	Selected() (string, error)
 	Paste(text string)
 }
 
-// Page is the page this channel is on, while its Appliance still allows it;
+// Page is the page this channel is on, while its Jump Device still allows it;
 // nil for none.
 func (l *Line) Page() Page {
 	h := l.now()
-	if h == nil || l.routed == nil || gate.Appliance(l.routed, l.audience, gate.ApplianceKind(l.routed.Protocol)) != wire.LevelAllow {
+	if h == nil || l.jumpDevice == nil || gate.JumpDevice(l.jumpDevice, l.audience, gate.JumpDeviceKind(l.jumpDevice.Protocol)) != wire.LevelAllow {
 		return nil
 	}
 	p, _ := h.Session().(Page)

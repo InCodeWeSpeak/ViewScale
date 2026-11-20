@@ -1,4 +1,4 @@
-package appliance_test
+package jumpdevice_test
 
 import (
 	"os/exec"
@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/appliance"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/jumpdevice"
 )
 
-// A browser an earlier build left running holds its Appliance's profile, and
+// A browser an earlier build left running holds its Jump Device's profile, and
 // every browser started on it after hands its page over and exits. Before a
 // launch, whatever still names the profile is ended.
 func TestLeftoverHoldingTheProfileIsEnded(t *testing.T) {
@@ -30,7 +30,7 @@ func TestLeftoverHoldingTheProfileIsEnded(t *testing.T) {
 		close(ended)
 	}()
 	t.Cleanup(func() { left.Process.Kill() })
-	appliance.EndLeftovers(profile)
+	jumpdevice.EndLeftovers(profile)
 	select {
 	case <-ended:
 	case <-time.After(20 * time.Second):

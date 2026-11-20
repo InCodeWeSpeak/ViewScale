@@ -75,10 +75,10 @@ type Channel struct {
 	// This channel at the Screen, and its files.
 	seat  *viewing.Seat
 	Files *files.Transfers
-	// The Appliance this channel is for, nil for this Device, and its place
-	// on the shared session, the Terminal or the Appliance's.
-	Routed *wire.RoutedDevice
-	line   *terminal.Line
+	// The Jump Device this channel is for, nil for this Device, and its place
+	// on the shared session, the Terminal or the Jump Device's.
+	JumpDevice *wire.JumpDevice
+	line       *terminal.Line
 	// This channel in the chat.
 	party *chat.Party
 }
@@ -117,17 +117,17 @@ func (d *Daemon) OpenChannel(p wire.ChannelOpenParams) (*wire.ChannelOpenOk, err
 	if keys == nil && p.Audience != wire.AudienceAgent {
 		return nil, wire.RefusedBy(wire.Required("no_viewer_key", "viewer_key"))
 	}
-	var routed *wire.RoutedDevice
-	if p.Routed != "" {
+	var jumpDevice *wire.JumpDevice
+	if p.JumpDevice != "" {
 		var err error
-		if routed, err = d.appliances.For(p.Routed); err != nil {
+		if jumpDevice, err = d.jumpDevices.For(p.JumpDevice); err != nil {
 			return nil, err
 		}
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	c := &Channel{
-		Routed: routed,
-		Daemon: d, ChannelID: p.ChannelID, Audience: p.Audience, who: p.Who, email: p.Email, userID: p.UserID, client: p.Client,
+		JumpDevice: jumpDevice,
+		Daemon:     d, ChannelID: p.ChannelID, Audience: p.Audience, who: p.Who, email: p.Email, userID: p.UserID, client: p.Client,
 		Keys: keys, Ice: p.ICEServers, Ctx: ctx, Stop: stop, Allow: lanes.NewAllowance(),
 		Inbox: lanes.NewQueue[Inbound](),
 	}
@@ -161,12 +161,12 @@ func (d *Daemon) OpenChannel(p wire.ChannelOpenParams) (*wire.ChannelOpenOk, err
 	d.peopleChanged()
 	d.elevate.Announce(c.elevateCaller(), c.Say)
 
-	if routed != nil {
+	if jumpDevice != nil {
 		return &wire.ChannelOpenOk{
 			ChannelID: p.ChannelID, Sealed: keys != nil, DeviceKey: deviceKey,
-			Commands: gate.Appliance(routed, p.Audience, wire.KindCommands),
-			View:     gate.Appliance(routed, p.Audience, wire.KindScreenView),
-			Control:  gate.Appliance(routed, p.Audience, wire.KindScreenControl),
+			Commands: gate.JumpDevice(jumpDevice, p.Audience, wire.KindCommands),
+			View:     gate.JumpDevice(jumpDevice, p.Audience, wire.KindScreenView),
+			Control:  gate.JumpDevice(jumpDevice, p.Audience, wire.KindScreenControl),
 			Files:    wire.LevelOff, Elevate: wire.LevelOff,
 		}, nil
 	}
@@ -191,10 +191,10 @@ func (d *Daemon) OpenChannel(p wire.ChannelOpenParams) (*wire.ChannelOpenOk, err
 func (d *Daemon) Prepare(c *Channel) *Channel {
 	c.Daemon = d
 	sealed := c.Keys != nil
-	c.line = d.terminal.Line(c, c.Routed, c.Audience, sealed)
-	// An Appliance's Screen is its page, which its place on the session holds.
+	c.line = d.terminal.Line(c, c.JumpDevice, c.Audience, sealed)
+	// A Jump Device's Screen is its page, which its place on the session holds.
 	var page viewing.OnPage
-	if c.Routed != nil {
+	if c.JumpDevice != nil {
 		page = onPage{c.line}
 	}
 	c.seat = d.screen.Seat(c, c.Audience, sealed, page)
@@ -217,7 +217,7 @@ func (d *Daemon) Prepare(c *Channel) *Channel {
 	return c
 }
 
-// onPage is a channel's place on an Appliance's page, as the Screen uses it.
+// onPage is a channel's place on a Jump Device's page, as the Screen uses it.
 type onPage struct{ line *terminal.Line }
 
 func (p onPage) Open(width, height int, done func(error)) { p.line.OpenPage(width, height, done) }
@@ -244,14 +244,14 @@ func (p onPage) Page() viewing.Page {
 // question on, once this channel has its place.
 func (d *Daemon) admit(c *Channel) (func(), error) {
 	none := func() {}
-	if c.Routed != nil {
-		if gate.Appliance(c.Routed, c.Audience, wire.KindConnect) != wire.LevelAllow {
+	if c.JumpDevice != nil {
+		if gate.JumpDevice(c.JumpDevice, c.Audience, wire.KindConnect) != wire.LevelAllow {
 			audit.System("Connection refused: " + c.logWho() + " (not allowed)")
-			return nil, wire.RefusedBy(wire.Forbidden(c.Audience, wire.KindConnect, c.Routed.Policy.Level(c.Audience, wire.KindConnect)))
+			return nil, wire.RefusedBy(wire.Forbidden(c.Audience, wire.KindConnect, c.JumpDevice.Policy.Level(c.Audience, wire.KindConnect)))
 		}
-		// This Device's own Route Appliances: whether it carries the connection at all,
+		// This Device's own Jump Server: whether it carries the connection at all,
 		// asked of the person at it on Prompt.
-		if why := d.Approval(c, wire.KindRoute, func() {
+		if why := d.Approval(c, wire.KindJumpServer, func() {
 			d.send(wire.Notify("channel.waiting", wire.ChannelWaitingParams{ChannelID: c.ChannelID}))
 		}); why != nil {
 			audit.System("Connection refused: " + c.logWho() + " (" + why.Error() + ")")
@@ -361,7 +361,7 @@ func (d *Daemon) Heard(c *Channel, payload []byte) {
 	in, priority := Inbound{Kind: payload[0]}, priorityBulk
 	switch in.Kind {
 	case wire.FrameFile:
-		if c.Routed != nil {
+		if c.JumpDevice != nil {
 			return
 		}
 		in.Body = payload[1:]
@@ -547,14 +547,14 @@ var errUnsealed = wire.Failed("unsealed", "Frame decryption", "")
 
 // channelSaid is a message from a client, taken from its queue, once the
 // setting it needs allows it. One left over from a channel that has closed is
-// dropped. A channel for an Appliance is held to the Appliance's own Policy
+// dropped. A channel for a Jump Device is held to the Jump Device's own Policy
 // where it is used instead.
 func (d *Daemon) channelSaid(c *Channel, m wire.ChannelMessage) {
 	method := channelMethod(c, m.Method)
 	if method == nil || c.Ctx.Err() != nil {
 		return
 	}
-	if k := method.needs(m.Params); k != "" && c.Routed == nil && !d.allowedOn(c, m, k) {
+	if k := method.needs(m.Params); k != "" && c.JumpDevice == nil && !d.allowedOn(c, m, k) {
 		return
 	}
 	method.channel(d, c, m)

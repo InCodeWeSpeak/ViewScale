@@ -11,7 +11,7 @@ import (
 //
 // Every method a caller may use is one entry: its priority on a channel, and
 // what is done with it for each caller that may use it -- a person or a
-// script on a sealed channel, a channel for an Appliance, an agent in an ask.
+// script on a sealed channel, a channel for a Jump Device, an agent in an ask.
 // A method with no handler for a caller is not that caller's, and is answered
 // so where it arrives. Nothing on a channel is ever one of this Device's other
 // instructions, and each use is checked against the setting it needs before it
@@ -24,11 +24,11 @@ import (
 type method struct {
 	// priority is its place in a channel's queue.
 	priority int
-	// channel is the method said on a channel, nil for none; appliance is that
-	// a channel for an Appliance may say it too. Anything else would be said
+	// channel is the method said on a channel, nil for none; jumpDevice is that
+	// a channel for a Jump Device may say it too. Anything else would be said
 	// to this computer, by somebody who was let onto something else.
 	channel   func(d *Daemon, c *Channel, m wire.ChannelMessage)
-	appliance bool
+	jumpDevice bool
 	// ask is the method asked by an agent on its held channel, nil for none.
 	ask askMethod
 	// needs is the Policy setting a use of it needs, read from what it
@@ -94,11 +94,11 @@ var table struct {
 func methodTable() map[string]method {
 	return map[string]method{
 		// Saying anything is what keeps a channel open; this says nothing else.
-		"channel.heartbeat": {priority: priorityPace, appliance: true, needs: needsNothing, channel: func(*Daemon, *Channel, wire.ChannelMessage) {}},
+		"channel.heartbeat": {priority: priorityPace, jumpDevice: true, needs: needsNothing, channel: func(*Daemon, *Channel, wire.ChannelMessage) {}},
 		// An offer is answered aside, one setup at a time, and each candidate goes
 		// to the setup it belongs to.
-		"p2p.offer":     {priority: priorityPace, appliance: true, needs: needsNothing, channel: On(func(_ *Daemon, c *Channel, p wire.DirectParams) { c.Paths.Offer(p) })},
-		"p2p.candidate": {priority: priorityPace, appliance: true, needs: needsNothing, channel: On(func(_ *Daemon, c *Channel, p wire.CandidateParams) { c.Paths.Candidate(p) })},
+		"p2p.offer":     {priority: priorityPace, jumpDevice: true, needs: needsNothing, channel: On(func(_ *Daemon, c *Channel, p wire.DirectParams) { c.Paths.Offer(p) })},
+		"p2p.candidate": {priority: priorityPace, jumpDevice: true, needs: needsNothing, channel: On(func(_ *Daemon, c *Channel, p wire.CandidateParams) { c.Paths.Candidate(p) })},
 		// How far into a file the client has asked for, and the download on its
 		// way, stopped: both about a download already allowed.
 		"files.more":   {priority: priorityPace, needs: needsNothing, channel: On(func(d *Daemon, c *Channel, p wire.FilesMoreParams) { c.Files.Asked(p.Upto) })},
@@ -106,8 +106,8 @@ func methodTable() map[string]method {
 		// More pictures asked for, and the whole screen. Asked for whole, the next
 		// picture is the whole screen, and goes even with no ask open.
 		// A page sends every picture it has, so neither asks for anything there.
-		"screen.ask":  {priority: priorityPace, appliance: true, needs: needsNothing, channel: On(func(d *Daemon, c *Channel, p wire.ScreenAskParams) { d.screen.Ask(c.seat, p.N) })},
-		"screen.full": {priority: priorityPace, appliance: true, needs: needsNothing, channel: func(d *Daemon, c *Channel, _ wire.ChannelMessage) { d.screen.Full(c.seat) }},
+		"screen.ask":  {priority: priorityPace, jumpDevice: true, needs: needsNothing, channel: On(func(d *Daemon, c *Channel, p wire.ScreenAskParams) { d.screen.Ask(c.seat, p.N) })},
+		"screen.full": {priority: priorityPace, jumpDevice: true, needs: needsNothing, channel: func(d *Daemon, c *Channel, _ wire.ChannelMessage) { d.screen.Full(c.seat) }},
 		// More of the sound asked for.
 		"audio.ask": {priority: priorityPace, needs: needsNothing, channel: On(func(d *Daemon, c *Channel, p wire.SoundAskParams) { d.screen.SoundAsk(c.seat, p.N) })},
 
@@ -115,7 +115,7 @@ func methodTable() map[string]method {
 		// time is how long an action takes to come back, and with when it was
 		// read and answered, so the page can tell this Device's part of it from
 		// the network's.
-		"channel.ping": {priority: priorityUse, appliance: true, needs: needsNothing, channel: func(d *Daemon, c *Channel, m wire.ChannelMessage) {
+		"channel.ping": {priority: priorityUse, jumpDevice: true, needs: needsNothing, channel: func(d *Daemon, c *Channel, m wire.ChannelMessage) {
 			d.Replying(c, m)(wire.ChannelPongParams{Arrived: m.Arrived, Answered: time.Now().UnixMilli()}, nil)
 		}},
 		// Talking to whoever is at the computer needs nothing beyond reaching the
@@ -144,12 +144,12 @@ func methodTable() map[string]method {
 			return wire.ChannelPeopleParams{People: d.people()}, nil
 		}},
 		// This computer's screen answers under the capture's lock, ahead of the
-		// first picture, so without waiting for room; an Appliance's page
+		// first picture, so without waiting for room; a Jump Device's page
 		// answers once it has joined it.
-		"screen.start": {priority: priorityUse, appliance: true, needs: need(wire.KindScreenView), channel: func(d *Daemon, c *Channel, m wire.ChannelMessage) {
+		"screen.start": {priority: priorityUse, jumpDevice: true, needs: need(wire.KindScreenView), channel: func(d *Daemon, c *Channel, m wire.ChannelMessage) {
 			var p wire.ScreenStartParams
 			reply := d.ReplyingNow(c, m)
-			if c.Routed != nil {
+			if c.JumpDevice != nil {
 				reply = d.Replying(c, m)
 			}
 			if len(m.Params) > 0 && json.Unmarshal(m.Params, &p) != nil {
@@ -169,9 +169,9 @@ func methodTable() map[string]method {
 			return d.screen.Look(c.seat, a.Actions, a.SettleMS)
 		})},
 		"screen.control": {priority: priorityUse, needs: need(wire.KindScreenControl), channel: Call(func(d *Daemon, c *Channel, _ struct{}) (any, error) { return d.screen.Control(c.seat) })},
-		"screen.stop":    {priority: priorityUse, appliance: true, needs: needsNothing, channel: func(d *Daemon, c *Channel, _ wire.ChannelMessage) { d.screen.Stop(c.seat) }},
+		"screen.stop":    {priority: priorityUse, jumpDevice: true, needs: needsNothing, channel: func(d *Daemon, c *Channel, _ wire.ChannelMessage) { d.screen.Stop(c.seat) }},
 		// Input is held to the Policy where it is done (viewing).
-		"channel.input": {priority: priorityUse, appliance: true, needs: needsNothing, channel: On(func(d *Daemon, c *Channel, p wire.ChannelInputParams) { d.screen.Input(c.seat, p.Events) })},
+		"channel.input": {priority: priorityUse, jumpDevice: true, needs: needsNothing, channel: On(func(d *Daemon, c *Channel, p wire.ChannelInputParams) { d.screen.Input(c.seat, p.Events) })},
 		"channel.screens": {priority: priorityUse, needs: chosenNeeds,
 			channel: Call(func(d *Daemon, c *Channel, p wire.ChannelScreensParams) (any, error) {
 				var chosen *string
@@ -193,7 +193,7 @@ func methodTable() map[string]method {
 			})},
 		// Copying and pasting are driving the screen, as Ctrl+C and a paste are on
 		// the page.
-		"channel.clipboard": {priority: priorityUse, appliance: true, needs: need(wire.KindScreenControl),
+		"channel.clipboard": {priority: priorityUse, jumpDevice: true, needs: need(wire.KindScreenControl),
 			channel: Call(func(d *Daemon, c *Channel, p wire.ChannelClipboardParams) (any, error) {
 				return d.screen.ChannelClipboard(c.seat, p)
 			}),
@@ -201,12 +201,12 @@ func methodTable() map[string]method {
 				return d.screen.AskClipboard(c.seat, a.Text)
 			})},
 		// The shared session: the Terminal, held to Commands on this Device and
-		// asked once for each audience on Prompt; an Appliance's own, held to its
+		// asked once for each audience on Prompt; a Jump Device's own, held to its
 		// own Policy.
-		"session.open":  {priority: priorityUse, appliance: true, needs: need(wire.KindCommands), channel: CallLater(func(_ *Daemon, c *Channel, p wire.SessionOpenParams, reply wire.Reply) { c.line.Open(p, reply) })},
-		"session.size":  {priority: priorityUse, appliance: true, needs: needsNothing, channel: On(func(_ *Daemon, c *Channel, p wire.SessionSizeParams) { c.line.Size(p) })},
-		"session.leave": {priority: priorityUse, appliance: true, needs: needsNothing, channel: func(_ *Daemon, c *Channel, _ wire.ChannelMessage) { c.line.Leave(nil) }},
-		"session.reset": {priority: priorityUse, appliance: true, needs: needsNothing, channel: Call(func(_ *Daemon, c *Channel, _ struct{}) (any, error) { return c.line.Reset() })},
+		"session.open":  {priority: priorityUse, jumpDevice: true, needs: need(wire.KindCommands), channel: CallLater(func(_ *Daemon, c *Channel, p wire.SessionOpenParams, reply wire.Reply) { c.line.Open(p, reply) })},
+		"session.size":  {priority: priorityUse, jumpDevice: true, needs: needsNothing, channel: On(func(_ *Daemon, c *Channel, p wire.SessionSizeParams) { c.line.Size(p) })},
+		"session.leave": {priority: priorityUse, jumpDevice: true, needs: needsNothing, channel: func(_ *Daemon, c *Channel, _ wire.ChannelMessage) { c.line.Leave(nil) }},
+		"session.reset": {priority: priorityUse, jumpDevice: true, needs: needsNothing, channel: Call(func(_ *Daemon, c *Channel, _ struct{}) (any, error) { return c.line.Reset() })},
 		// The Terminal everybody on this Device shares, as an agent uses it: typed
 		// into, and read as a person reads the screen.
 		"session.type": {needs: need(wire.KindCommands), ask: onAsk(func(d *Daemon, c *Channel, p wire.SessionTypeParams) (any, error) {
@@ -246,15 +246,15 @@ func methodTable() map[string]method {
 		// The word that the client has switched, taken in order with the bulk
 		// around it: what arrived directly and was held for the word joins the
 		// queue behind it.
-		"p2p.switched": {priority: priorityBulk, appliance: true, needs: needsNothing, channel: func(d *Daemon, c *Channel, _ wire.ChannelMessage) { d.DirectOf(c).Switched() }},
+		"p2p.switched": {priority: priorityBulk, jumpDevice: true, needs: needsNothing, channel: func(d *Daemon, c *Channel, _ wire.ChannelMessage) { d.DirectOf(c).Switched() }},
 	}
 }
 
 // channelMethod is what a channel may say as m: nil where it may not, a
-// channel for an Appliance saying what is not an Appliance's among them.
+// channel for a Jump Device saying what is not a Jump Device's among them.
 func channelMethod(c *Channel, name string) *method {
 	m, known := methods()[name]
-	if !known || m.channel == nil || (c.Routed != nil && !m.appliance) {
+	if !known || m.channel == nil || (c.JumpDevice != nil && !m.jumpDevice) {
 		return nil
 	}
 	return &m

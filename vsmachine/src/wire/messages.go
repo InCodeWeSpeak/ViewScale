@@ -77,10 +77,10 @@ func Forbidden(a Audience, k Kind, level Level) *CodedError {
 }
 
 // PolicyField is the API name of the Policy's setting for this audience and
-// kind: person_screen_view, agent_connect. Route is the Device's own and has
+// kind: person_screen_view, agent_connect. jump_server is the Device's own and has
 // no audience. An agent has no files setting: files are people's alone.
 func PolicyField(a Audience, k Kind) string {
-	if k == KindRoute {
+	if k == KindJumpServer {
 		return string(k)
 	}
 	return string(a) + "_" + string(k)

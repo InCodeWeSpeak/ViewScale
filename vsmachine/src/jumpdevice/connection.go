@@ -1,7 +1,7 @@
-package appliance
+package jumpdevice
 
 // ---- the connection ---- A Device reaching something on its network for
-// somebody else: a connection to one Appliance, carrying a terminal's bytes
+// somebody else: a connection to one Jump Device, carrying a terminal's bytes
 // each way. It knows nothing of channels or Policies; the Device decides
 // whether it runs.
 
@@ -22,7 +22,7 @@ const dialWait = 5 * time.Second
 // Target is where a connection goes and who it signs in as. A password and a
 // key arrive with the connection and are never kept.
 type Target struct {
-	// Key identifies it for its host key: the Appliance's id.
+	// Key identifies it for its host key: the Jump Device's id.
 	ID       string
 	Protocol string
 	Address  string

@@ -23,7 +23,7 @@ const (
 	// The computer's sound: blocks of IMA ADPCM, each one whole on its own.
 	FrameAudio byte = 5
 	// The shared session's bytes: what is typed one way, and the other way a
-	// terminal's bytes. A Web Appliance's page sends FramePicture, as a desktop does.
+	// terminal's bytes. A Web Jump Device's page sends FramePicture, as a desktop does.
 	FrameSession byte = 6
 )
 

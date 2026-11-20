@@ -400,9 +400,9 @@ type Open struct {
 	Session string
 	// ICE is the servers each end tries its direct path with.
 	ICE []any
-	// Routed is the Appliance the channel is for, when it is not for the
+	// JumpDevice is the Jump Device the channel is for, when it is not for the
 	// Device it opens on.
-	Routed string
+	JumpDevice string
 }
 
 func (o Open) params() map[string]any {
@@ -416,8 +416,8 @@ func (o Open) params() map[string]any {
 	if o.ICE != nil {
 		p["ice_servers"] = o.ICE
 	}
-	if o.Routed != "" {
-		p["routed"] = o.Routed
+	if o.JumpDevice != "" {
+		p["jump_device"] = o.JumpDevice
 	}
 	return p
 }
@@ -759,7 +759,7 @@ func (m *Device) armEnd(until int64) {
 
 // Settle brings the Devices a write may have changed up to date with it, at
 // once and without waiting on any of them: those named, and the Device
-// carrying any of them that is an Appliance; with none named, every Device
+// carrying any of them that is a Jump Device; with none named, every Device
 // online. Each is sent the state as it stands where it differs from what it
 // was last sent, so settling twice sends nothing more. Called after the write
 // has committed.
@@ -768,12 +768,12 @@ func (h *Hub) Settle(ctx context.Context, deviceIDs ...string) {
 	go func() {
 		ids := deviceIDs
 		if len(ids) > 0 {
-			rows, err := Rows(ctx, h.db, "SELECT DISTINCT route_id FROM devices WHERE id IN ("+Placeholders(len(ids))+") AND route_id IS NOT NULL", Strings(ids)...)
+			rows, err := Rows(ctx, h.db, "SELECT DISTINCT jump_server_id FROM devices WHERE id IN ("+Placeholders(len(ids))+") AND jump_server_id IS NOT NULL", Strings(ids)...)
 			if err != nil {
-				h.log.Error("Routing Devices not read", "err", err)
+				h.log.Error("Jump Servers not read", "err", err)
 			}
 			for _, r := range rows {
-				if id, _ := r.String("route_id"); id != "" {
+				if id, _ := r.String("jump_server_id"); id != "" {
 					ids = append(ids, id)
 				}
 			}
@@ -820,7 +820,7 @@ func (m *Device) settleSoon() {
 
 // settle is everything the Device must know, sent where it differs from what
 // was last sent on this socket: archived or deleted, it is closed with 4410;
-// its Policy is offered; its Appliances are sent; and everybody on it is
+// its Policy is offered; its Jump Devices are sent; and everybody on it is
 // checked again.
 func (m *Device) settle(ctx context.Context) {
 	d := m.current()
@@ -836,10 +836,10 @@ func (m *Device) settle(ctx context.Context) {
 		m.gone(ctx, d)
 		return
 	}
-	// Its Appliances first: a Device that pressed Get Policy takes theirs
+	// Its Jump Devices first: a Device that pressed Get Policy takes theirs
 	// until it takes its own, which this offer may be.
-	if err := m.hub.sendRouted(ctx, d, m.id, false); err != nil {
-		m.hub.log.Error("routed not sent", "device", m.id, "err", err)
+	if err := m.hub.sendJumpDevices(ctx, d, m.id, false); err != nil {
+		m.hub.log.Error("jump devices not sent", "device", m.id, "err", err)
 	}
 	if o, err := m.hub.assigned(ctx, m.id); err != nil {
 		m.hub.log.Error("policy not offered", "device", m.id, "err", err)
@@ -885,11 +885,11 @@ type daemon struct {
 	shut   sync.Once
 	done   chan struct{}
 	// offered is the hash of the Policy last offered on this socket, and
-	// pending whether the Device has yet to answer it; routed is the hash of
-	// the Appliances it was last sent. Each is under mu.
-	offered string
-	pending bool
-	routed  string
+	// pending whether the Device has yet to answer it; jumpDevices is the hash of
+	// the Jump Devices it was last sent. Each is under mu.
+	offered     string
+	pending     bool
+	jumpDevices string
 }
 
 // wasOffered is whether hash is the Policy last offered on this socket.
@@ -1211,7 +1211,7 @@ func (h *Hub) ConnectDaemon(w http.ResponseWriter, r *http.Request, c Connect) e
 	}
 	// A new socket has been sent nothing, so the Device is offered its
 	// Policy, the one an Install's destination gave it after one, and its
-	// Appliances; its answer to the offer is its verdict.
+	// Jump Devices; its answer to the offer is its verdict.
 	m.settleSoon()
 	if to != nil {
 		m.installed("")
@@ -1268,7 +1268,7 @@ func (m *Device) read(ctx context.Context, d *daemon) {
 }
 
 // heard is text from the Device meant for this object: the Policy it holds,
-// Get Policy, its ending, what its Appliances answered, a channel waiting or
+// Get Policy, its ending, what its Jump Devices answered, a channel waiting or
 // closing. Whether it is there is the socket's alone: it says nothing on a
 // schedule but the ping.
 func (m *Device) heard(ctx context.Context, d *daemon, msg *msg) error {
@@ -1278,7 +1278,7 @@ func (m *Device) heard(ctx context.Context, d *daemon, msg *msg) error {
 	// it, so it lands here.
 	case msg.Method == "" && len(msg.Result) > 0:
 		if accepts, ok := p["accepts_updates"].(bool); ok {
-			if err := m.appliancesHeld(ctx, p); err != nil {
+			if err := m.jumpDevicesHeld(ctx, p); err != nil {
 				return err
 			}
 			return m.reported(ctx, d, str(p["hash"]), accepts, false)
@@ -1296,17 +1296,17 @@ func (m *Device) heard(ctx context.Context, d *daemon, msg *msg) error {
 		}
 		m.closeAll("The Device is gone.")
 		d.close(websocket.StatusNormalClosure, "ended")
-	case msg.Method == "routed.state":
-		return m.routedState(ctx, p)
+	case msg.Method == "jump_devices.state":
+		return m.jumpDevicesState(ctx, p)
 	case msg.Method == "policy.state":
-		if err := m.appliancesHeld(ctx, p); err != nil {
+		if err := m.jumpDevicesHeld(ctx, p); err != nil {
 			return err
 		}
 		return m.reported(ctx, d, str(p["hash"]), p["accepts_updates"] == true, true)
 	case msg.Method == "policy.get":
-		// Get Policy: its Appliances' Policies again, then its own, which the
+		// Get Policy: its Jump Devices' Policies again, then its own, which the
 		// Device takes them up to.
-		if err := m.hub.sendRouted(ctx, d, m.id, true); err != nil {
+		if err := m.hub.sendJumpDevices(ctx, d, m.id, true); err != nil {
 			return err
 		}
 		return m.requested(ctx, d)
@@ -1346,10 +1346,10 @@ func (m *Device) closed(ctx context.Context, d *daemon) {
 	if !current {
 		return
 	}
-	// Offline now, and so is every Appliance it carries, which nothing else
+	// Offline now, and so is every Jump Device it carries, which nothing else
 	// can reach.
 	now := time.Now().Unix()
-	if _, err := m.hub.db.ExecContext(ctx, "UPDATE devices SET offline_since=? WHERE id=? OR (route_id=? AND online_since>=COALESCE(offline_since,0))", now, m.id, m.id); err != nil {
+	if _, err := m.hub.db.ExecContext(ctx, "UPDATE devices SET offline_since=? WHERE id=? OR (jump_server_id=? AND online_since>=COALESCE(offline_since,0))", now, m.id, m.id); err != nil {
 		m.hub.log.Error("offline not written", "device", m.id, "err", err)
 	}
 	m.closeAll("Offline.")

@@ -38,7 +38,7 @@ type vm struct {
 	DeviceID string `json:"device_id"`
 	Hostname string `json:"hostname"`
 	// What the VM offers, which decides the checks that apply: rdp,
-	// multi-session, uac, sudo, gnome, appliance-host.
+	// multi-session, uac, sudo, gnome, jump-device-host.
 	Capabilities []string `json:"capabilities"`
 	// The accounts on it besides the ssh user.
 	Accounts []labAccount `json:"accounts"`

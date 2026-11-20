@@ -171,9 +171,9 @@ func TestADeviceFromJoinToGone(t *testing.T) {
 	}
 
 	// Told what it carries, which is nothing, before its own Policy: a Device
-	// that pressed Get Policy takes its Appliances' until it takes its own.
-	if routed := d.next("routed.set"); len(routed.Params["devices"].([]any)) != 0 {
-		t.Fatalf("routed.set said %v", routed.Params)
+	// that pressed Get Policy takes its Jump Devices' until it takes its own.
+	if jumpDevice := d.next("jump_devices.set"); len(jumpDevice.Params["devices"].([]any)) != 0 {
+		t.Fatalf("jump_devices.set said %v", jumpDevice.Params)
 	}
 
 	// Offered its Policy; its answer is what it holds, and it then reads as

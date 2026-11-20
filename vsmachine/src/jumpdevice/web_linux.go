@@ -1,4 +1,4 @@
-package appliance
+package jumpdevice
 
 import (
 	"context"
@@ -105,8 +105,8 @@ func nobody() (uint32, uint32, error) {
 }
 
 // openToBrowser gives dir to the account the browser runs as. Every folder
-// above it that only root may pass through -- the Appliance's own, the
-// appliances folder and the Device's, which are made 0700 -- is opened to
+// above it that only root may pass through -- the Jump Device's own, the
+// jump-devices folder and the Device's, which are made 0700 -- is opened to
 // passing through (0711) and nothing more: nobody can reach dir without being
 // able to list what else is there, and every file beside it is root's, 0600.
 // The first folder up that anybody may pass through already ends it.
