@@ -61,17 +61,23 @@ Each device keeps its own folder: `/var/lib/viewscale/<id>/` on Linux, `%Program
 | `appliances/<id>/browser/` | A web appliance's browser data: its sign-ins, cookies and cache. |
 | `audit.log` | What was done on the device. Uninstalling removes the rest and keeps this. |
 
-## Hardening
+## Deployment
 
-### Example: Cloudflare Access with Remote Devices
+### LAN only
 
-Require a sign-in on the App Server, or restrict it to your network or VPN:
+Run the compose file as it is, with `STUN_URLS: ""`, and open `https://<server address>:8080`. Devices and browsers reach it on your network only. Set `TLS_CERT` and `TLS_KEY` to a certificate of your own to drop the browser warning.
+
+### Cloudflare Tunnel
+
+Leave port 8080 closed and run `cloudflared` beside the app server. In the tunnel, point a public hostname at `https://<app server>:8080` with **No TLS Verify** on, and set `PROXY_IP_HEADER: CF-Connecting-IP`.
+
+Then use Cloudflare Access to require a sign-in on the App Server, or restrict it to your network or VPN:
 
 | Feature | Restrict |
 | --- | --- |
 | App Server | `/*` |
 
-Then make public only the features used from outside:
+Make public only the features used from outside:
 
 | Feature | Make Public |
 | --- | --- |
