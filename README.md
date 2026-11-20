@@ -61,23 +61,38 @@ Each device keeps its own folder: `/var/lib/viewscale/<id>/` on Linux, `%Program
 | `appliances/<id>/browser/` | A web appliance's browser data: its sign-ins, cookies and cache. |
 | `audit.log` | What was done on the device. Uninstalling removes the rest and keeps this. |
 
-## Deployment
+## Deployment Examples
 
-### LAN only
+### Example 1: LAN only
 
-Run the compose file as it is, with `STUN_URLS: ""`, and open `https://<server address>:8080`. Devices and browsers reach it on your network only. Set `TLS_CERT` and `TLS_KEY` to a certificate of your own to drop the browser warning.
+Set:
 
-### Cloudflare Tunnel
+| Setting | Value |
+| --- | --- |
+| `STUN_URLS` | `""` |
 
-Leave port 8080 closed and run `cloudflared` beside the app server. In the tunnel, point a public hostname at `https://<app server>:8080` with **No TLS Verify** on, and set `PROXY_IP_HEADER: CF-Connecting-IP`.
-
-Then use Cloudflare Access to require a sign-in on the App Server, or restrict it to your network or VPN:
+Restrict to your network:
 
 | Feature | Restrict |
 | --- | --- |
 | App Server | `/*` |
 
-Make public only the features used from outside:
+### Example 2: Cloudflare Access with Remote Devices
+
+Set:
+
+| Setting | Value |
+| --- | --- |
+| `PROXY_IP_HEADER` | `CF-Connecting-IP` |
+| `STUN_URLS` | `stun:stun.cloudflare.com:3478` |
+
+Require a sign-in on the App Server, or restrict it to your network or VPN:
+
+| Feature | Restrict |
+| --- | --- |
+| App Server | `/*` |
+
+Then make public only the features used from outside:
 
 | Feature | Make Public |
 | --- | --- |
