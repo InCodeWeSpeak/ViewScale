@@ -271,13 +271,14 @@ func DeviceInviteRow(ctx context.Context, db *sql.DB, id string) (*common.Row, e
 // DeviceInviteHeld is who made an invite and when it ended.
 type DeviceInviteHeld struct {
 	InvitedBy string
+	UserID    sql.NullString
 	Ended     sql.NullInt64
 }
 
 // DeviceInviteOf is the invite on the Device, or nil.
 func DeviceInviteOf(ctx context.Context, db *sql.DB, inviteID, deviceID string) (*DeviceInviteHeld, error) {
 	var i DeviceInviteHeld
-	err := db.QueryRowContext(ctx, "SELECT invited_by_id,ended_at FROM device_invites WHERE id=? AND device_id=?", inviteID, deviceID).Scan(&i.InvitedBy, &i.Ended)
+	err := db.QueryRowContext(ctx, "SELECT invited_by_id,user_id,ended_at FROM device_invites WHERE id=? AND device_id=?", inviteID, deviceID).Scan(&i.InvitedBy, &i.UserID, &i.Ended)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

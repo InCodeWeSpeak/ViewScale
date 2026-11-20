@@ -48,11 +48,28 @@ const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
 // a temporary session in the Segment shown -- over the list, and gone when
 // there is none. The list under it leaves those out.
 // A session opens as any Device in the Segment does; a share opens nothing
-// but its Connect page, since an invite is not its record.
+// but its Connect page, since an invite is not its record. Each row also says
+// no: End Session for a session, to whoever may end one, and Decline for an
+// invite, which ends it for the member invited.
 const nowRow=n=>`<tr${n.session?` class="link" onclick="${open(n.id)}"`:''}>
     <td><div class="row">${dot(n)}${esc(n.name)}</div></td>
     <td>${n.session?'Session':'Invite'}</td>
-    <td class="end pin"><a class="btn p" href="${connectUrl(n.id)}" onclick="event.stopPropagation()">Connect</a></td></tr>`;
+    <td class="end pin" onclick="event.stopPropagation()"><div class="row">${n.session
+      ?(can.edit()?btn('End Session','d',call('endNowSession',n.id)):'')
+      :btn('Decline','d',call('declineInvite',n.id))}
+      <a class="btn p" href="${connectUrl(n.id)}">Connect</a></div></td></tr>`;
+function endNowSession(id){
+  archiveDevice(id,{installed:false,then:async()=>{invalidate('now');await refresh()}});
+}
+// Decline is the invited member ending their own open invite on the Device.
+async function declineInvite(id){
+  try{
+    const r=await api(`/devices/${id}/invites?`+qs({ended_at:null,user_id:ME()}));
+    for(const v of r.invites)await api(`/devices/${id}/invites/${v.id}`,{method:'DELETE'});
+  }catch(e){return fail(e)}
+  invalidate('now');
+  await refresh();
+}
 const nowTable=()=>!NOW_DEVICES.length?''
   :table(['Name','Kind',''],NOW_DEVICES.map(nowRow).join(''),'now');
 

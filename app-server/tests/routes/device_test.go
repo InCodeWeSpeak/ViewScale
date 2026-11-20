@@ -677,4 +677,12 @@ func TestAMemberIsInvitedToADevice(t *testing.T) {
 	w.want(201, "", w.owner, "POST", w.path("/devices/"+id+"/invites"), map[string]any{"user_id": w.member})
 	// Reaching it by the invite now, they are offered no more.
 	w.want(409, "Membership already exists.", w.owner, "POST", w.path("/devices/"+id+"/invites"), map[string]any{"user_id": w.member})
+	// The member declines: they end their own invite, and are offered again.
+	_, mine := w.as(w.member, "GET", w.path("/devices/"+id+"/invites?ended_at=&user_id="+w.member), nil)
+	list := mine["invites"].([]any)
+	if len(list) != 1 {
+		t.Fatalf("the member reads their invites as %v", mine)
+	}
+	w.want(204, "", w.member, "DELETE", w.path("/devices/"+id+"/invites/"+list[0].(map[string]any)["id"].(string)), nil)
+	w.want(201, "", w.owner, "POST", w.path("/devices/"+id+"/invites"), map[string]any{"user_id": w.member})
 }

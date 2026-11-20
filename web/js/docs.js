@@ -25,7 +25,7 @@ const DOCS=[
 <p>The Device's <a href="#docs/policy"><b>Policy</b></a> decides what can be done on it.</p>`],
   ['devices','Devices','Devices','devices',`
 <p>The <b>Devices</b> page lists every Device, one <b>Segment</b> at a time. Click a Device's row to open its dialog and change the settings below. The page opens on the Segment you last looked at in this browser, or else the first one. <b>Add</b> makes a temporary code for the Segment shown, on the <b>Policy</b> you choose; it starts on the one you last chose in this browser, and choosing another makes a new code. The computer that joins with it is a temporary session, listed in the yellow table until it is installed. Search also matches a personal Device's owner, by name or email.</p>
-<p>The yellow table above the list holds what you reach for now: Devices shared with you from any Segment while whoever invited you is connected, and the temporary sessions in the Segment shown. See <a href="#docs/connect-page">Inviting</a>.</p>
+<p>The yellow table above the list holds what you reach for now: Devices shared with you from any Segment while whoever invited you is connected, and the temporary sessions in the Segment shown. <b>Decline</b> on an invite ends it for you; <b>End Session</b> on a session ends it. See <a href="#docs/connect-page">Inviting</a>.</p>
 <p>The <b>Personal</b> tab lists your own personal Devices. Archived ones are not on it.</p>
 <h3 id="docs-devices-settings">Settings</h3>
 <p>The <b>Settings</b> tab holds these, for every Device:</p>

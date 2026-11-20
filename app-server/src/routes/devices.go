@@ -967,7 +967,7 @@ func (i *Invites) invite(w http.ResponseWriter, r *http.Request) error {
 }
 
 // remove is Remove: it ends one invite, as the host leaving does. Its
-// host's, or an admin's and up. A guest's Connections are revoked with it,
+// host's, the invited member's own (Decline), or an admin's and up. A guest's Connections are revoked with it,
 // and the invitees' channels close now, "Removed.". Removing one already
 // ended changes nothing.
 func (i *Invites) remove(w http.ResponseWriter, r *http.Request) error {
@@ -989,7 +989,7 @@ func (i *Invites) remove(w http.ResponseWriter, r *http.Request) error {
 	if held == nil {
 		return common.NotFound("Invite")
 	}
-	if held.InvitedBy != c.UserID && c.Role.Rank() < common.Admin.Rank() {
+	if held.InvitedBy != c.UserID && held.UserID.String != c.UserID && c.Role.Rank() < common.Admin.Rank() {
 		return common.ErrNotYours
 	}
 	if held.Ended.Valid {
