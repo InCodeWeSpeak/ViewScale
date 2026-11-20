@@ -48,7 +48,7 @@ Everything lives in `/data`. Back it up whole.
 | --- | --- |
 | `app-server.db` | Database. |
 | `server.key` | Encrypts the SSO, mail and TOTP secrets in the database and signs device updates. Lose it and every device must be reinstalled and every TOTP enrolled again. |
-| `tls/` | Self-signed certificate, when you give none. |
+| `tls/` | Certificate storage. |
 
 ### Device
 
@@ -57,8 +57,7 @@ Each device keeps its own folder: `/var/lib/viewscale/<id>/` on Linux, `%Program
 | Path | What |
 | --- | --- |
 | `config.json` | The device: app server, ID, its private key, the server's public key, its Policy and the Policy updates switch. |
-| `appliances/<id>/config.json` | Each appliance it routes: address, port, protocol, its Policy and its SSH host key. Policy updates off keeps these Policies too. |
-| `appliances/<id>/browser/` | A web appliance's browser data: its sign-ins, cookies and cache. |
+| `appliances/<id>/` | Each appliance it routes: its settings, Policy, SSH host key and browser data. |
 | `audit.log` | What was done on the device. Uninstalling removes the rest and keeps this. |
 
 ## Deployment Examples
