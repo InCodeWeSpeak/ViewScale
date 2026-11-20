@@ -580,7 +580,7 @@ func cardTitle(q wire.Question) string {
 	case wire.KindConnect:
 		return "Let someone connect?"
 	case wire.KindCommands:
-		return "Use the Terminal?"
+		return "Use the Shell?"
 	case wire.KindScreenView:
 		return "Share the screen?"
 	case wire.KindScreenControl:

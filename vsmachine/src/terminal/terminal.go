@@ -99,7 +99,7 @@ func (t *Terminal) Line(client wire.Client, jumpDevice *wire.JumpDevice, audienc
 // (OpenPage).
 func (l *Line) Open(p wire.SessionOpenParams, reply wire.Reply) {
 	if r := l.jumpDevice; r != nil && r.Protocol == "web" {
-		reply(nil, wire.RefusedBy(wire.FeatureUnavailable("not_terminal", "Terminal", "Jump Device protocol is web")))
+		reply(nil, wire.RefusedBy(wire.FeatureUnavailable("not_terminal", "Shell", "Jump Device protocol is web")))
 		return
 	}
 	l.join(p, wire.FrameSession, func(err error) { reply(nil, err) })
@@ -142,7 +142,7 @@ func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
 	}
 	var h *Hub
 	var start Start
-	what := "Terminal"
+	what := "Shell"
 	if r := l.jumpDevice; r != nil {
 		if k := gate.JumpDeviceKind(r.Protocol); gate.JumpDevice(r, l.audience, k) != wire.LevelAllow {
 			l.opened(nil)
@@ -287,7 +287,7 @@ func (l *Line) Reset() (any, error) {
 	if h == nil {
 		return nil, wire.RefusedBy(wire.InState("not_connected", "Session", "not open"))
 	}
-	what := "the Terminal"
+	what := "the Shell"
 	if l.jumpDevice != nil {
 		what = l.jumpDevice.Name
 	}

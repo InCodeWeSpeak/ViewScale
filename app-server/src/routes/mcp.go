@@ -698,7 +698,7 @@ func rulesFor(who string) []arg {
 	level := func(field, what string) arg { return s(who+"_"+field, what+" for "+them+": off, prompt or allow.") }
 	out := []arg{
 		level("connect", "Connecting, the gate before every other setting"),
-		level("commands", "The Terminal"),
+		level("commands", "The Shell"),
 		level("screen_view", "Seeing the screen and hearing the sound"),
 		level("screen_control", "The pointer, the keyboard and the clipboard, never above screen_view"),
 	}
@@ -846,7 +846,7 @@ var toolOrder = []*tool{
 	},
 	{
 		name:  "terminal_read",
-		desc:  "session.read: the Terminal's screen as text.",
+		desc:  "session.read: the Shell's screen as text.",
 		args:  []arg{deviceArg},
 		held:  true,
 		reads: true,

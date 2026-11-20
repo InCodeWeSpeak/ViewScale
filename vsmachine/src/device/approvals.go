@@ -75,7 +75,7 @@ func (d *Daemon) approvalNow(c *Channel, k wire.Kind) error {
 }
 
 // feature names what a setting is for, in a refusal.
-var feature = map[wire.Kind]string{wire.KindScreenView: "Screen", wire.KindScreenControl: "Screen", wire.KindCommands: "Terminal", wire.KindFiles: "Files"}
+var feature = map[wire.Kind]string{wire.KindScreenView: "Screen", wire.KindScreenControl: "Screen", wire.KindCommands: "Shell", wire.KindFiles: "Files"}
 
 // ---- asking on a person's channel ----
 //

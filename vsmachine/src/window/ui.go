@@ -60,7 +60,7 @@ func wants(q wire.Question) string {
 	case wire.KindConnect:
 		return " wants to connect to this computer."
 	case wire.KindCommands:
-		return " wants to use the Terminal."
+		return " wants to use the Shell."
 	case wire.KindScreenView:
 		return " wants to see the screen."
 	case wire.KindScreenControl:

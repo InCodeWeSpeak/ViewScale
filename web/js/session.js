@@ -1,8 +1,8 @@
 // The shared terminal on the Connect page, in the screen's place: a Device's
-// Terminal or an SSH Jump Device's login. A Web Jump Device's page is shown on the
+// Shell or an SSH Jump Device's login. A Web Jump Device's page is shown on the
 // Screen itself (connect.js). There is one of each, shared by everybody on
 // it, people and agents: opening it joins what runs and shows what it shows
-// now. A Terminal opens by itself; an SSH Jump Device nobody is signed in to asks for a sign-in,
+// now. A Shell opens by itself; an SSH Jump Device nobody is signed in to asks for a sign-in,
 // whose password and key go sealed, are used once and are kept nowhere.
 // Leaving never signs out: a shell or an SSH login goes on signed in for
 // whoever comes next, as a computer left unlocked does.
@@ -57,7 +57,7 @@ function sessionMount(){
   if(!slot)return;
   slot.append(sessionBuild());
   // Moving the element takes the keyboard away from it: it is given back only
-  // when the Terminal was the last thing tapped, so opening a panel never
+  // when the Shell was the last thing tapped, so opening a panel never
   // brings a phone's keyboard up.
   if(SESSION.on){sessionFit();if(SESSION.wantKeys)SESSION.term.focus({preventScroll:true})}
   else if(!SESSION.asked&&!SESSION.stopped&&!SESSION.signIn&&linkOpen())sessionConnect();
@@ -94,8 +94,8 @@ function sessionSized(){
   linkSay('session.size',{cols:t.cols,rows:t.rows});
 }
 addEventListener('focus',()=>{if(SESSION.on){SESSION.sizedAt=0;sessionSized()}});
-// Whether the keyboard belongs to the Terminal: a tap on it says yes, a tap
-// anywhere else no. A phone starts without, so entering the Terminal does not
+// Whether the keyboard belongs to the Shell: a tap on it says yes, a tap
+// anywhere else no. A phone starts without, so entering the Shell does not
 // cover half the screen before anybody types.
 SESSION.wantKeys=!matchMedia('(pointer:coarse)').matches;
 addEventListener('pointerdown',e=>{SESSION.wantKeys=Boolean(SESSION.box&&SESSION.box.contains(e.target))},true);
@@ -141,7 +141,7 @@ function sessionLeave(){
   sessionShut('');
 }
 
-// Off the session, for any reason: back to the start, saying why. A Terminal
+// Off the session, for any reason: back to the start, saying why. A Shell
 // or a page joins again by itself unless it was left by hand; an SSH
 // Jump Device that asks for a sign-in shows it.
 function sessionShut(why){
@@ -181,7 +181,7 @@ function sessionBytes(body){
   if(SESSION.term)SESSION.term.write(body.slice());
 }
 
-// What the Terminal shows, as text: what a browser agent reads.
+// What the Shell shows, as text: what a browser agent reads.
 function sessionText(){
   const t=SESSION.term;
   if(!t)return '';

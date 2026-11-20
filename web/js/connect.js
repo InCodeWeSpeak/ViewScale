@@ -187,9 +187,9 @@ function connectPanel(which){
   render();
 }
 
-// What the screen's place shows: the Screen, or the Terminal everybody on this
+// What the screen's place shows: the Screen, or the Shell everybody on this
 // Device shares. A Jump Device has the one it is: a page is a Screen, watched
-// and driven as a desktop is, and an SSH login a Terminal.
+// and driven as a desktop is, and an SSH login a Shell.
 let MODE='screen';
 const modeOf=n=>n&&n.protocol?(n.protocol==='web'?'screen':'terminal'):MODE;
 const sessionShown=n=>!!n&&(n.protocol?n.protocol!=='web':MODE==='terminal');
@@ -198,7 +198,7 @@ const pageShown=()=>Boolean(DEVICE)&&DEVICE.protocol==='web';
 function setMode(m){
   if(m===MODE||(DEVICE&&DEVICE.protocol))return;
   MODE=m;
-  // The screen is let go while the Terminal is shown, and asked for again after.
+  // The screen is let go while the Shell is shown, and asked for again after.
   if(m==='terminal')screenOff(false);
   render();
 }
@@ -233,12 +233,12 @@ let DETAILS_TAB='details';
 function setDetailsTab(t){DETAILS_TAB=t;metricsWatch();render()}
 const metricsShown=()=>CONNECT_OVERLAY==='details'&&DETAILS_TAB==='metrics';
 
-// Screen and Terminal, whichever this Device or Jump Device has: a Jump Device
+// Screen and Shell, whichever this Device or Jump Device has: a Jump Device
 // has the one its protocol is, an installed Device what its Policy lets
 // people see.
 const modesOf=(n,pol)=>n.protocol
-  ?[n.protocol==='web'?['screen','screen','Screen']:['terminal','command','Terminal']]
-  :[pol.view!=='off'?['screen','screen','Screen']:null,pol.commands!=='off'?['terminal','command','Terminal']:null].filter(Boolean);
+  ?[n.protocol==='web'?['screen','screen','Screen']:['terminal','command','Shell']]
+  :[pol.view!=='off'?['screen','screen','Screen']:null,pol.commands!=='off'?['terminal','command','Shell']:null].filter(Boolean);
 
 // The rail's buttons.
 function rail(n,pol){
@@ -246,7 +246,7 @@ function rail(n,pol){
     CONNECT_OVERLAY===key?' on':''}${extra?' extra':''}" aria-pressed="${CONNECT_OVERLAY===key}"
     onclick="${call('connectPanel',key)}">${I[icon]}<span>${PANELS[key]}</span>${
     count?`<span class="count">${count}</span>`:''}</button>`;
-  // Screen and Terminal at the foot, whichever this Device or Jump Device has.
+  // Screen and Shell at the foot, whichever this Device or Jump Device has.
   const shown=modeOf(n);
   const modeBtn=(m,icon,label)=>`<button type="button" class="railbtn${shown===m?' on':''}" aria-pressed="${shown===m}"
     onclick="setMode('${m}')">${I[icon]}<span>${label}</span></button>`;
@@ -276,7 +276,7 @@ function rail(n,pol){
   </nav>`;
 }
 
-// On a phone, the rail's extras as a list, Screen and Terminal first, the one
+// On a phone, the rail's extras as a list, Screen and Shell first, the one
 // shown marked: people stay with one view, so the switch is here rather than
 // in the bar.
 function moreBody(){
@@ -535,7 +535,7 @@ function page(n){
   const pol=devicePolicy(n);
   const wall=declined(n);
   const online=n.status==='online';
-  // The Terminal, or a Jump Device's page or terminal, is drawn in the screen's
+  // The Shell, or a Jump Device's page or terminal, is drawn in the screen's
   // place: sessionMount puts it in.
   const sessioned=sessionShown(n);
   const state=sessioned?sessionState():screenState();
@@ -545,7 +545,7 @@ function page(n){
     ?`<div class="accempty">${ackWall(...wall)}</div>`
     :n.status==='archived'?`<div class="accempty"><div class="empty"><b>Archived.</b></div></div>`
     :!online?`<div class="accempty"><div class="empty"><b><span class="spin"></span> <span id="retryin">${retryWords()}</span></b></div></div>`
-    :termOff?`<div class="accempty">${offLink(pol,'does not allow the Terminal.')}</div>`
+    :termOff?`<div class="accempty">${offLink(pol,'does not allow the Shell.')}</div>`
     :sessioned?'':consolePanel(n,pol);
   const jumpDevice=sessioned;
   return `<div class="acc">

@@ -410,10 +410,10 @@ func (x *target) policyPrompts() {
 					_, err := c.request("session.open", map[string]any{"cols": 80, "rows": 24}, 70*time.Second)
 					return err
 				}
-				if err := deny(open, "wants to use the Terminal.", "Deny"); err != nil {
+				if err := deny(open, "wants to use the Shell.", "Deny"); err != nil {
 					return err
 				}
-				return allow(open, "wants to use the Terminal.", "y", "Allow")
+				return allow(open, "wants to use the Shell.", "y", "Allow")
 			})
 		}},
 		{name: "prompt: files are asked about at the computer; Deny refuses them, Allow lists them", test: func(t *temp) error {

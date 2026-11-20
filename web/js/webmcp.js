@@ -106,17 +106,17 @@
         return {said:true};
       },{},['text']);
 
-    tool('type_terminal','Type into the Terminal of this computer: the one shell everybody on it shares, shown in the Terminal. enter presses Return after the text, true unless false. Answers at once; read_terminal shows what it did.',
+    tool('type_terminal','Type into the Shell of this computer: the one shell everybody on it shares, shown in the Shell. enter presses Return after the text, true unless false. Answers at once; read_terminal shows what it did.',
       {text:{type:'string'},enter:{type:'boolean'}},
       async({text,enter})=>{
         const why=ready();if(why)throw new Error(why);
         if(DEVICE&&!DEVICE.protocol&&MODE!=='terminal')setMode('terminal');
-        if(!await until(()=>SESSION.on,10000))throw new Error(SESSION.note||'Terminal did not open within 10 seconds.');
+        if(!await until(()=>SESSION.on,10000))throw new Error(SESSION.note||'Shell did not open within 10 seconds.');
         linkPut(false,FRAME_SESSION,enc.encode(String(text||'')+(enter===false?'':String.fromCharCode(13))));
         return {typed:true};
       },acts,['text']);
 
-    tool('read_terminal','What the Terminal shows now, as text. Read again for more.',
+    tool('read_terminal','What the Shell shows now, as text. Read again for more.',
       {},
       ()=>({text:sessionText().slice(-20000)}),read);
 

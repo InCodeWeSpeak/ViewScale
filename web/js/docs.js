@@ -67,7 +67,7 @@ const DOCS=[
   <tr><td>Version</td><td>The ViewScale Machine software version.</td></tr>
 </tbody></table></div>
 <h3 id="docs-devices-jump">Jump Devices</h3>
-<p>A Jump Device is a router, switch, NAS or other box with no ViewScale software on it, reached through an installed Device on its network: its <b>Jump Server</b>. It is a Device like any other, with its own Segment and Policy, and starts in its Jump Server's Segment. A <b>Web</b> Jump Device's page is its Screen; an <b>SSH</b> Jump Device's login is its Terminal.</p>
+<p>A Jump Device is a router, switch, NAS or other box with no ViewScale software on it, reached through an installed Device on its network: its <b>Jump Server</b>. It is a Device like any other, with its own Segment and Policy, and starts in its Jump Server's Segment. A <b>Web</b> Jump Device's page is its Screen; an <b>SSH</b> Jump Device's login is its Shell.</p>
 <p>A Device is offered as a Jump Server only while its Policy's <b>Jump Server</b> setting is not <b>Off</b>. On <b>Prompt</b>, the person at the Jump Server is asked each time.</p>
 <p class="perm">Only <b>Power Users</b> and above can add a Jump Device, from the link under the join code.</p>
 <h3 id="docs-devices-ending">Ending a Device</h3>
@@ -84,15 +84,15 @@ const DOCS=[
 <p>Press <b>Play</b> to see the screen. Press <b>Control</b> to use your mouse and keyboard on it, and press it again to stop. While in <b>Control</b>, copy and paste work between your computer and the Device.</p>
 <p>If there is no picture, the status line says why. See <a href="#docs/troubleshooting">Troubleshooting</a>.</p>
 <p>While this tab is hidden, the screen pauses. A hidden tab with <b>Sound</b> off disconnects after 10 minutes.</p>
-<h3 id="docs-connect-page-terminal">Terminal</h3>
-<p>Press <b>Terminal</b>, under the panels, to use the Device's shell in place of the screen: PowerShell on Windows, bash or sh on Linux. Press <b>Screen</b> to go back.</p>
+<h3 id="docs-connect-page-shell">Shell</h3>
+<p>Press <b>Shell</b>, under the panels, to show it in place of the screen: PowerShell on Windows, bash or sh on Linux. Press <b>Screen</b> to go back.</p>
 <p>There is one shell for the Device, shared by everybody connected to it, agents included: you see what they type, and they see what you type. Joining shows what is already on it. Leaving signs nobody out: the shell keeps running, signed in, until somebody types <code>exit</code>, like a computer left unlocked. <b>Reset</b> ends it for everybody and starts a fresh one; on an SSH Jump Device it signs out, and on a Web Jump Device it clears the browser's cookies and sign-ins. The Policy's <a href="#docs/policy">Commands</a> setting decides whether you can open it, or whether the person at the computer is asked first, once.</p>
 <h3 id="docs-connect-page-rail">Panels</h3>
 <div class="tw"><table><thead><tr><th>Panel</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Chat</td><td>Talk to whoever is at the computer.</td></tr>
   <tr><td>Files</td><td>Browse the Device's files, and upload or download them. A folder downloads as one zip, without what its links point to, and the panel says how many files could not be read. Drag files onto the panel to upload them to the folder showing. Folders cannot be uploaded.</td></tr>
   <tr><td>Tools</td><td>Send keys or shortcuts, like Ctrl + Alt + Del and Alt + Tab.</td></tr>
-  <tr><td>Elevate</td><td>Run the Device as administrator. The Terminal and files then run with administrator rights, and you can see UAC prompts and the sign-in screen. Windows only.</td></tr>
+  <tr><td>Elevate</td><td>Run the Device as administrator. The Shell and files then run with administrator rights, and you can see UAC prompts and the sign-in screen. Windows only.</td></tr>
   <tr><td>People</td><td>See who else has the Device open, and invite somebody to it.</td></tr>
   <tr><td>Details</td><td>What the Device is. Its <b>Metrics</b> tab shows the route, latency and throughput of the connection.</td></tr>
   <tr><td>Pop Out</td><td>Put the screen in a window that stays above other apps. In Chrome and Edge it can be controlled there; in Safari it can only be watched. It is not shown in a browser that cannot do it, which is most phones.</td></tr>
@@ -128,7 +128,7 @@ const DOCS=[
 <p>Each setting is <b>Off</b>, <b>Prompt</b> or <b>Allow</b>. <b>Off</b> refuses. <b>Prompt</b> asks the person at the computer. <b>Allow</b> works without asking.</p>
 <div class="tw"><table><thead><tr><th>Setting</th><th>What It Covers</th></tr></thead><tbody>
   <tr><td>Connect</td><td>Opening the Device at all, chat included.</td></tr>
-  <tr><td>Commands</td><td>The Terminal.</td></tr>
+  <tr><td>Commands</td><td>The Shell.</td></tr>
   <tr><td>Screen View</td><td>Watching the screen, and hearing the computer's sound.</td></tr>
   <tr><td>Screen Control</td><td>The mouse and keyboard, choosing a screen, and the clipboard. It cannot be higher than <b>Screen View</b>.</td></tr>
   <tr><td>Files</td><td>Browsing, uploading, downloading and deleting files. People only.</td></tr>
@@ -140,7 +140,7 @@ const DOCS=[
 <p>The person at the computer is asked on the Device's window, and has one minute to answer.</p>
 <div class="tw"><table><thead><tr><th>Setting</th><th>Answers</th><th>An Allow Lasts</th></tr></thead><tbody>
   <tr><td>Connect</td><td>Deny, Allow</td><td>Until everyone has left the Device.</td></tr>
-  <tr><td>Commands</td><td>Deny, Allow</td><td>Until everyone has left. It is asked when the Terminal is opened, not for each line.</td></tr>
+  <tr><td>Commands</td><td>Deny, Allow</td><td>Until everyone has left. It is asked when the Shell is opened, not for each line.</td></tr>
   <tr><td>Screen View and Screen Control</td><td>Deny, View, View and Control*</td><td>Until everyone has left.</td></tr>
   <tr><td>Files</td><td>Deny, Allow</td><td>Until everyone has left.</td></tr>
 </tbody></table></div>
@@ -196,7 +196,7 @@ const DOCS=[
 <p>A Device connects out to ViewScale. Nothing on the Device listens for incoming connections, and Devices never connect to each other.</p>
 <div class="tw"><table><thead><tr><th>Traffic</th><th>Can ViewScale Read It?</th></tr></thead><tbody>
   <tr><td>Screen, keys, clipboard, chat, files</td><td class="no">No</td></tr>
-  <tr><td>The Terminal from the console</td><td class="no">No</td></tr>
+  <tr><td>The Shell from the console</td><td class="no">No</td></tr>
   <tr><td>What an agent types and reads</td><td>Yes</td></tr>
   <tr><td>Policies, members, sign-ins, Audit</td><td>Yes</td></tr>
 </tbody></table></div>
