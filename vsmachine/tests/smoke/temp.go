@@ -273,6 +273,19 @@ func (t *temp) end() error {
 	if err := t.gone(60 * time.Second); err != nil {
 		why = append(why, err.Error())
 	}
+	// Ending archives the Device. An archived Device keeps its Policy, which
+	// the run could then not delete at the end, so it is deleted too.
+	if t.id != "" {
+		rows, err := x.acc.person.list("/api/devices?id="+t.id, "devices")
+		if err != nil || len(rows) != 1 {
+			why = append(why, fmt.Sprintf("%s does not read after it ended: %v", t.id, err))
+		} else if rows[0]["archived_at"] == nil {
+			why = append(why, t.id+" is not archived after it ended")
+		}
+		if err := x.acc.deleteDevice(t.id); err != nil {
+			why = append(why, err.Error())
+		}
+	}
 	if t.task != "" {
 		x.v.endTask(t.task)
 	}

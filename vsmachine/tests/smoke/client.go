@@ -226,6 +226,17 @@ func (a *account) signOut() {
 	}
 }
 
+// deleteDevice deletes a Device the run made, confirmed with its name as the
+// dialog does. One already gone is no error.
+func (a *account) deleteDevice(id string) error {
+	rows, err := a.person.list("/api/devices?id="+id, "devices")
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	_, err = a.person.want(204, "DELETE", "/api/devices/"+id, map[string]any{"confirm": rows[0]["name"]})
+	return err
+}
+
 // signIn signs in with an address and password, as the sign-in page does.
 // An account that is asked for a second factor is not one the run can use.
 func signIn(email, password string) (*account, error) {

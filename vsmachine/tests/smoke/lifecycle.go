@@ -175,13 +175,6 @@ func (x *target) lifecycleChanges() {
 		if err := t.end(); err != nil {
 			return err
 		}
-		rows, err := x.acc.person.list("/api/devices?id="+t.id, "devices")
-		if err != nil || len(rows) != 1 {
-			return fmt.Errorf("%s does not read after it ended: %v", t.id, err)
-		}
-		if rows[0]["archived_at"] == nil {
-			return fmt.Errorf("%s is not archived after it ended", t.id)
-		}
 		return note(t.id)
 	})
 
@@ -208,6 +201,7 @@ func (x *target) lifecycleChanges() {
 			return err
 		}
 		beside = id
+		x.acc.later(func() { x.acc.deleteDevice(id) })
 		state, err := x.serviceState(id)
 		if err != nil {
 			return err

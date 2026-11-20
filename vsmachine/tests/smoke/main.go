@@ -44,7 +44,7 @@ import (
 )
 
 var (
-	appServer = flag.String("app-server", "https://main.view-scale.com", "the app server, unless -scratch")
+	appServer = flag.String("app-server", "https://localhost:8080", "the app server, unless -scratch: the local one by default")
 	scratchOn = flag.Bool("scratch", false, "build the app server from this repository and run against it, database checks included")
 	tierFlag  = flag.String("tier", "fast", "fast, or full for the lab VMs too")
 	labPath   = flag.String("lab", "~/.config/viewscale-lab.json", "the lab file, for -tier full")

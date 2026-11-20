@@ -38,13 +38,26 @@ Rules that follow:
 - SQL uses full table names, no aliases, unless one table is read twice.
 - No tests in `src/`: they go in `tests/`.
 
-## Smoke after every deploy
+## Smoke on the local app server
 
-After every push that deploys, once the build is live, run the fast tier of
-the smoke test, `go -C vsmachine run ./tests/smoke`, without asking: about a minute, against
-dev, the app server, its API and MCP over HTTP only. A FAIL blocks "done" until it
-is fixed, or Kevin says otherwise. The full tier (`-tier full`: the lab
-Devices and ssh) runs only when Kevin says so.
+Tests run against the local app server, never `main.view-scale.com`. It lives
+in `/srv/viewscale/tenants/main/`, laid out as on viewscale-01, but its image
+is built from the working tree, and it serves `https://localhost:8080`. Every
+setting is inline in its `compose.yaml`, with no `.env`; its owner is the
+account the smoke test signs in as.
+
+After a change, before it is committed, rebuild it and run the fast tier of
+the smoke test without asking: about a minute, the app server, its API and MCP
+over HTTP only.
+
+```bash
+podman-compose -f /srv/viewscale/tenants/main/compose.yaml up -d --build
+go -C vsmachine run ./tests/smoke
+```
+
+A FAIL blocks "done" until it is fixed, or Kevin says otherwise. The full tier
+(`-tier full -app-server https://10.0.4.204:8080`: the lab Devices and ssh,
+which reach this machine by its address) runs only when Kevin says so.
 
 Smoke is not one of the forbidden verification scripts above.
 
