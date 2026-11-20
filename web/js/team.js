@@ -88,7 +88,7 @@ F.members=id=>{
   const security=can.admin();
   const at=Math.min(TAB,security?4:3);
   if(at===3)memberDevices(id);
-  // The box at the top of a list: whether what is made later is given too.
+  // The box above a list, in a panel of its own: whether what is made later is given too.
   const later=(field,label)=>`<label class="check"><input type="checkbox" id="${field}"
       ${drafted(field,m[field==='memNewSegments'?'newSegments':'newPolicies'])?'checked':''}><span>${label}</span></label>`;
   const when=(label,field,t)=>pickRow(`${label} (${esc(ZONE)})`,
@@ -103,15 +103,15 @@ F.members=id=>{
       FRAMED_ROLES.includes(r)?when('Until','memUntil',m.until):'',
       fact('Last Login',ago(m.lastLogin)),
       fact('Status',memberState(m))),
-    panel(later('memNewSegments','New Segments'),
-      SEGMENTS.map(grp=>`<label class="check">
+    panel(later('memNewSegments','Automatically Assign New Segments'))+
+    panel(SEGMENTS.map(grp=>`<label class="check">
             <input type="checkbox" name="memSegment" value="${grp.id}" ${mine.has(grp.id)?'checked':''}
                    onchange="tickMember('memSegments','memSegment')">
             <span>${esc(grp.name)}</span></label>`).join('')
           ||'<div class="r"><span class="m">No Segments.</span></div>'),
     // A Power User also sets only these on a Device or a code.
-    panel(later('memNewPolicies','New Policies'),
-      POLICIES.map(p=>`<label class="check">
+    panel(later('memNewPolicies','Automatically Assign New Policies'))+
+    panel(POLICIES.map(p=>`<label class="check">
             <input type="checkbox" name="memPolicy" value="${p.id}" ${given.has(p.id)?'checked':''}
                    onchange="tickMember('memPolicies','memPolicy')">
             <span>${esc(p.name)}</span></label>`).join('')),
@@ -186,7 +186,8 @@ function devicesTab(m){
     const rows=!ids?stateLine('reading')
       :ids.map(x=>`<label class="check">
             <input type="checkbox" value="${esc(x)}" ${ticked.has(x)?'checked':''} onchange="tickDevice(this)">
-            <span>${esc(DEVICE_NAMES[x]||x)}</span></label>`).join('')||stateLine('empty');
+            <span>${esc(DEVICE_NAMES[x]||x)}</span></label>`).join('')
+        ||(q?'<div class="r"><span class="m">None found.</span></div>':'');
     return panel(pickRow('Device',`<input id="memDeviceSearch" autocomplete="off" spellcheck="false" placeholder="Search…"
         value="${esc(DEVICE_SEARCH)}" oninput="searchDevices(this.value)">`),rows);
   });
