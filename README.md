@@ -88,7 +88,7 @@ Require a sign-in on the App Server, or restrict it to your network or VPN:
 | --- | --- |
 | App Server | `/*` |
 
-Then make public only the features used from outside:
+Then allow only the features used from outside:
 
 | Feature | Make Public |
 | --- | --- |
