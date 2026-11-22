@@ -17,11 +17,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/jumpdevice"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/gate"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/jumpdevice"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/service"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
@@ -37,11 +37,11 @@ type Daemon struct {
 	// The Jump Devices this Device carries, each with the Policy it holds for
 	// it, the host key its SSH login showed and its page's profile.
 	jumpDevices *jumpdevice.List
-	chatLog    *chat.Log
-	talk       *chat.Talk
-	terminal   *terminal.Terminal
-	elevate    *elevate.Elevate
-	Ui         UI
+	chatLog     *chat.Log
+	talk        *chat.Talk
+	terminal    *terminal.Terminal
+	elevate     *elevate.Elevate
+	Ui          UI
 	// uninstalling is an uninstall waiting to be connected before it can say so.
 	uninstalling bool
 	// The socket to the app server, and the run it belongs to and what ends
@@ -325,6 +325,7 @@ func (d *Daemon) hello() wire.HelloParams {
 		Arch:       facts.Arch,
 		Hostname:   facts.Hostname,
 		LocalIPs:   host.LocalIPs(),
+		Desktop:    host.HasDesktop(),
 	}
 }
 

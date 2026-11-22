@@ -193,8 +193,9 @@ function connectPanel(which){
 let MODE='screen';
 // A Jump Device shown on the Screen: a Web page or an RDP desktop.
 const shownOnScreen=n=>n.protocol==='web'||n.protocol==='rdp';
-const modeOf=n=>n&&n.protocol?(shownOnScreen(n)?'screen':'terminal'):MODE;
-const sessionShown=n=>!!n&&(n.protocol?!shownOnScreen(n):MODE==='terminal');
+// A Device with no desktop is on the Shell whatever was last pressed.
+const modeOf=n=>n&&n.protocol?(shownOnScreen(n)?'screen':'terminal'):n&&!n.desktop?'terminal':MODE;
+const sessionShown=n=>!!n&&modeOf(n)==='terminal';
 // A Web Jump Device's page or an RDP Jump Device's desktop: a Screen with no
 // software behind it, the size of the space it is shown in.
 const pageShown=()=>Boolean(DEVICE)&&shownOnScreen(DEVICE);
@@ -243,13 +244,10 @@ const metricsShown=()=>CONNECT_OVERLAY==='details'&&DETAILS_TAB==='metrics';
 
 // Screen and Shell, whichever this Device or Jump Device has: a Jump Device
 // has the one its protocol is, an installed Device what its Policy lets
-// people see, and no Screen where it said it has no desktop.
+// people see, and no Screen where it has no desktop.
 const modesOf=(n,pol)=>n.protocol
   ?[shownOnScreen(n)?['screen','screen','Screen']:['terminal','command','Shell']]
-  :[pol.view!=='off'&&!NO_DESKTOP.has(n.id)?['screen','screen','Screen']:null,pol.commands!=='off'?['terminal','command','Shell']:null].filter(Boolean);
-// The Devices whose channel said they have no desktop, kept across reconnects
-// so the Screen is not offered again each time.
-const NO_DESKTOP=new Set();
+  :[pol.view!=='off'&&n.desktop?['screen','screen','Screen']:null,pol.commands!=='off'?['terminal','command','Shell']:null].filter(Boolean);
 
 // The rail's buttons.
 function rail(n,pol){
@@ -1805,8 +1803,6 @@ function linkDeclined(){
 // and whatever was on before the channel last went comes back.
 function linkUp(link){
   LINK_STATE='open';LINK_TRIES=0;LINK_NOTE='';
-  // No desktop: the Shell is all there is.
-  if(DEVICE&&!DEVICE.protocol&&NO_DESKTOP.has(DEVICE.id)&&MODE==='screen'){MODE='terminal';screenOff(false)}
   clearTimeout(link.timer);
   linkDirect(link);
   // The Policy the Device holds is the one it enforces, whatever the app server's
@@ -2212,7 +2208,6 @@ function channelInbox(link,viewer){
       // prompt already allowed this session reads allow.
       link.may={commands:asLevel(q.commands),view:asLevel(q.view),control:asLevel(q.control),
         files:asLevel(q.files),elevate:asLevel(q.elevate)};
-      if(q.desktop===false)NO_DESKTOP.add(DEVICE.id);else NO_DESKTOP.delete(DEVICE.id);
       link.ice=Array.isArray(q.ice_servers)?q.ice_servers:[];
     }
     ready(k);
@@ -2305,7 +2300,7 @@ let SCREEN_RTT=0,SCREEN_PING=null,SCREEN_PINGS=null;
 // Whether the screen should be on: shown on this page, allowed by the Policy,
 // and nobody paused it.
 
-const screenWanted=()=>Boolean(DEVICE)&&(!DEVICE.protocol||pageShown())&&MODE==='screen'&&connectAllowed(DEVICE)&&!SCREEN_PAUSED&&!SCREEN_STOP
+const screenWanted=()=>Boolean(DEVICE)&&(!DEVICE.protocol||pageShown())&&modeOf(DEVICE)==='screen'&&connectAllowed(DEVICE)&&!SCREEN_PAUSED&&!SCREEN_STOP
   &&devicePolicy(DEVICE).view!=='off'&&!RDP.ask;
 
 // An RDP Jump Device with no desktop open asks who to sign in as, in the
