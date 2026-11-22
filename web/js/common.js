@@ -73,12 +73,15 @@ function setNav(on){
 }
 document.addEventListener('click',e=>{
   const hit=e.target.closest('.burger,.drawer');
-  if(hit)return setNav(hit.classList.contains('drawer')?false:!document.documentElement.classList.contains('shownav'));
-  // On a phone the menu is a drawer over the page, so going anywhere from it
-  // puts it away. Beside the page, it stays until it is toggled.
-  // A button that folds a group of it is not going anywhere.
-  if(!wide.matches&&e.target.closest('aside a,aside button:not([aria-expanded])'))setNav(false);
+  if(hit)setNav(hit.classList.contains('drawer')?false:!document.documentElement.classList.contains('shownav'));
 });
+// On a phone the menu is a drawer over the page, so going anywhere from it
+// puts it away. Beside the page, it stays until it is toggled. A button that
+// folds a group of it is not going anywhere. Read before the click is handled,
+// since handling it may draw the menu again without the element clicked.
+document.addEventListener('click',e=>{
+  if(!wide.matches&&e.target.closest('aside a,aside button:not([aria-expanded])'))setNav(false);
+},true);
 document.addEventListener('change',e=>{
   if(!wide.matches&&e.target.closest('aside select'))setNav(false);
 });
