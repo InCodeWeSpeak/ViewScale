@@ -59,7 +59,7 @@ S.members=()=>{
 };
 
 F.members=id=>{
-  if(id==='new')return modal({title:'Add Member',save:'Add',onsave:'addMember()',close:"NEW_PASSWORD='';close_()",
+  if(id==='new')return modal({title:'Add Member',save:'Add',onsave:'addMember()',close:"(NEW_PASSWORD='',close_())",
     body:panel(
         pickRow('Email',`<input id="addEmail" type="email">`),
         pickRow('First Name',`<input id="addFirstName">`),
