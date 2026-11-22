@@ -76,7 +76,8 @@ document.addEventListener('click',e=>{
   if(hit)return setNav(hit.classList.contains('drawer')?false:!document.documentElement.classList.contains('shownav'));
   // On a phone the menu is a drawer over the page, so going anywhere from it
   // puts it away. Beside the page, it stays until it is toggled.
-  if(!wide.matches&&e.target.closest('aside a,aside button'))setNav(false);
+  // A button that folds a group of it is not going anywhere.
+  if(!wide.matches&&e.target.closest('aside a,aside button:not([aria-expanded])'))setNav(false);
 });
 document.addEventListener('change',e=>{
   if(!wide.matches&&e.target.closest('aside select'))setNav(false);

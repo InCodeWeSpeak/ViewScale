@@ -1,4 +1,4 @@
-/* The Documentation section of the console, laid out as a docs site: the contents down the side in groups that
+/* The Documentation section of the console, laid out as a docs site: the contents in the menu in groups that
    fold, and one topic beside them with its crumbs and an Open link to its
    page. The search above answers in a list of topics
    and sections. The topic is the second part of the address, #docs/policy, so
@@ -188,7 +188,7 @@ const DOCS=[
 <p>An agent's commands and their output pass through ViewScale unencrypted. See <a href="#docs/security">Security model</a>.</p>
 <p class="perm">Agents can never change how people sign in or transfer the <b>Owner</b> role.</p>`],
   ['instructions','Reference','Instructions','',`
-<p>The <b>Instructions</b> page holds the organization's and every <b>Segment</b>'s, <b>Policy</b>'s and <b>Group</b>'s. Pick one on the left to write its <b>People</b> and <b>Agents</b> instructions. On the right, <b>People Preview</b> shows the card a person accepts on connecting, and <b>Agent Preview</b> what an agent is answered by <code>instructions</code>, as you type. A Device's are on the <b>Instructions</b> tab of the Device.</p>
+<p>The <b>Instructions</b> page holds the organization's and every <b>Segment</b>'s, <b>Policy</b>'s and <b>Group</b>'s. Pick one in the menu to write its <b>People</b> and <b>Agents</b> instructions. People are shown theirs to accept when they connect to a Device, and agents are answered theirs by <code>instructions</code> before they connect. A Device's are on the <b>Instructions</b> tab of the Device.</p>
 <p>A person must accept the <b>Instructions for People</b> before a Device's Connect page opens. If they decline, it stays closed. Acceptance is saved in the browser, so another browser asks again.</p>
 <p>An agent reads every <b>Instructions for Agents</b> that applies to a Device, with its Policy and notes, before it connects. It must read them again after an hour, before connecting to another Device, or when the Instructions change.</p>
 <p class="perm"><b>Power Users</b> and above can write Instructions on Groups and Devices. Only <b>Owners</b> and <b>Admins</b> can write the organization's and those on Segments and Policies.</p>`],
@@ -384,11 +384,11 @@ S.docs=()=>{
       <div class="dresults" id="docsResults" role="listbox" hidden></div>
     </div>`,
     `<div class="docs">
-      <nav class="dside" aria-label="Contents">${nav}</nav>
       <article>
         <div class="dcrumbs">${esc(part)}  /  ${esc(title)}${docsOpens(view)?`<a class="link" href="${addressOf(view)}">Open</a>`:''}</div>
         <h2>${esc(title)}</h2>
         ${docsLinked(body)}
       </article>
-    </div>`);
+    </div>`,
+    `<div class="dside" role="navigation" aria-label="Contents">${nav}</div>`);
 };

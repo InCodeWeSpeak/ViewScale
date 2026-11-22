@@ -481,10 +481,13 @@ const readingPick=label=>`<select aria-label="${esc(label)}" disabled><option></
 // A page: its tools, and what is under them. No title: the menu and the top
 // bar already say which page it is. A page still being read is its tools with
 // nothing under them yet; the bar at the top is all that says it is being read.
+// A page with places of its own (side) has them in the menu, beside the
+// console's: shown and put away with it, a drawer with it on a phone.
 let READING=false;
-const page=(tools,body)=>{
+const page=(tools,body,side)=>{
   if(READING)body='';
-  return `<div class="tools" id="pageTools">${tools||''}</div><div id="pageBody">${body}</div>`;
+  return `<div class="tools" id="pageTools">${tools||''}</div><div id="pageBody">${body}</div>${
+    side===undefined?'':`<div class="subnav" id="pageSide">${side}</div>`}`;
 };
 let PAGE=1;
 let PER=Number(store.get('vs.per'))||10;
@@ -1055,24 +1058,28 @@ function reading(view){
 }
 
 function paint(app,view,content,form){
-  const parts=['pageTools','pageBody'];
+  const parts=['pageTools','pageBody','pageSide'];
   const fresh=document.createElement('div');
   fresh.innerHTML=content;
   // The menu is the role's, so another role draws the shell again as a new view
   // does.
   const key=view+'|'+ROLE();
-  const same=app.dataset.view===key&&
-    parts.every(id=>document.getElementById(id)&&fresh.querySelector('#'+id));
+  const same=app.dataset.view===key&&['pageTools','pageBody'].every(id=>document.getElementById(id))&&
+    parts.every(id=>!document.getElementById(id)===!fresh.querySelector('#'+id));
   if(!same){
     app.innerHTML=shell(view,content);
     app.dataset.view=key;
+    // The page's own places go in the menu, after the console's.
+    const side=app.querySelector('.page #pageSide'),aside=app.querySelector('aside');
+    if(side)aside.append(side);
+    aside.classList.toggle('two',!!side);
     // The tab shown is in sight, on a phone where the tabs scroll sideways.
     const tab=app.querySelector('.ptabs a.on');
     if(tab)tab.parentElement.scrollLeft=tab.offsetLeft-tab.parentElement.offsetLeft-16;
   }else{
     for(const id of parts){
       const now=document.getElementById(id),next=fresh.querySelector('#'+id);
-      if(now.innerHTML!==next.innerHTML)now.innerHTML=next.innerHTML;
+      if(now&&now.innerHTML!==next.innerHTML)now.innerHTML=next.innerHTML;
     }
   }
   // The same for the account initials: the page is drawn before readMe.
