@@ -51,7 +51,7 @@ the smoke test without asking: about a minute, the app server, its API and MCP
 over HTTP only.
 
 ```bash
-podman-compose -f /srv/viewscale/tenants/main/compose.yaml up -d --build
+podman-compose -f /srv/viewscale/tenants/main/compose.yaml up -d --build --force-recreate
 go -C vsmachine run ./tests/smoke
 ```
 

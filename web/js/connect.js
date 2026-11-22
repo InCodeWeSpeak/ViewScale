@@ -337,7 +337,7 @@ async function pipToggle(){
 // them: an invite is onto the computer, not into its record.
 const mayArchive=()=>!GUEST&&myRole()!=='limited'&&!(DEVICE&&DEVICE.sharedBy);
 const endable=n=>!!n&&!n.installed&&n.status!=='archived'&&mayArchive();
-const endButton=cls=>`<button type="button" class="${cls}" onclick="endHere()">${I.x}<span>End Session</span></button>`;
+const endButton=cls=>`<button type="button" class="${cls}" onclick="endHere()">${I.x}<span>End</span></button>`;
 const endHere=()=>mayArchive()&&archiveDevice(DEVICE_ID,{then:reread});
 
 // ---- Install ----
@@ -503,7 +503,7 @@ function detailsBody(n,pol){
     ${GUEST?'':fact('Group',grp?esc(grp.name):'<span class="m">—</span>')}
     ${GUEST?'':fact('ViewScale Machine',esc(n.ver))}
   </div>
-  ${n.status==='archived'||!mayArchive()?'':`<div class="row">${btn(n.installed?'Remove':'End Session','d','removeHere()')}</div>`}`;
+  ${n.status==='archived'||!mayArchive()?'':`<div class="row">${btn(n.installed?'Remove':'End','d','removeHere()')}</div>`}`;
 }
 
 // The Devices dialog's Remove, from here: archived, the Device is told so

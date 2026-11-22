@@ -538,7 +538,7 @@ const fail=e=>ask({title:'Error',code:e.message});
 function archiveDevice(id,{installed,then}={}){
   ask({title:installed?'Remove This Device?':'End This Session?',
     body:installed?'ViewScale will be uninstalled from this computer.':'',
-    ok:installed?'Remove':'End Session',danger:true,go:async()=>{
+    ok:installed?'Remove':'End',danger:true,go:async()=>{
       try{await api(`/devices/${id}`,{method:'PATCH',body:{archived:true}})}
       catch(e){return fail(e)}
       if(then)await then();

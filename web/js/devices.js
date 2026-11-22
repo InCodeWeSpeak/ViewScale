@@ -49,13 +49,13 @@ const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
 // there is none. The list under it leaves those out.
 // A session opens as any Device in the Segment does; a share opens nothing
 // but its Connect page, since an invite is not its record. Each row also says
-// no: End Session for a session, to whoever may end one, and Decline for an
+// no: End for a session, to whoever may end one, and Decline for an
 // invite, which ends it for the member invited.
 const nowRow=n=>`<tr${n.session?` class="link" onclick="${open(n.id)}"`:''}>
     <td><div class="row">${dot(n)}${esc(n.name)}</div></td>
     <td>${n.session?'Session':'Invite'}</td>
     <td class="end pin" onclick="event.stopPropagation()"><div class="row">${n.session
-      ?(can.edit()?btn('End Session','d',call('endNowSession',n.id)):'')
+      ?(can.edit()?btn('End','d',call('endNowSession',n.id)):'')
       :btn('Decline','d',call('declineInvite',n.id))}
       <a class="btn p" href="${connectUrl(n.id)}">Connect</a></div></td></tr>`;
 function endNowSession(id){
@@ -305,7 +305,7 @@ F.devices=id=>{
     onsave:call('saveDevice',n.id),
     danger:!can.edit()?'':n.status==='archived'
       ?(can.admin()?btn('Delete','d',call('deleteDevice',n.id)):'')
-      :btn(n.installed||n.protocol?'Remove':'End Session','d',call('removeDevice',n.id)),
+      :btn(n.installed||n.protocol?'Remove':'End','d',call('removeDevice',n.id)),
     save:TAB<4&&TAB!==1&&n.status!=='archived'&&can.edit()?'Save':null});
 };
 // Which kind of Device the Add dialog is adding. Installed is a join code, as
