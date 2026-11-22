@@ -59,7 +59,7 @@ S.members=()=>{
 };
 
 F.members=id=>{
-  if(id==='new')return modal({title:'Add Member',save:'Add',onsave:'addMember()',
+  if(id==='new')return modal({title:'Add Member',save:'Add',onsave:'addMember()',close:"NEW_PASSWORD='';close_()",
     body:panel(
         pickRow('Email',`<input id="addEmail" type="email">`),
         pickRow('First Name',`<input id="addFirstName">`),
@@ -67,8 +67,7 @@ F.members=id=>{
         pickRow('Role',`<select id="addRole">${pickOptions(ROLE_PICKS,'operator',ROLE_CHOICES)}</select>`),
         // Through single sign-on the provider holds the password.
         ...(ME_USER.sign_in==='password'?[
-          pickRow('Password',`<input id="addPassword" autocomplete="new-password" spellcheck="false">`),
-          `<div class="row"><span class="right">${btn('Generate','','generatePassword()')}</span></div>`]:[]))});
+          pickRow('Password',`<input id="addPassword" class="mono" autocomplete="new-password" spellcheck="false" value="${esc(newPassword())}" oninput="NEW_PASSWORD=this.value">`)]:[]))});
   const m=forming(MEMBER_ROWS.find(x=>x.id===id));if(!m)return'';
   const r=drafted('memRole',m.role),owner=m.role==='owner';
   // What is ticked is the draft where there is one; nothing is sent until Save.
@@ -220,14 +219,20 @@ async function addMember(){
     await api(`/members`,{method:'POST',
       body:{email:val('addEmail'),first_name:val('addFirstName'),last_name:val('addLastName'),role:val('addRole'),
         ...(ME_USER.sign_in==='password'?{password:val('addPassword')}:{})}});
-    close_();await refresh();
+    NEW_PASSWORD='';close_();await refresh();
   }catch(e){fail(e)}
 }
-// A random password in the field: this page's convenience, and nothing the app
-// server knows of. Eighteen bytes, written in letters and digits.
-function generatePassword(){
-  const bytes=crypto.getRandomValues(new Uint8Array(18));
-  document.getElementById('addPassword').value=btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_');
+// The new member's password, made at random when the dialog opens and kept
+// while it stays open, so a redraw shows the same one: this page's
+// convenience, and nothing the app server knows of. Eighteen bytes, written in
+// letters and digits. It may be typed over.
+let NEW_PASSWORD='';
+function newPassword(){
+  if(!NEW_PASSWORD){
+    const bytes=crypto.getRandomValues(new Uint8Array(18));
+    NEW_PASSWORD=btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_');
+  }
+  return NEW_PASSWORD;
 }
 function resetTwoFactor(id){
   ask({title:'Reset 2FA?',body:'Set up again at the next sign-in.',ok:'Reset',danger:true,go:async()=>{
