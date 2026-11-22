@@ -32,6 +32,9 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 FROM ${GO_IMAGE} AS vsmachine-src
 WORKDIR /src
 COPY vsmachine/go.mod vsmachine/go.sum ./
+# grdp is a patched copy in the tree (third_party/grdp/VIEWSCALE.md), named by
+# a replace line, so its go.mod is needed before the download.
+COPY vsmachine/third_party/grdp/go.mod third_party/grdp/go.mod
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY vsmachine/ .
 COPY VERSION /VERSION

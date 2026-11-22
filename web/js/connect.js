@@ -2575,6 +2575,9 @@ function screenSaid(method,q){
       // button, because whether the button is there at all is the answer. A
       // page is one screen.
       if(!pageShown())askScreens();
+      // A page's or remote desktop's Reset is in the top bar while it is
+      // open, and only a render draws the bar.
+      if(pageShown())return render();
       paintStatus();
       return;
     case 'screen.stopped':{

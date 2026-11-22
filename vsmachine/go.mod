@@ -8,14 +8,12 @@ require github.com/jezek/xgb v1.3.1
 
 require (
 	github.com/godbus/dbus/v5 v5.2.2
+	github.com/nakagami/grdp v0.9.12
 	github.com/pion/ice/v4 v4.4.4
 	github.com/pion/webrtc/v4 v4.2.22
 )
 
-require (
-	github.com/lunixbochs/struc v0.0.0-20200707160740-784aaebc1d40 // indirect
-	github.com/nakagami/grdp v0.9.12 // indirect
-)
+require github.com/lunixbochs/struc v0.0.0-20200707160740-784aaebc1d40 // indirect
 
 require (
 	github.com/google/uuid v1.6.0 // indirect
@@ -38,3 +36,5 @@ require (
 	golang.org/x/net v0.50.0 // indirect
 	golang.org/x/time v0.14.0 // indirect
 )
+
+replace github.com/nakagami/grdp => ./third_party/grdp
