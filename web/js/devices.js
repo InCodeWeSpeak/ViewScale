@@ -33,6 +33,8 @@ const deviceCols=view=>[sortTh(view,'name','Name'),
 // reached. Its line under the name is where it is, the same for either: the
 // hostname and address it reported, or a Jump Device's address and port.
 const PROTOCOL_NAME={ssh:'SSH',web:'Web',rdp:'RDP'};
+// The port each protocol answers on when none is given (common.Protocols).
+const PROTOCOL_PORT={ssh:22,web:443,rdp:3389};
 const typeName=n=>n.protocol?(PROTOCOL_NAME[n.protocol]||n.protocol)+' Jump Device':OS_NAME[n.os]||n.os;
 const whereLine=n=>n.protocol?`${esc(n.address)} · ${esc(String(n.port))}`:`${esc(n.host)} · ${esc(n.ip)}`;
 const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
@@ -278,7 +280,7 @@ F.devices=id=>{
     // Jump Device the Device it is reached through and where it answers.
     panel(...(n.protocol?[
         fact('Jump Server',esc((N(n.jumpServer)||{}).name||'—')),
-        fact('Address',esc(n.address)),
+        fact('IP or Hostname',esc(n.address)),
         fact('Port',esc(String(n.port))),
         fact('Protocol',esc(PROTOCOL_NAME[n.protocol]||n.protocol))]:[
         fact('Hostname',esc(n.host)),
@@ -327,7 +329,8 @@ const jumpDeviceSet=(key,value)=>{if(JUMP_DEVICE)JUMP_DEVICE[key]=value};
 let JUMP_SERVER_FOUND=null,JUMP_SERVER_TYPING=null;
 function jumpServerSearch(value){
   const a=JUMP_DEVICE;if(!a)return;
-  a.jumpServerQ=value;
+  // Typing again lets go of the one chosen: the box holds its name.
+  a.jumpServerQ=value;a.jumpServer='';a.jumpServerName='';
   clearTimeout(JUMP_SERVER_TYPING);
   const q=value.trim();
   if(!q){JUMP_SERVER_FOUND=null;render();return}
@@ -342,7 +345,7 @@ function jumpServerSearch(value){
 function jumpServerChosen(id){
   const a=JUMP_DEVICE;if(!a||!JUMP_SERVER_FOUND)return;
   const n=JUMP_SERVER_FOUND.rows.find(x=>x.id===id);if(!n)return;
-  a.jumpServer=n.id;a.jumpServerName=n.name;a.jumpServerQ='';JUMP_SERVER_FOUND=null;
+  a.jumpServer=n.id;a.jumpServerName=n.name;a.jumpServerQ=n.name;JUMP_SERVER_FOUND=null;
   if(assignablePolicies().some(x=>x.id===n.policy))a.policy=n.policy;
   render();
 }
@@ -352,21 +355,20 @@ const jumpDeviceAdd=()=>{
   const offered=assignablePolicies();
   if(!offered.some(x=>x.id===a.policy))a.policy=offered.length?offered[0].id:'';
   const typed=(key,attrs='')=>`<input value="${esc(a[key])}" oninput="jumpDeviceSet('${key}',this.value)" ${attrs}>`;
-  // What the search found, else the one chosen.
+  // What the search found, until one is chosen: then its name is in the box.
   const q=a.jumpServerQ.trim(),found=q&&JUMP_SERVER_FOUND&&JUMP_SERVER_FOUND.q===q?JUMP_SERVER_FOUND.rows:null;
-  const choices=q?(found?found.map(n=>`<label class="check"><input type="radio" name="jumpServer" ${n.id===a.jumpServer?'checked':''}
+  const choices=q&&!a.jumpServer?(found?found.map(n=>`<label class="check"><input type="radio" name="jumpServer"
       onchange="jumpServerChosen(${literal(n.id)})"><span>${esc(n.name)}</span></label>`).join('')
-      ||'<div class="r"><span class="m">None found.</span></div>':'')
-    :a.jumpServer?fact('Chosen',esc(a.jumpServerName)):'';
+      ||'<div class="r"><span class="m">None found.</span></div>':''):'';
   return modal({title:'Add Jump Device',size:'medium',save:'Add',onsave:'saveJumpDevice()',close:'closeJumpDevice()',
     danger:`<a class="link" href="#" onclick="event.preventDefault();addType('installed')">Back to Installed Devices</a>`,body:panel(
     pickRow('Name',typed('name','required')),
     pickRow('Jump Server',`<input id="jumpServerQuery" autocomplete="off" spellcheck="false" placeholder="Search…"
       value="${esc(a.jumpServerQ)}" oninput="jumpServerSearch(this.value)">`),
     choices,
-    pickRow('Address',typed('address','required spellcheck="false"')),
-    pickRow('Port',typed('port','type="number" min="1" max="65535" placeholder="Default"')),
-    pickRow('Protocol',`<select onchange="jumpDeviceSet('protocol',this.value)">${pickOptions(Object.entries(PROTOCOL_NAME),a.protocol,PAIRS)}</select>`),
+    pickRow('IP or Hostname',typed('address','required spellcheck="false"')),
+    pickRow('Port',typed('port',`type="number" min="1" max="65535" placeholder="Default (${PROTOCOL_PORT[a.protocol]})"`)),
+    pickRow('Protocol',`<select onchange="jumpDeviceSet('protocol',this.value);render()">${pickOptions(Object.entries(PROTOCOL_NAME),a.protocol,PAIRS)}</select>`),
     pickRow('Policy',`<select onchange="jumpDeviceSet('policy',this.value)">${pickOptions(offered,a.policy)}</select>`))});
 };
 

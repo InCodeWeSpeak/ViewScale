@@ -198,9 +198,11 @@ const sessionShown=n=>!!n&&(n.protocol?!shownOnScreen(n):MODE==='terminal');
 // A Web Jump Device's page or an RDP Jump Device's desktop: a Screen with no
 // software behind it, the size of the space it is shown in.
 const pageShown=()=>Boolean(DEVICE)&&shownOnScreen(DEVICE);
-// An RDP desktop's sign-in (rdpBuild): the kept form, whether it is asked
-// for, and whether the next start carries it.
-const RDP={host:null,ask:false,go:false};
+// An RDP desktop's sign-in (rdpBuild): the kept form, whether it is shown,
+// whether it waits on the person, whether the next start carries it, and why
+// the last sign-in failed. The form stays up until a sign-in starts the
+// desktop; a failure is said on it, not on the Screen's line.
+const RDP={host:null,form:false,ask:false,go:false,note:''};
 function setMode(m){
   if(m===MODE||(DEVICE&&DEVICE.protocol))return;
   MODE=m;
@@ -491,7 +493,7 @@ function detailsBody(n,pol){
   const grp=R(n.group);
   if(n.protocol)return `<div class="rows">
     ${fact('Status',n.status==='online'?'Online':n.status==='archived'?'Archived':'Offline')}
-    ${fact('Address',esc(n.address))}
+    ${fact('IP or Hostname',esc(n.address))}
     ${fact('Port',esc(String(n.port)))}
     ${fact('Protocol',esc(n.protocol==='web'?'Web':n.protocol.toUpperCase()))}
     ${GUEST?'':fact('Policy',esc(pol.name))}
@@ -1656,7 +1658,7 @@ function consolePanel(n,pol){
   // own -- and the phone's keyboard has to be asked for, because there is no
   // key to press to summon it.
   const seg=(on,label,go)=>`<button type="button" class="${on?'on':''}" aria-pressed="${on}" onclick="${go}">${label}</button>`;
-  if(n.protocol==='rdp'&&RDP.ask)return '<div id="rdpslot" class="jumphost"></div>';
+  if(n.protocol==='rdp'&&RDP.form)return '<div id="rdpslot" class="jumphost"></div>';
   return `<div id="screenwrap" class="screenwrap"></div>
     ${COARSE&&pol.control!=='off'?`<i id="screencursor" class="screencursor" hidden></i>
       <input id="screenkeys" class="screenkeys" autocomplete="off" autocapitalize="off"
@@ -2311,7 +2313,8 @@ function rdpBuild(){
   host.innerHTML=`<form class="jumpform" onsubmit="event.preventDefault();rdpConnect()">
     ${pickRow('Username','<input id="rdpUser" autocomplete="off" required>')
       +pickRow('Password','<input id="rdpPass" type="password" autocomplete="off">')}
-    <div class="row"><button class="btn p" type="submit">Connect</button></div>
+    <pre class="code" id="rdpNote" hidden></pre>
+    <div class="row"><button class="btn p" id="rdpGo" type="submit">Connect</button></div>
   </form>`;
   RDP.host=host;
   return host;
@@ -2319,10 +2322,28 @@ function rdpBuild(){
 function rdpMount(){
   const slot=document.getElementById('rdpslot');
   if(slot)slot.append(rdpBuild());
+  rdpPaint();
+}
+// The form's note and button: the last failure, and Connecting… while a
+// sign-in is on its way.
+function rdpPaint(){
+  if(!RDP.host)return;
+  const note=RDP.host.querySelector('#rdpNote'),go=RDP.host.querySelector('#rdpGo');
+  note.textContent=RDP.note;note.hidden=!RDP.note;
+  go.disabled=!RDP.ask;go.textContent=RDP.ask?'Connect':'Connecting…';
 }
 function rdpConnect(){
-  RDP.ask=false;RDP.go=true;
+  RDP.ask=false;RDP.go=true;RDP.note='';
   SCREEN_PAUSED=false;SCREEN_STOP='';SCREEN_TRIES=0;
+  rdpPaint();
+  render();
+}
+// The sign-in failed, or nobody is signed in: the form waits on the person
+// again, with why.
+function rdpAsk(note){
+  RDP.form=true;RDP.ask=true;RDP.note=note;
+  screenOff(false);
+  rdpPaint();
   render();
 }
 // The sign-in the next start carries, once, after Connect.
@@ -2402,8 +2423,9 @@ function screenAgain(){
   if(pageShown())PAGE_SIZE=Object.values(pageSpace()).join('x');
   linkCall('screen.start',{fps:20,quality:60,...(pageShown()?pageSpace():{}),...rdpSignIn()}).then(q=>screenSaid('screen.start',q),
     e=>{
-      // Nobody is signed in to the RDP desktop yet: ask who to sign in as.
-      if(e.reason==='sign_in'&&DEVICE&&DEVICE.protocol==='rdp'){RDP.ask=true;screenOff(false);return render()}
+      // Nobody is signed in to the RDP desktop yet: ask who to sign in as. A
+      // sign-in that fails is said on the form, which stays.
+      if(DEVICE&&DEVICE.protocol==='rdp'&&(e.reason==='sign_in'||RDP.form))return rdpAsk(e.reason==='sign_in'?'':e.message);
       screenSaid('screen.stopped',{reason:e.message,final:!e.passing});
     });
 }
@@ -2575,6 +2597,8 @@ function screenSaid(method,q){
       // button, because whether the button is there at all is the answer. A
       // page is one screen.
       if(!pageShown())askScreens();
+      // Signed in: the desktop takes the form's place.
+      if(RDP.form){RDP.form=false;RDP.note=''}
       // A page's or remote desktop's Reset is in the top bar while it is
       // open, and only a render draws the bar.
       if(pageShown())return render();
