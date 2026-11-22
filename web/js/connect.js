@@ -362,13 +362,13 @@ const ROLE_RANK={limited:0,operator:1,power:2,admin:3,owner:4};
 const roleAt=role=>(ROLE_RANK[myRole()]??-1)>=ROLE_RANK[role];
 const installable=n=>!GUEST&&!!n&&n.session&&!n.sharedBy&&n.status==='online'&&roleAt('operator');
 const installButton=cls=>`<button type="button" class="${cls}" onclick="installAsk()">${I.downloads}<span>Install</span></button>`;
-// The dialog: the Segment it goes into, or Personal, the installer's own in
-// no Segment, and the Policy it takes; the Segments and Policies to choose
-// from once read, whether the computer is being asked, and what it answered.
-// Personal or not is said here and never changed after.
+// The dialog: Personal, the installer's own in no Segment, else the Segment it
+// goes into; and the Policy it takes; the Segments and Policies to choose from
+// once read, whether Personal is offered, and whether the computer is being
+// asked. Personal or not is said here and never changed after.
 let INSTALL=null;
 async function installAsk(){
-  INSTALL={segment:'',policy:'',segments:null,policies:null,busy:false};
+  INSTALL={segment:'',policy:'',personalOn:false,segments:null,policies:null,busy:false};
   render();
   try{
     // The Segments this member is let into, as moving a Device asks; the
@@ -401,7 +401,7 @@ async function installGo(){
   a.busy=true;render();
   try{
     await api(`/devices/${encodeURIComponent(DEVICE_ID)}/install`,{method:'POST',
-      body:a.segment==='personal'?{personal:true,policy_id:a.policy||undefined}:{segment_id:a.segment,policy_id:a.policy||undefined}});
+      body:a.personalOn?{personal:true,policy_id:a.policy||undefined}:{segment_id:a.segment,policy_id:a.policy||undefined}});
     INSTALL=null;
     reread();
   }catch(e){fail(e)}
@@ -417,8 +417,10 @@ function installModal(a){
     <form onsubmit="event.preventDefault();installGo()">
     <div class="mhead"><h2>Install</h2>${closeX('installClose()')}</div>
     <div class="mbody">${!ready?'<div class="row m">Loading… <span class="spin"></span></div>':''}
-      ${ready?field('Segment',`<select id="installSegment" onchange="installSet('segment',this.value)" ${a.busy?'disabled':''}>${
-          pickOptions(a.segments,a.segment)}${a.personal?`<option value="personal" ${a.segment==='personal'?'selected':''}>Personal</option>`:''}</select>`):''}
+      ${ready&&a.personal?`<label class="check"><input type="checkbox" id="installPersonal" ${a.personalOn?'checked':''} ${a.busy?'disabled':''}
+          onchange="installSet('personalOn',this.checked)"><span>Personal</span></label>`:''}
+      ${ready&&!a.personalOn?field('Segment',`<select id="installSegment" onchange="installSet('segment',this.value)" ${a.busy?'disabled':''}>${
+          pickOptions(a.segments,a.segment)}</select>`):''}
       ${ready&&policies.length?field('Policy',`<select id="installPolicy" onchange="installSet('policy',this.value)" ${a.busy?'disabled':''}>${
           pickOptions(policies,a.policy)}</select>`):''}
       ${a.busy?'<p class="hint">Installing…</p>':''}</div>

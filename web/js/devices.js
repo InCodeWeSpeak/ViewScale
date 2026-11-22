@@ -264,7 +264,7 @@ F.devices=id=>{
         // A Limited member changes nothing here, and reads no list of
         // Segments or Groups to pick from: theirs are said, not offered. A
         // session moves by Install, on its Connect page.
-        personal?fact('Segment','Personal')
+        personal?fact('Personal','Yes')
           :can.edit()&&!n.session?pickRow('Segment',`<select id="ndSegment">${pickOptions(SEGMENTS,segment)}</select>`)
           :fact('Segment',n.segmentName?esc(n.segmentName):'<span class="m">—</span>'),
         can.edit()?pickRow('Group',`<select id="ndGroup"><option value="">No Group</option>${pickOptions(GROUPS,group)}</select>`)
