@@ -56,6 +56,11 @@ const FORM_FIELDS={
   // A member's. Segments and Policies are sets, drafted as the ids ticked,
   // sorted and joined, so a set ticked back to what it was is no change.
   memRole:['role',m=>m.role],
+  // Only a member being added has these as fields: the rest show them.
+  memEmail:['email',m=>m.email],
+  memFirstName:['first_name',m=>m.firstName],
+  memLastName:['last_name',m=>m.lastName],
+  memPassword:['password',m=>m.password],
   // The time frame as the fields show it, in this browser's own zone; Save
   // turns it into the app server's UTC.
   memFrom:['active_from',m=>localTime(m.from)],

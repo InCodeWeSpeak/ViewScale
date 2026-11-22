@@ -58,17 +58,18 @@ S.members=()=>{
     cols,rows:rows.map(cell)});
 };
 
+// A member being added: the dialog is a member's, its record empty until Add,
+// with what the app server starts a member on. Its password is made at random
+// when the dialog opens, and can be typed over.
+let NEW_MEMBER=null;
+const newMember=()=>NEW_MEMBER||(NEW_MEMBER={id:'new',email:'',firstName:'',lastName:'',name:'',role:'operator',
+  newSegments:1,newPolicies:1,from:null,until:null,disabled:false,password:randomPassword()});
+function closeNewMember(){NEW_MEMBER=null;dropDraft();close_()}
+
 F.members=id=>{
-  if(id==='new')return modal({title:'Add Member',save:'Add',onsave:'addMember()',close:"(NEW_PASSWORD='',close_())",
-    body:panel(
-        pickRow('Email',`<input id="addEmail" type="email">`),
-        pickRow('First Name',`<input id="addFirstName">`),
-        pickRow('Last Name',`<input id="addLastName">`),
-        pickRow('Role',`<select id="addRole">${pickOptions(ROLE_PICKS,'operator',ROLE_CHOICES)}</select>`),
-        // Through single sign-on the provider holds the password.
-        ...(ME_USER.sign_in==='password'?[
-          pickRow('Password',`<input id="addPassword" class="mono" autocomplete="new-password" spellcheck="false" value="${esc(newPassword())}" oninput="NEW_PASSWORD=this.value">`)]:[]))});
-  const m=forming(MEMBER_ROWS.find(x=>x.id===id));if(!m)return'';
+  const adding=id==='new';
+  const m=forming(adding?newMember():MEMBER_ROWS.find(x=>x.id===id));if(!m)return'';
+  if(adding)MEMBER_DEVICES.new=MEMBER_DEVICES.new||{rows:[]};
   const r=drafted('memRole',m.role),owner=m.role==='owner';
   // What is ticked is the draft where there is one; nothing is sent until Save.
   const ticked=(field,key,rows)=>new Set(drafted(field,memberSet(rows,key,id)).split(',').filter(Boolean));
@@ -84,16 +85,25 @@ F.members=id=>{
   // The Owner hands the role to another member by picking Owner as theirs.
   const transfers=can.owner()&&!owner;
   // Sign-in, an Admin's: a new password and Reset 2FA.
-  const security=can.admin();
+  const security=can.admin()&&!adding;
   const setsPassword=security&&passwordSettable(m);
   const at=Math.min(TAB,security?4:3);
-  if(at===3)memberDevices(id);
+  if(at===3&&!adding)memberDevices(id);
   // The box above a list, in a panel of its own: whether what is made later is given too.
   const later=(field,label)=>`<label class="check"><input type="checkbox" id="${field}"
       ${drafted(field,m[field==='memNewSegments'?'newSegments':'newPolicies'])?'checked':''}><span>${label}</span></label>`;
   const when=(label,field,t)=>pickRow(`${label} (${esc(ZONE)})`,
     `<input id="${field}" type="datetime-local" value="${esc(drafted(field,localTime(t)))}">`);
   const body=[
+    adding?panel(
+      pickRow('Email',`<input id="memEmail" type="email" value="${esc(drafted('memEmail',m.email))}">`),
+      pickRow('First Name',`<input id="memFirstName" value="${esc(drafted('memFirstName',m.firstName))}">`),
+      pickRow('Last Name',`<input id="memLastName" value="${esc(drafted('memLastName',m.lastName))}">`),
+      pickRow('Role',`<select id="memRole" onchange="harvest();render()">${pickOptions(ROLE_PICKS,r,ROLE_CHOICES)}</select>`),
+      FRAMED_ROLES.includes(r)?when('From','memFrom',m.from):'',
+      FRAMED_ROLES.includes(r)?when('Until','memUntil',m.until):'',
+      // Through single sign-on the provider holds the password.
+      ME_USER.sign_in==='password'?pickRow('Password',`<input id="memPassword" class="mono" autocomplete="new-password" spellcheck="false" value="${esc(drafted('memPassword',m.password))}">`):''):
     panel(
       fact('Email',esc(m.email)),
       // Choosing a role redraws the dialog: the time frame and the second tab
@@ -121,6 +131,8 @@ F.members=id=>{
   // The Owner's role and membership are not changed, but what they were given
   // they change themselves.
   const edits=can.admin()&&(!owner||self);
+  if(adding)return modal({title:'Add Member',tabs:['Details','Segments','Policies','Devices'],body,
+    save:'Add',onsave:'addMember()',close:'closeNewMember()'});
   return modal({title:esc(m.name),tabs:['Details','Segments','Policies','Devices',...(security?['Sign-in']:[])],
     body,readOnly:!edits&&at!==4,
     // Every tab but Sign-in is a draft, sent together by Save. Sign-in's
@@ -214,25 +226,34 @@ function tickDevice(box){
   draft('memDevices',[...now].sort().join(','));
 }
 
+// Add makes the member, then gives them what the other tabs drafted, as Save
+// does on a member already there.
 async function addMember(){
+  harvest();
+  const m=NEW_MEMBER;if(!m)return;
+  const got=k=>DRAFT[k]!==undefined?DRAFT[k]:undefined;
+  const role=got('role')??m.role;
   try{
-    await api(`/members`,{method:'POST',
-      body:{email:val('addEmail'),first_name:val('addFirstName'),last_name:val('addLastName'),role:val('addRole'),
-        ...(ME_USER.sign_in==='password'?{password:val('addPassword')}:{})}});
-    NEW_PASSWORD='';close_();await refresh();
+    const made=await api(`/members`,{method:'POST',
+      body:{email:got('email')??'',first_name:got('first_name')??'',last_name:got('last_name')??'',role,
+        ...(ME_USER.sign_in==='password'?{password:got('password')??m.password}:{})}});
+    // The app server starts a Limited member on nothing made later; the boxes
+    // say what this one is to have either way.
+    DRAFT.new_segments=!!(got('new_segments')??m.newSegments);
+    DRAFT.new_policies=!!(got('new_policies')??m.newPolicies);
+    await sendMemberDraft(made.user_id,role);
+    NEW_MEMBER=null;
+    dropDraft();
+    invalidate('devices','members');
+    DEVICE_FOR='';
+    close_();await refresh();
   }catch(e){fail(e)}
 }
-// The new member's password, made at random when the dialog opens and kept
-// while it stays open, so a redraw shows the same one: this page's
-// convenience, and nothing the app server knows of. Eighteen bytes, written in
-// letters and digits. It may be typed over.
-let NEW_PASSWORD='';
-function newPassword(){
-  if(!NEW_PASSWORD){
-    const bytes=crypto.getRandomValues(new Uint8Array(18));
-    NEW_PASSWORD=btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_');
-  }
-  return NEW_PASSWORD;
+// A random password: this page's convenience, and nothing the app server knows
+// of. Eighteen bytes, written in letters and digits.
+function randomPassword(){
+  const bytes=crypto.getRandomValues(new Uint8Array(18));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_');
 }
 function resetTwoFactor(id){
   ask({title:'Reset 2FA?',body:'Set up again at the next sign-in.',ok:'Reset',danger:true,go:async()=>{
@@ -262,28 +283,9 @@ async function saveMember(id,confirmed){
     return;
   }
   const role=DRAFT.role!==undefined?DRAFT.role:m.role;
-  const sets=[['segments','segment_id',SEGMENT_MEMBERSHIPS],
-    ['policies','policy_id',POLICY_MEMBERSHIPS],
-    ['devices','device_id',null]];
-  const later={};
-  for(const k of ['new_segments','new_policies'])if(DRAFT[k]!==undefined)later[k]=DRAFT[k];
-  // Typed in this browser's zone, sent in UTC; a field cleared is no bound.
-  const frame={};
-  if(FRAMED_ROLES.includes(role))for(const k of ['active_from','active_until'])
-    if(DRAFT[k]!==undefined)frame[k]=fromLocal(DRAFT[k]);
   try{
     if(DRAFT.role!==undefined&&!transfer)await api(`/members/${id}`,{method:'PATCH',body:{role:DRAFT.role}});
-    if(Object.keys(frame).length)await api(`/members/${id}`,{method:'PATCH',body:frame});
-    if(Object.keys(later).length)await api(`/members/${id}`,{method:'PATCH',body:later});
-    for(const [field,key,rows] of sets){
-      if(DRAFT[field]===undefined)continue;
-      const want=new Set(DRAFT[field].split(',').filter(Boolean));
-      const had=new Set((rows?memberSet(rows,key,id):listedOf(id)).split(',').filter(Boolean));
-      for(const x of want)if(!had.has(x))
-        await api(`/members/${id}/${field}/${x}`,{method:'POST'});
-      for(const x of had)if(!want.has(x))
-        await api(`/members/${id}/${field}/${x}`,{method:'DELETE'});
-    }
+    await sendMemberDraft(id,role);
     if(transfer){
       await api(`/members/${id}`,{method:'PATCH',body:{role:'owner'}});
       ME_USER=await readMe();
@@ -293,6 +295,31 @@ async function saveMember(id,confirmed){
     DEVICE_FOR='';
     close_();await refresh();
   }catch(e){fail(e)}
+}
+// What the tabs drafted but the role: the time frame, what made later is
+// given too, and the Segments, Policies and Devices given, each one added or
+// taken away against what the member had.
+async function sendMemberDraft(id,role){
+  const sets=[['segments','segment_id',SEGMENT_MEMBERSHIPS],
+    ['policies','policy_id',POLICY_MEMBERSHIPS],
+    ['devices','device_id',null]];
+  const later={};
+  for(const k of ['new_segments','new_policies'])if(DRAFT[k]!==undefined)later[k]=DRAFT[k];
+  // Typed in this browser's zone, sent in UTC; a field cleared is no bound.
+  const frame={};
+  if(FRAMED_ROLES.includes(role))for(const k of ['active_from','active_until'])
+    if(DRAFT[k]!==undefined)frame[k]=fromLocal(DRAFT[k]);
+  if(Object.keys(frame).length)await api(`/members/${id}`,{method:'PATCH',body:frame});
+  if(Object.keys(later).length)await api(`/members/${id}`,{method:'PATCH',body:later});
+  for(const [field,key,rows] of sets){
+    if(DRAFT[field]===undefined)continue;
+    const want=new Set(DRAFT[field].split(',').filter(Boolean));
+    const had=new Set((rows?memberSet(rows,key,id):listedOf(id)).split(',').filter(Boolean));
+    for(const x of want)if(!had.has(x))
+      await api(`/members/${id}/${field}/${x}`,{method:'POST'});
+    for(const x of had)if(!want.has(x))
+      await api(`/members/${id}/${field}/${x}`,{method:'DELETE'});
+  }
 }
 function setDisabled(id,off){
   doDisabled(id,off);
