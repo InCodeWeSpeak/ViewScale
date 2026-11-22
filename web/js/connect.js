@@ -1388,7 +1388,7 @@ function inviteModal(a){
         :pickRow('Name',`<input id="invName" autocomplete="off" value="${esc(a.name)}" oninput="INVITING.name=this.value">`),
       member?(!found?stateLine('reading'):found.map(u=>`<label class="check">
           <input type="radio" name="invMember" value="${esc(u.id)}" ${a.chosen===u.id?'checked':''} onchange="inviteChoose(this.value)">
-          <span>${esc(memberName(u))}</span></label>`).join('')||'<div class="r"><span class="m">None found.</span></div>'):'');
+          <span>${esc(memberName(u))}</span></label>`).join('')||(a.q.trim()?'<div class="r"><span class="m">None found.</span></div>':'')):'');
   return `<dialog class="ask" oncancel="event.preventDefault();inviteClose()">
     <form onsubmit="event.preventDefault();hold(this.querySelector('[type=submit]'),()=>{return ${a.link?'inviteCopy()':'inviteGo()'}})">
     <div class="mhead"><h2>Invite</h2>${closeX('inviteClose()')}</div>
