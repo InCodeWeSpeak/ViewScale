@@ -104,6 +104,9 @@ type RdpClient struct {
 	onH264I420Fn      func(destX, destY, w, h int, y []byte, yStride int, u []byte, uStride int, v []byte, vStride int)
 	onH264NV12Fn      func(destX, destY, w, h int, y []byte, yStride int, uv []byte, uvStride int)
 	onDecoderBrokenFn func()
+	// onDesktopSizeFn is told the desktop's size whenever the server says it.
+	// ViewScale.
+	onDesktopSizeFn func(width, height int)
 
 	// clipboard callbacks and handler
 	onClipboardFn  func(text string) // remote → local
@@ -544,6 +547,7 @@ func (g *RdpClient) doLogin(routingToken []byte) error {
 	if g.avc444Disabled {
 		gfxHandler.SetAVC444Disabled(true)
 	}
+	gfxHandler.SetResetGraphicsCallback(g.desktopSized)
 	g.gfxHandler = gfxHandler
 	dvcClient.RegisterHandler(rdpgfx.ChannelName, gfxHandler)
 
@@ -1367,6 +1371,30 @@ func (g *RdpClient) reregisterCallbacks() {
 	}
 	if g.onDecoderBrokenFn != nil {
 		g.OnDecoderBroken(g.onDecoderBrokenFn)
+	}
+	if g.pdu != nil {
+		g.pdu.On("desktopSize", g.desktopSized)
+	}
+}
+
+// OnDesktopSize registers f to be told the size the server says its desktop
+// is: at activation, at every reactivation (a resize among them), and at each
+// RDPGFX RESET_GRAPHICS. Bitmaps are drawn on a desktop of that size, and one
+// the server has not resized to a size asked for (SetResolution) stays the
+// size it was. ViewScale.
+func (g *RdpClient) OnDesktopSize(f func(width, height int)) *RdpClient {
+	g.onDesktopSizeFn = f
+	return g
+}
+
+// desktopSized is the server saying its desktop's size. ViewScale.
+func (g *RdpClient) desktopSized(width, height int) {
+	if width <= 0 || height <= 0 {
+		return
+	}
+	g.width, g.height = width, height
+	if f := g.onDesktopSizeFn; f != nil {
+		f(width, height)
 	}
 }
 

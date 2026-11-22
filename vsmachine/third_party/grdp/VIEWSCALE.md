@@ -15,5 +15,18 @@ program are left out of the copy; nothing else was removed.
   for 8 bytes before reading the optional byte, so it dropped the connection on
   any shorter PDU, which every single key event is.
 
+- The desktop's size is said whenever the server says it: `OnDesktopSize`
+  on `RdpClient` (`grdp.go`), fed by the bitmap capability of every Demand
+  Active PDU (`protocol/pdu/pdu.go` `recvDemandActivePDU`) and by every
+  RDPGFX RESET_GRAPHICS (`plugin/rdpgfx/rdpgfx.go`,
+  `SetResetGraphicsCallback`). The Confirm Active and Suppress Output that
+  follow carry the size the server demanded rather than the one first asked
+  for, as MS-RDPBCGR asks. Without it a client cannot tell a resize the
+  server made from one it refused.
+- A reactivation (every resize is one) no longer adds a second listener for
+  the session's data (`recvServerFontMapPDU`): from the first resize on,
+  every PDU was handled twice, then three times, and the emitter printed
+  "exceeded the maximum number of listeners" to stdout.
+
 Each change is marked with a "ViewScale:" comment. When upstream takes the
 fix, this copy and the `replace` line go.

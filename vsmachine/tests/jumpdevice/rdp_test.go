@@ -102,21 +102,28 @@ func TestDesktopIsOneWholePicture(t *testing.T) {
 	}
 }
 
-// A host drawing past the edge has a larger desktop than asked for: the
-// desktop grows to hold it, and a Resize sets its size.
-func TestDesktopGrowsAndResizes(t *testing.T) {
+// A rectangle past the edge was drawn at a size the desktop is no longer:
+// it is clipped, and the desktop keeps its size until Resize, which keeps
+// what was drawn. A shorter desktop never grows back from the old height's
+// rectangles still arriving.
+func TestDesktopClipsAndResizes(t *testing.T) {
 	d := jumpdevice.NewDesktop(320, 200)
 	d.Picture()
-	d.Draw([]grdp.Bitmap{solid(300, 180, 100, 60, 255, 255, 255)})
-	if got := d.Size(); got != image.Pt(400, 240) {
-		t.Fatalf("desktop is %v after a rectangle to 400x240", got)
+	d.Resize(320, 120)
+	d.Draw([]grdp.Bitmap{solid(0, 100, 320, 100, 255, 255, 255), solid(0, 300, 10, 10, 0, 0, 0)})
+	if got := d.Size(); got != image.Pt(320, 120) {
+		t.Fatalf("desktop is %v after rectangles past its edge; want 320x120", got)
+	}
+	img := decoded(t, d.Picture())
+	if img.Bounds().Dx() != 320 || img.Bounds().Dy() != 120 || !near(img, 160, 110, 255, 255, 255) {
+		t.Fatalf("picture is %v, %v at 160,110", img.Bounds(), img.At(160, 110))
 	}
 	d.Resize(640, 400)
-	img := decoded(t, d.Picture())
+	img = decoded(t, d.Picture())
 	if img.Bounds().Dx() != 640 || img.Bounds().Dy() != 400 {
 		t.Fatalf("picture is %v after Resize; want 640x400", img.Bounds())
 	}
-	if !near(img, 350, 200, 255, 255, 255) {
-		t.Fatalf("Resize lost what was drawn: %v", img.At(350, 200))
+	if !near(img, 160, 110, 255, 255, 255) {
+		t.Fatalf("Resize lost what was drawn: %v", img.At(160, 110))
 	}
 }

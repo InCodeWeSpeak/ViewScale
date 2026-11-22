@@ -61,10 +61,12 @@ type rdpSession struct {
 	ending atomic.Bool
 	ended  atomic.Bool
 
-	// The pointer's place in pixels, the size waiting to be asked for and
-	// since when, and the last text the host's clipboard sent.
+	// The pointer's place in pixels, the size last asked of the host, the
+	// size waiting to be asked for and since when, and the last text the
+	// host's clipboard sent.
 	mu     sync.Mutex
 	x, y   int
+	asked  image.Point
 	want   image.Point
 	wantAt time.Time
 	copied string
@@ -73,7 +75,8 @@ type rdpSession struct {
 func openRDP(t Target, out func([]byte), closed func(error)) (Session, error) {
 	quietClient.Do(func() { slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil))) })
 	width, height := rdpSize(t.Cols, t.Rows)
-	s := &rdpSession{desk: NewDesktop(width, height), out: out, closed: closed, stop: make(chan struct{})}
+	s := &rdpSession{desk: NewDesktop(width, height), out: out, closed: closed, stop: make(chan struct{}),
+		asked: image.Pt(width, height)}
 	address := net.JoinHostPort(t.Address, strconv.Itoa(t.Port))
 	s.client = grdp.NewRdpClient(address, width, height, func(hostPort string) (net.Conn, error) {
 		return (&net.Dialer{Timeout: dialWait}).DialContext(context.Background(), "tcp", hostPort)
@@ -93,6 +96,10 @@ func openRDP(t Target, out func([]byte), closed func(error)) (Session, error) {
 		}
 	})
 	s.client.OnBitmap(s.desk.Draw)
+	// The desktop is the size the host says it is, whatever was asked for.
+	s.client.OnDesktopSize(func(width, height int) {
+		s.desk.Resize(min(width, desktopMost), min(height, desktopMost))
+	})
 	s.client.OnClipboard(func(text string) {
 		s.mu.Lock()
 		s.copied = text
@@ -162,7 +169,6 @@ func (s *rdpSession) paint() {
 		s.mu.Unlock()
 		if settled {
 			s.client.SetResolution(want.X, want.Y)
-			s.desk.Resize(want.X, want.Y)
 		}
 		if picture := s.desk.Picture(); picture != nil {
 			s.out(picture)
@@ -170,18 +176,20 @@ func (s *rdpSession) paint() {
 	}
 }
 
-// Resize is the space the desktop is shown in. The host is asked once the size
-// holds still; one that refuses goes on drawing the old size, which the
-// desktop grows back to, and the web app scales the picture either way.
+// Resize is the space the desktop is shown in. The host is asked for it once
+// it holds still, and the desktop takes the size the host then says
+// (OnDesktopSize): one that refuses stays the size it was, and the web app
+// scales the picture either way. The desktop never follows what was asked by
+// itself, since rectangles the host drew at the old size are still arriving.
 func (s *rdpSession) Resize(width, height int) {
 	w, h := rdpSize(width, height)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if image.Pt(w, h) == s.desk.Size() {
+	if image.Pt(w, h) == s.asked {
 		s.want = image.Point{}
 		return
 	}
-	s.want, s.wantAt = image.Pt(w, h), time.Now()
+	s.asked, s.want, s.wantAt = image.Pt(w, h), image.Pt(w, h), time.Now()
 }
 
 func (s *rdpSession) Write([]byte) error { return nil }
@@ -232,8 +240,8 @@ func (d *Desktop) Size() image.Point {
 	return d.img.Bounds().Size()
 }
 
-// Draw draws the rectangles a host sent. A rectangle past the edge is a host
-// drawing a larger desktop than this one, which grows to hold it.
+// Draw draws the rectangles a host sent, each clipped to the desktop: a
+// rectangle past the edge was drawn at a size the desktop is no longer.
 func (d *Desktop) Draw(bitmaps []grdp.Bitmap) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -252,8 +260,8 @@ func (d *Desktop) Draw(bitmaps []grdp.Bitmap) {
 			h = r
 		}
 		at := image.Rect(b.DestLeft, b.DestTop, b.DestLeft+w, b.DestTop+h)
-		if size := d.img.Bounds().Size(); at.Max.X > size.X || at.Max.Y > size.Y {
-			d.resize(max(size.X, min(at.Max.X, desktopMost)), max(size.Y, min(at.Max.Y, desktopMost)))
+		if !at.Overlaps(d.img.Bounds()) {
+			continue
 		}
 		d.tile = b.FillRGBA(d.tile)
 		draw.Draw(d.img, at, d.tile, image.Point{}, draw.Src)
@@ -265,11 +273,7 @@ func (d *Desktop) Draw(bitmaps []grdp.Bitmap) {
 func (d *Desktop) Resize(width, height int) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.resize(width, height)
-}
-
-func (d *Desktop) resize(width, height int) {
-	if d.img.Bounds().Size() == image.Pt(width, height) {
+	if width <= 0 || height <= 0 || d.img.Bounds().Size() == image.Pt(width, height) {
 		return
 	}
 	img := image.NewRGBA(image.Rect(0, 0, width, height))

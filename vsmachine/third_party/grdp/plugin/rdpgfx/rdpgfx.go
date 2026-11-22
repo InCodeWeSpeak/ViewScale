@@ -215,6 +215,10 @@ type cacheEntry struct {
 
 // GfxHandler implements the RDPGFX (MS-RDPEGFX) protocol.
 type GfxHandler struct {
+	// resetGraphicsFn is told the size of the output each RESET_GRAPHICS
+	// gives. ViewScale.
+	resetGraphicsFn func(width, height int)
+
 	surfaces     map[uint16]*surface
 	cacheEntries map[uint16]cacheEntry
 	clearCtx     *clearCodecCtx
@@ -1311,6 +1315,16 @@ func (g *GfxHandler) onResetGraphics(data []byte) {
 	g.avc444YPlane = avc444YPlane{}
 	g.avc444IDRYPlane = avc444YPlane{}
 	g.progressive.Reset()
+	if g.resetGraphicsFn != nil {
+		g.resetGraphicsFn(int(w), int(h))
+	}
+}
+
+// SetResetGraphicsCallback registers fn to be told the output's size at each
+// RESET_GRAPHICS: the desktop's size as the graphics pipeline draws it.
+// ViewScale.
+func (g *GfxHandler) SetResetGraphicsCallback(fn func(width, height int)) {
+	g.resetGraphicsFn = fn
 }
 
 func (g *GfxHandler) onDeleteEncodingContext(data []byte) {

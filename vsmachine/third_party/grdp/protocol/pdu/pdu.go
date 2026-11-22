@@ -157,6 +157,9 @@ type Client struct {
 	*PDULayer
 	clientCoreData *gcc.ClientCoreData
 	buff           *bytes.Buffer
+	// receiving is recvPDU listening for the session's data, which it does
+	// once however often the server reactivates. ViewScale.
+	receiving bool
 }
 
 func NewClient(t core.Transport) *Client {
@@ -213,6 +216,14 @@ func (c *Client) recvDemandActivePDU(s []byte) {
 	}
 	if ic, ok := c.serverCapabilities[CAPSTYPE_INPUT].(*InputCapability); ok {
 		c.serverFastPathInput = ic.Flags&INPUT_FLAG_FASTPATH_INPUT != 0
+	}
+	// ViewScale: the desktop is the size the server demands, at activation and
+	// at every reactivation (a resize among them). The client confirms that
+	// size, as MS-RDPBCGR asks, rather than the one it first asked for, and
+	// says it to whoever draws the desktop.
+	if bc, ok := c.serverCapabilities[CAPSTYPE_BITMAP].(*BitmapCapability); ok && bc.DesktopWidth > 0 && bc.DesktopHeight > 0 {
+		c.clientCoreData.DesktopWidth, c.clientCoreData.DesktopHeight = bc.DesktopWidth, bc.DesktopHeight
+		c.Emit("desktopSize", int(bc.DesktopWidth), int(bc.DesktopHeight))
 	}
 
 	c.sendConfirmActivePDU()
@@ -396,7 +407,12 @@ func (c *Client) recvServerFontMapPDU(s []byte) {
 		}
 		return
 	}
-	c.transport.On("data", c.recvPDU)
+	// ViewScale: a reactivation comes back here too, and recvPDU is listening
+	// already; a second listener would handle every PDU twice from then on.
+	if !c.receiving {
+		c.receiving = true
+		c.transport.On("data", c.recvPDU)
+	}
 
 	// Tell the server we're ready to receive display updates (MS-RDPBCGR 2.2.11.3.1)
 	slog.Debug("Sending SuppressOutput (ALLOW_DISPLAY_UPDATES)")
