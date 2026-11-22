@@ -10,6 +10,7 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/direct"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/elevate"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/gate"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lanes"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/seal"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/terminal"
@@ -168,6 +169,7 @@ func (d *Daemon) OpenChannel(p wire.ChannelOpenParams) (*wire.ChannelOpenOk, err
 			View:     gate.JumpDevice(jumpDevice, p.Audience, wire.KindScreenView),
 			Control:  gate.JumpDevice(jumpDevice, p.Audience, wire.KindScreenControl),
 			Files:    wire.LevelOff, Elevate: wire.LevelOff,
+			Desktop: wire.OnScreen(jumpDevice.Protocol),
 		}, nil
 	}
 	elevateLevel := wire.LevelOff
@@ -181,6 +183,7 @@ func (d *Daemon) OpenChannel(p wire.ChannelOpenParams) (*wire.ChannelOpenOk, err
 		Control:  d.Standing(p.Audience, wire.KindScreenControl),
 		Files:    d.Standing(p.Audience, wire.KindFiles),
 		Elevate:  elevateLevel,
+		Desktop:  host.HasDesktop(),
 	}, nil
 }
 

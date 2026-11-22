@@ -9,6 +9,10 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// HasDesktop is whether the computer has a desktop to share: Windows always
+// does.
+func HasDesktop() bool { return true }
+
 // S-1-5-18 is the local system account.
 func IsSystem() bool {
 	current, err := user.Current()

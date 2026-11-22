@@ -86,7 +86,7 @@ const DOCS=[
 <p>If there is no picture, the status line says why. See <a href="#docs/troubleshooting">Troubleshooting</a>.</p>
 <p>While this tab is hidden, the screen pauses. A hidden tab with <b>Sound</b> off disconnects after 10 minutes.</p>
 <h3 id="docs-connect-page-shell">Shell</h3>
-<p>Press <b>Shell</b>, under the panels, to show it in place of the screen: PowerShell on Windows, bash or sh on Linux. Press <b>Screen</b> to go back.</p>
+<p>Press <b>Shell</b>, under the panels, to show it in place of the screen: PowerShell on Windows, bash or sh on Linux. Press <b>Screen</b> to go back. A Linux Device with no desktop installed has the Shell alone.</p>
 <p>There is one shell for the Device, shared by everybody connected to it, agents included: you see what they type, and they see what you type. Joining shows what is already on it. Leaving signs nobody out: the shell keeps running, signed in, until somebody types <code>exit</code>, like a computer left unlocked. <b>Reset</b> ends it for everybody and starts a fresh one; on an SSH Jump Device it signs out, on a Web Jump Device it clears the browser's cookies and sign-ins, and on an RDP Jump Device it closes the connection, so the next to open it signs in again. The Policy's <a href="#docs/policy">Commands</a> setting decides whether you can open it, or whether the person at the computer is asked first, once.</p>
 <h3 id="docs-connect-page-rail">Panels</h3>
 <div class="tw"><table><thead><tr><th>Panel</th><th>What It Does</th></tr></thead><tbody>

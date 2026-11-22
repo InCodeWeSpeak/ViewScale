@@ -243,10 +243,13 @@ const metricsShown=()=>CONNECT_OVERLAY==='details'&&DETAILS_TAB==='metrics';
 
 // Screen and Shell, whichever this Device or Jump Device has: a Jump Device
 // has the one its protocol is, an installed Device what its Policy lets
-// people see.
+// people see, and no Screen where it said it has no desktop.
 const modesOf=(n,pol)=>n.protocol
   ?[shownOnScreen(n)?['screen','screen','Screen']:['terminal','command','Shell']]
-  :[pol.view!=='off'?['screen','screen','Screen']:null,pol.commands!=='off'?['terminal','command','Shell']:null].filter(Boolean);
+  :[pol.view!=='off'&&!NO_DESKTOP.has(n.id)?['screen','screen','Screen']:null,pol.commands!=='off'?['terminal','command','Shell']:null].filter(Boolean);
+// The Devices whose channel said they have no desktop, kept across reconnects
+// so the Screen is not offered again each time.
+const NO_DESKTOP=new Set();
 
 // The rail's buttons.
 function rail(n,pol){
@@ -1802,6 +1805,8 @@ function linkDeclined(){
 // and whatever was on before the channel last went comes back.
 function linkUp(link){
   LINK_STATE='open';LINK_TRIES=0;LINK_NOTE='';
+  // No desktop: the Shell is all there is.
+  if(DEVICE&&!DEVICE.protocol&&NO_DESKTOP.has(DEVICE.id)&&MODE==='screen'){MODE='terminal';screenOff(false)}
   clearTimeout(link.timer);
   linkDirect(link);
   // The Policy the Device holds is the one it enforces, whatever the app server's
@@ -2207,6 +2212,7 @@ function channelInbox(link,viewer){
       // prompt already allowed this session reads allow.
       link.may={commands:asLevel(q.commands),view:asLevel(q.view),control:asLevel(q.control),
         files:asLevel(q.files),elevate:asLevel(q.elevate)};
+      if(q.desktop===false)NO_DESKTOP.add(DEVICE.id);else NO_DESKTOP.delete(DEVICE.id);
       link.ice=Array.isArray(q.ice_servers)?q.ice_servers:[];
     }
     ready(k);

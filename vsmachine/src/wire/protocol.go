@@ -432,6 +432,9 @@ type ChannelOpenOk struct {
 	// How this audience may elevate. The page shows the right control; the
 	// Device checks again when asked.
 	Elevate Level `json:"elevate"`
+	// Whether there is a desktop to show: false on a computer with no display
+	// server installed, where the page offers the Shell alone.
+	Desktop bool `json:"desktop"`
 }
 
 // ask.waiting: something asked on a channel waits for the person at the
