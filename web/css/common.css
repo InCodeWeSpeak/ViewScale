@@ -389,11 +389,11 @@ nav hr{margin:var(--s2) var(--s1);border:0;border-top:1px solid var(--line)}
   /* The phone's home bar sits over the bottom of the drawer, so the last
      thing in it needs room underneath to be reached. */
   .shownav aside{transform:none}
-  /* On a phone the page's places follow the console's down the one drawer,
-     which scrolls as a whole. */
-  aside.two{overflow-y:auto}
-  aside.two>nav{flex:none;overflow:visible}
-  .subnav{overflow:visible;border-top:1px solid var(--line);
+  /* On a phone the page's places are a second column of the drawer, to the
+     right of the console's, each scrolling on its own. */
+  aside.two{width:min(464px,92vw);flex-direction:row}
+  aside.two>nav{flex:none;width:48%}
+  .subnav{flex:1 1 auto;min-width:0;border-left:1px solid var(--line);
     padding-bottom:calc(var(--s4) + env(safe-area-inset-bottom,0px))}
   /* The page behind the drawer is held still while the drawer is open. It is
      what keeps a drag on the list from scrolling the page instead, and it
