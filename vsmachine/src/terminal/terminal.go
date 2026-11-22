@@ -51,12 +51,16 @@ func New(jumpDevices JumpDevices, chat *chat.Log) *Terminal {
 const shellHub = ""
 
 // hub is the shared session for key: this Device's shell, or a Jump Device's.
-func (t *Terminal) hub(key string, pictures bool) *Hub {
+// Every session but a Web page's is kept with nobody on it, as a computer left
+// signed in is: the shell, an SSH login and an RDP desktop stay until Reset
+// or the far end ends them. A Web page's browser is let go with its last
+// viewer, and keeps its sign-ins for the next.
+func (t *Terminal) hub(key string, protocol string) *Hub {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	h := t.hubs[key]
 	if h == nil {
-		h = &Hub{Pictures: pictures, Kept: !pictures}
+		h = &Hub{Pictures: wire.OnScreen(protocol), Kept: protocol != "web"}
 		t.hubs[key] = h
 	}
 	return h
@@ -151,7 +155,7 @@ func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
 			refuse(wire.Forbidden(l.audience, k, r.Policy.Level(l.audience, k)))
 			return
 		}
-		h, what = l.t.hub(r.ID, wire.OnScreen(r.Protocol)), r.Name
+		h, what = l.t.hub(r.ID, r.Protocol), r.Name
 		if (r.Protocol == "ssh" || r.Protocol == "rdp") && !h.Live() && p.User == "" {
 			l.opened(nil)
 			refuse(wire.Required(wire.CodeSignIn, "user"))
@@ -163,7 +167,7 @@ func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
 			return jumpdevice.Open(target, l.t.jumpDevices, out, gone)
 		}
 	} else {
-		h, start = l.t.hub(shellHub, false), Shell()
+		h, start = l.t.hub(shellHub, ""), Shell()
 	}
 	id, who := l.client.ID(), l.client.Who()
 	// The dial is aside, so a port slow to answer holds up nothing on the channel.
@@ -342,7 +346,7 @@ func (t *Terminal) Type(who string, p wire.SessionTypeParams) (any, error) {
 	if len(p.Text) > typeMost {
 		return nil, wire.RefusedBy(wire.Exceeds("too_long", "text", wire.Size(typeMost)))
 	}
-	h := t.hub(shellHub, false)
+	h := t.hub(shellHub, "")
 	if err := h.Ensure(Shell()); err != nil {
 		return nil, wire.RefusedBy(err)
 	}
@@ -362,7 +366,7 @@ func (t *Terminal) Type(who string, p wire.SessionTypeParams) (any, error) {
 // Read is what the Terminal shows now, as text: what an agent reads as a
 // person reads the screen. Nothing running reads as nothing.
 func (t *Terminal) Read() (any, error) {
-	text := t.hub(shellHub, false).Text()
+	text := t.hub(shellHub, "").Text()
 	if over := len(text) - readMost; over > 0 {
 		text = text[over:]
 	}
