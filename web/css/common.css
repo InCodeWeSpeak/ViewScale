@@ -621,6 +621,9 @@ a.link{color:var(--acc)}
    its own div, only one ever without this. */
 .wizstep{display:none}
 .wizstep.on{display:flex;flex-direction:column;gap:var(--s3)}
+/* A second way in under the first: a rule each side of "or". */
+.or{display:flex;align-items:center;gap:var(--s2);color:var(--fg2);font-size:var(--fs2)}
+.or::before,.or::after{content:'';flex:1;border-top:1px solid var(--line)}
 .code.out{min-height:120px}
 input.narrow,select.narrow{max-width:10rem}
 .stack.loose{gap:var(--s3)}

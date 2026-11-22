@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -372,9 +373,9 @@ func TestOwnName(t *testing.T) {
 func TestAddMemberBySSO(t *testing.T) {
 	w := newWorld(t)
 	o := w.owner
-	w.exec(`INSERT OR REPLACE INTO settings (key,value) VALUES ('sign_in','{"method":"sso","sso":{"issuer":"https://sso.example","client_id":"client"}}')`)
+	w.exec(`INSERT OR REPLACE INTO settings (key,value) VALUES ('sign_in','{"password":{"enabled":false},"sso":{"enabled":true,"issuer":"https://sso.example","client_id":"client"}}')`)
 	w.exec("UPDATE sessions SET via='sso'")
-	w.want(409, "password requires sign_in.method password.", o, "POST", w.path("/members"), map[string]any{"email": "new@example.com", "password": "a long enough password"})
+	w.want(409, "password requires sign_in.password.enabled.", o, "POST", w.path("/members"), map[string]any{"email": "new@example.com", "password": "a long enough password"})
 	made := w.want(201, "", o, "POST", w.path("/members"), map[string]any{"email": "new@example.com", "first_name": "New"})
 	var hash sql.NullString
 	var first string
@@ -420,9 +421,9 @@ func TestSetMemberPassword(t *testing.T) {
 	w.want(401, "Authentication required.", "usr_admin", "GET", w.path("/members?user_id=me"), nil)
 
 	// Through single sign-on there is no password to set.
-	w.exec(`INSERT OR REPLACE INTO settings (key,value) VALUES ('sign_in','{"method":"sso","sso":{"issuer":"https://sso.example","client_id":"client"}}')`)
+	w.exec(`INSERT OR REPLACE INTO settings (key,value) VALUES ('sign_in','{"password":{"enabled":false},"sso":{"enabled":true,"issuer":"https://sso.example","client_id":"client"}}')`)
 	w.exec("UPDATE sessions SET via='sso' WHERE user_id=?", o)
-	w.want(409, "password requires sign_in.method password.", o, "PATCH", w.path("/members/usr_admin"), map[string]any{"password": "a third long password"})
+	w.want(409, "password requires sign_in.password.enabled.", o, "PATCH", w.path("/members/usr_admin"), map[string]any{"password": "a third long password"})
 	if !common.PasswordMatches(stored("usr_admin"), next) {
 		t.Fatal("the password changed through single sign-on")
 	}
@@ -454,10 +455,15 @@ func TestTransfer(t *testing.T) {
 	w.want(403, "Insufficient permissions.", o, "PATCH", w.path("/settings/two_factor"), map[string]any{"value": map[string]any{"method": "totp"}})
 }
 
-// signIn is a sign_in value, method the way in, with the provider the tests
-// sign in through.
-func signIn(method string) map[string]any {
-	return map[string]any{"method": method, "sso": map[string]any{"issuer": "https://sso.example", "client_id": "client"}}
+// signIn is a sign_in value with ways on, the provider the tests sign in
+// through, and no proxy.
+func signIn(ways ...string) map[string]any {
+	on := func(way string) bool { return slices.Contains(ways, way) }
+	return map[string]any{
+		"password": map[string]any{"enabled": on("password")},
+		"sso":      map[string]any{"enabled": on("sso"), "issuer": "https://sso.example", "client_id": "client"},
+		"iap":      map[string]any{"enabled": on("iap"), "header": nil, "keys_url": nil, "issuer": nil, "audience": nil},
+	}
 }
 
 // setting is one key's value as GET /api/settings lists it, and whether it
@@ -499,39 +505,59 @@ func TestSettings(t *testing.T) {
 	w.want(204, "", o, "PATCH", path("personal_devices"), map[string]any{"value": map[string]any{"enabled": true, "limit": 5}})
 	w.want(204, "", o, "PATCH", path("retention_days"), map[string]any{"value": 3650})
 
-	// Sign-in is one value, checked as a whole: one way in, never both.
-	w.want(400, "sign_in must be { method, sso: { issuer, client_id, client_secret } }.", o, "PATCH", path("sign_in"), map[string]any{"value": "password"})
-	w.want(400, "sign_in must be { method, sso: { issuer, client_id, client_secret } }.", o, "PATCH", path("sign_in"), map[string]any{"value": map[string]any{"password": true,
-		"sso": map[string]any{"enabled": true, "issuer": nil, "client_id": nil}}})
-	for _, method := range []any{"both", "", nil, true} {
-		w.want(400, "sign_in.method must be one of password or sso.", o, "PATCH", path("sign_in"), map[string]any{"value": map[string]any{"method": method,
-			"sso": map[string]any{"issuer": nil, "client_id": nil}}})
+	// Sign-in is one value, checked as a whole: any of the ways in, one of
+	// them at least.
+	const shape = "sign_in must be { password: { enabled }, sso: { enabled, issuer, client_id, client_secret }, iap: { enabled, header, keys_url, issuer, audience, email_claim } }."
+	w.want(400, shape, o, "PATCH", path("sign_in"), map[string]any{"value": "password"})
+	w.want(400, shape, o, "PATCH", path("sign_in"), map[string]any{"value": map[string]any{"method": "password",
+		"sso": map[string]any{"issuer": nil, "client_id": nil}}})
+	noIAP := signIn("password")
+	delete(noIAP, "iap")
+	w.want(400, shape, o, "PATCH", path("sign_in"), map[string]any{"value": noIAP})
+	// A provider is kept while it is off, for later.
+	w.exec(`INSERT OR REPLACE INTO settings (key,value) VALUES ('sign_in','{"password":{"enabled":true},"sso":{"enabled":false,"issuer":"https://sso.example","client_id":"client","client_secret":"sealed"}}')`)
+	for _, on := range []any{"yes", nil, 1} {
+		bad := signIn("password")
+		bad["password"] = map[string]any{"enabled": on}
+		w.want(400, "sign_in.password.enabled must be a boolean.", o, "PATCH", path("sign_in"), map[string]any{"value": bad})
 	}
-	w.want(409, "sign_in.method sso requires sign_in.sso.issuer and sign_in.sso.client_id.", o, "PATCH", path("sign_in"), map[string]any{"value": map[string]any{"method": "sso",
-		"sso": map[string]any{"issuer": nil, "client_id": "client"}}})
-	// A provider is kept while sign-in takes a password, for later.
-	w.exec(`INSERT OR REPLACE INTO settings (key,value) VALUES ('sign_in','{"method":"password","sso":{"issuer":"https://sso.example","client_id":"client","client_secret":"sealed"}}')`)
+	w.want(409, "sign_in requires one method enabled.", o, "PATCH", path("sign_in"), map[string]any{"value": signIn()})
+	noProvider := signIn("password", "sso")
+	noProvider["sso"].(map[string]any)["client_id"] = nil
+	w.want(409, "sign_in.sso.enabled requires sign_in.sso.issuer and sign_in.sso.client_id.", o, "PATCH", path("sign_in"), map[string]any{"value": noProvider})
+	w.want(409, "sign_in.iap.enabled requires sign_in.iap.header, sign_in.iap.keys_url, sign_in.iap.issuer and sign_in.iap.audience.", o, "PATCH", path("sign_in"), map[string]any{"value": signIn("password", "iap")})
+	// The way this Session came in is never turned off from it.
+	w.want(403, "Cannot change sign_in.password.enabled from a Session it signed in.", o, "PATCH", path("sign_in"), map[string]any{"value": signIn("sso")})
 	// Blank keeps the secret there; it is never answered.
 	w.want(204, "", o, "PATCH", path("sign_in"), map[string]any{"value": signIn("password")})
-	if got := common.SignInOf(w.kept("sign_in")); got.SSO.ClientSecret != "sealed" || got.Method != "password" {
+	if got := common.SignInOf(w.kept("sign_in")); got.SSO.ClientSecret != "sealed" || got.Ways() != "password" || got.IAP.EmailClaim != "email" {
 		t.Fatalf("sign_in is now %+v", got)
 	}
+	// Both on at once, and nobody is signed out.
+	w.want(204, "", o, "PATCH", path("sign_in"), map[string]any{"value": signIn("password", "sso")})
 	w.want(200, "", m, "GET", w.path("/members"), nil)
-	// Moving to single sign-on signs out every password Session, the one
-	// making the change among them.
-	w.want(204, "", o, "PATCH", path("sign_in"), map[string]any{"value": signIn("sso")})
-	w.want(401, "Authentication required.", m, "GET", w.path("/members"), nil)
-	w.want(401, "Authentication required.", o, "GET", w.path("/members"), nil)
+	w.want(200, "", o, "GET", w.path("/members"), nil)
+	if got := common.SignInOf(w.kept("sign_in")); got.Ways() != "password sso" {
+		t.Fatalf("sign_in is now %+v", got)
+	}
 	w.exec("INSERT INTO sessions (id,user_id,kind,via,token_hash,created_at,expires_at) VALUES ('ses_sso',?,'person','sso',?,?,?)",
 		o, common.SessionHash("tok-sso"), time.Now().Unix(), time.Now().Unix()+3600)
+	password := w.cookies[o]
 	w.cookies[o] = common.CookieName + "=tok-sso"
-	// A Session single sign-on opened does not move the provider it came
-	// through.
-	moved := signIn("sso")
+	// A Session single sign-on opened neither moves the provider it came
+	// through nor turns it off.
+	moved := signIn("password", "sso")
 	moved["sso"].(map[string]any)["client_id"] = "another"
 	w.want(403, "Cannot change sign_in.sso from a Session it signed in.", o, "PATCH", path("sign_in"), map[string]any{"value": moved})
+	w.want(403, "Cannot change sign_in.sso.enabled from a Session it signed in.", o, "PATCH", path("sign_in"), map[string]any{"value": signIn("password")})
+	// Turning the password off signs out every password Session, the owner's
+	// own among them.
 	w.want(204, "", o, "PATCH", path("sign_in"), map[string]any{"value": signIn("sso")})
+	w.want(401, "Authentication required.", m, "GET", w.path("/members"), nil)
 	w.want(200, "", o, "GET", w.path("/members"), nil)
+	w.cookies[o] = password
+	w.want(401, "Authentication required.", o, "GET", w.path("/members"), nil)
+	w.cookies[o] = common.CookieName + "=tok-sso"
 
 	got := w.want(200, "", o, "GET", w.path("/settings?resolve=true"), nil)
 	if got["retention_limit"] != float64(3650) || got["total"] != float64(6) {
@@ -539,7 +565,8 @@ func TestSettings(t *testing.T) {
 	}
 	value, _ := w.setting(o, "sign_in")
 	sso, _ := value.(map[string]any)["sso"].(map[string]any)
-	if fmt.Sprint(value) != "map[method:sso sso:map[client_id:client issuer:https://sso.example]]" {
+	if fmt.Sprint(value) != "map[iap:map[audience:<nil> email_claim:email enabled:false header:<nil> issuer:<nil> keys_url:<nil>] "+
+		"password:map[enabled:false] sso:map[client_id:client enabled:true issuer:https://sso.example]]" {
 		t.Fatalf("sign_in read %v", value)
 	}
 	if _, secret := sso["client_secret"]; secret {
@@ -854,12 +881,15 @@ func TestMe(t *testing.T) {
 		}
 	}
 	want := map[string]any{"user_id": m, "email": "member@example.com", "first_name": "Ada", "last_name": "Lovelace", "role": "operator",
-		"session_id": "ses_" + m, "via": "password", "totp": false, "two_factor": "totp", "sign_in": "password", "personal_devices": false,
+		"session_id": "ses_" + m, "via": "password", "totp": false, "two_factor": "totp", "personal_devices": false,
 		"version": common.Version}
 	for f, v := range want {
 		if me[f] != v {
 			t.Errorf("me %s is %v, want %v", f, me[f], v)
 		}
+	}
+	if fmt.Sprint(me["sign_in"]) != "[password]" {
+		t.Errorf("me sign_in is %v", me["sign_in"])
 	}
 	for _, f := range []string{"segment_ids", "policy_ids", "device_ids"} {
 		if _, list := me[f].([]any); !list {
@@ -886,7 +916,7 @@ func TestMe(t *testing.T) {
 	w.h.ServeHTTP(rec, r)
 	var byKey map[string]any
 	json.Unmarshal(rec.Body.Bytes(), &byKey)
-	if rec.Code != 200 || byKey["user_id"] != o || byKey["role"] != "owner" || byKey["sign_in"] != "password" {
+	if rec.Code != 200 || byKey["user_id"] != o || byKey["role"] != "owner" || fmt.Sprint(byKey["sign_in"]) != "[password]" {
 		t.Fatalf("by an API key: %d %v", rec.Code, byKey)
 	}
 	for _, f := range []string{"session_id", "via", "totp", "two_factor"} {

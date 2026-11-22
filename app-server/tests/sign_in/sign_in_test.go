@@ -237,7 +237,7 @@ func TestDeclineReasonsAreLogged(t *testing.T) {
 func TestProviders(t *testing.T) {
 	h, _, _ := appServer(t)
 	a := call(h, "GET", "/api/sign-in", nil)
-	if a.status != 200 || len(a.body) != 2 || a.body["password"] != true || a.body["sso"] != false {
+	if a.status != 200 || len(a.body) != 3 || a.body["password"] != true || a.body["sso"] != false || a.body["iap"] != false {
 		t.Fatalf("%d %v", a.status, a.body)
 	}
 	for _, name := range []string{"google", "microsoft"} {
@@ -321,7 +321,7 @@ func ssoSignIn(h http.Handler, address string) routesAnswer {
 // already a member lands on its account.
 func TestSSOMakesNoAccount(t *testing.T) {
 	h, db, _ := appServer(t)
-	if _, err := db.Exec(`INSERT OR REPLACE INTO settings (key,value) VALUES ('sign_in','{"method":"sso","sso":{"issuer":"https://sso.example","client_id":"client"}}')`); err != nil {
+	if _, err := db.Exec(`INSERT OR REPLACE INTO settings (key,value) VALUES ('sign_in','{"password":{"enabled":false},"sso":{"enabled":true,"issuer":"https://sso.example","client_id":"client"}}')`); err != nil {
 		t.Fatal(err)
 	}
 	before := accounts(t, db)

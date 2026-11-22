@@ -132,12 +132,16 @@ func Framed(table string, at int64) Expr {
 		table, ".active_from IS NULL OR ", table, ".active_from<=", Bound(at), "))")
 }
 
-// OwnAccount refuses a Session opened through single sign-on: that provider
-// can name any address, so it is trusted with what the member reaches and
-// nothing past it, the account's 2FA, password and name among them.
+// OwnAccount refuses a Session opened through single sign-on or an
+// identity-aware proxy: either can name any address, so it is trusted with
+// what the member reaches and nothing past it, the account's 2FA, password
+// and name among them.
 func OwnAccount(s *Session) error {
-	if s.Via == "sso" {
+	switch s.Via {
+	case SignInSSO:
 		return CannotChange("the account", "from a single sign-on Session")
+	case SignInIAP:
+		return CannotChange("the account", "from an IAP Session")
 	}
 	return nil
 }

@@ -190,6 +190,7 @@ func SignInPasswordHash(ctx context.Context, db *sql.DB, address string) (string
 type ProviderSettings struct {
 	SignIn                 string
 	Issuer, Client, Sealed string
+	IAP                    common.IAPSetting
 }
 
 // ProviderSettingsOf reads them.
@@ -199,7 +200,7 @@ func ProviderSettingsOf(ctx context.Context, db *sql.DB) (*ProviderSettings, err
 		return nil, err
 	}
 	return &ProviderSettings{SignIn: st.SignIn, Issuer: st.SSOIssuer.String, Client: st.SSOClientID.String,
-		Sealed: st.SignInSetting.SSO.ClientSecret}, nil
+		Sealed: st.SignInSetting.SSO.ClientSecret, IAP: st.SignInSetting.IAP}, nil
 }
 
 // ProviderMember is the account with an address that is a member, not

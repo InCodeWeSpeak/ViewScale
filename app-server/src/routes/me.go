@@ -2,6 +2,7 @@ package routes
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/app-server/src/common"
 	"github.com/Kevin-Duarte/viewscale-cloud/app-server/src/data"
@@ -9,7 +10,7 @@ import (
 
 // me is GET /api/me, the first thing every page asks: who is signed in, as
 // their member row with their Session and 2FA beside it, and what the web app
-// needs to draw itself -- the way in, whether members may have Devices of
+// needs to draw itself -- the ways in, whether members may have Devices of
 // their own, and the release. A member disabled or outside their time frame is
 // answered too, with no role, so the page can say so.
 func (m *Members) me(w http.ResponseWriter, r *http.Request) error {
@@ -58,7 +59,11 @@ func (m *Members) me(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	u.Set("sign_in", settings.SignInSetting.Method)
+	ways := strings.Fields(settings.SignIn)
+	if ways == nil {
+		ways = []string{}
+	}
+	u.Set("sign_in", ways)
 	u.Set("personal_devices", settings.PersonalDevices)
 	u.Set("version", common.Version)
 	return common.JSON(w, http.StatusOK, u)

@@ -178,17 +178,17 @@ func (m *Members) add(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	// A password only where people sign in with one: through single sign-on
-	// the provider holds it.
+	// or a proxy alone, the provider holds it.
 	password, err := b.OptText("password", common.PasswordLongest)
 	if err != nil {
 		return err
 	}
-	byPassword := c.Settings.SignInSetting.Method == common.SignInPassword
+	byPassword := c.Settings.SignInSetting.Password.Enabled
 	if byPassword && password == "" {
 		return common.Required("password")
 	}
 	if !byPassword && password != "" {
-		return common.Requires("password", "sign_in.method password")
+		return common.Requires("password", "sign_in.password.enabled")
 	}
 	first, err := b.OptText("first_name", 60)
 	if err != nil {
@@ -740,8 +740,8 @@ func (m *Members) setPassword(w http.ResponseWriter, r *http.Request, b common.B
 	if len(b) != 1 {
 		return common.ExactlyOne("password", "the other fields")
 	}
-	if c.Settings.SignInSetting.Method != common.SignInPassword {
-		return common.Requires("password", "sign_in.method password")
+	if !c.Settings.SignInSetting.Password.Enabled {
+		return common.Requires("password", "sign_in.password.enabled")
 	}
 	if err := originCheck(r); err != nil {
 		return err

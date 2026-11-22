@@ -103,7 +103,7 @@ F.members=id=>{
       FRAMED_ROLES.includes(r)?when('From','memFrom',m.from):'',
       FRAMED_ROLES.includes(r)?when('Until','memUntil',m.until):'',
       // Through single sign-on the provider holds the password.
-      ME_USER.sign_in==='password'?pickRow('Password',`<input id="memPassword" class="mono" autocomplete="new-password" spellcheck="false" value="${esc(drafted('memPassword',m.password))}">`):''):
+      signsInBy('password')?pickRow('Password',`<input id="memPassword" class="mono" autocomplete="new-password" spellcheck="false" value="${esc(drafted('memPassword',m.password))}">`):''):
     panel(
       fact('Email',esc(m.email)),
       // Choosing a role redraws the dialog: the time frame and the second tab
@@ -147,7 +147,9 @@ F.members=id=>{
 // A member's Sign-in tab. A password is set for anybody below the Owner but
 // yourself, whose own is changed on the Profile, and only while passwords are
 // how people sign in. 2FA is reset for anybody, the Owner included.
-const passwordSettable=m=>m.id!==ME()&&m.role!=='owner'&&ME_USER.sign_in==='password';
+// Whether people sign in by way, as /api/me lists the ways that are on.
+const signsInBy=way=>(ME_USER.sign_in||[]).includes(way);
+const passwordSettable=m=>m.id!==ME()&&m.role!=='owner'&&signsInBy('password');
 function securityTab(m){
   return panel(
     passwordSettable(m)?pickRow('New Password','<input id="memPassword" type="password" autocomplete="new-password">')
@@ -236,7 +238,7 @@ async function addMember(){
   try{
     const made=await api(`/members`,{method:'POST',
       body:{email:got('email')??'',first_name:got('first_name')??'',last_name:got('last_name')??'',role,
-        ...(ME_USER.sign_in==='password'?{password:got('password')??m.password}:{})}});
+        ...(signsInBy('password')?{password:got('password')??m.password}:{})}});
     // The app server starts a Limited member on nothing made later; the boxes
     // say what this one is to have either way.
     DRAFT.new_segments=!!(got('new_segments')??m.newSegments);
@@ -335,39 +337,73 @@ function removeMember(id){
     go:()=>mutate(`/members/${id}`,{method:'DELETE'})});
 }
 
-// Team's Settings tab, two panels. Sign-In: the Method, a password or single
-// sign-on and never both. A password shows 2FA, the one setting everybody
-// signs in under; single sign-on shows its provider, which handles 2FA itself.
-// Mail: the server 2FA codes go through, shown only while 2FA is Email Code,
-// the one thing it is for. An admin reads both and sends a test message; only
-// the owner changes them. Neither secret is read back: blank keeps it.
-const SIGN_IN_METHODS=[['password','Password'],['sso','Single Sign-On']];
+// Team's Settings tab. Sign-in is a panel per way in, any of them on at once:
+// Password, with the 2FA everybody signing in with one gets past; Single
+// Sign-On and its provider, which handles 2FA itself; and Identity-Aware
+// Proxy, the proxy in front of the app server and how its token is checked.
+// The way this Session came in stays on, and says so. A way's fields stay
+// shown while it is off, and are kept. Mail: the server 2FA codes go through,
+// shown only while the password is on and 2FA is Email Code, the one thing it
+// is for. An admin reads all of it and sends a test message; only the owner
+// changes it. Neither secret is read back: blank keeps it.
 const TWO_FACTORS=[['off','Off'],['totp','Authenticator App'],['email','Email Code']];
-function methodShown(){
-  const sso=document.querySelector('input[name=setMethod]:checked').value==='sso';
-  for(const row of document.querySelectorAll('[data-method]'))row.hidden=(row.dataset.method==='sso')!==sso;
-  mailShown();
+// What each proxy puts its token in and signs it as. Provider is the page's
+// shortcut, never stored: choosing one fills these in.
+const IAP_PROVIDERS=[['cloudflare','Cloudflare Access'],['google','Google IAP'],['custom','Custom']];
+const IAP_DEFAULTS={
+  cloudflare:{header:'Cf-Access-Jwt-Assertion',keys:'https://<team>.cloudflareaccess.com/cdn-cgi/access/certs',
+    issuer:'https://<team>.cloudflareaccess.com'},
+  google:{header:'x-goog-iap-jwt-assertion',keys:'https://www.gstatic.com/iap/verify/public_key-jwk',
+    issuer:'https://cloud.google.com/iap'}};
+// The provider the saved values are, or Custom.
+function iapProviderOf(st){
+  const header=st.iapHeader.toLowerCase();
+  const team=/^https:\/\/([^/]+)\.cloudflareaccess\.com$/.exec(st.iapIssuer);
+  if(team&&header==='cf-access-jwt-assertion'&&st.iapKeys===st.iapIssuer+'/cdn-cgi/access/certs')return 'cloudflare';
+  const g=IAP_DEFAULTS.google;
+  if(header===g.header&&st.iapKeys===g.keys&&st.iapIssuer===g.issuer)return 'google';
+  return 'custom';
+}
+function iapProviderChosen(){
+  const d=IAP_DEFAULTS[val('setIapProvider')];
+  if(!d)return;
+  for(const [id,v] of [['setIapHeader',d.header],['setIapKeys',d.keys],['setIapIssuer',d.issuer]])
+    document.getElementById(id).value=v;
 }
 function mailShown(){
   const panel=document.getElementById('mailPanel');
   if(!panel)return;
-  const sso=document.querySelector('input[name=setMethod]:checked').value==='sso';
-  panel.hidden=sso||val('setTwoFactor')!=='email';
+  panel.hidden=!document.getElementById('setPasswordOn').checked||val('setTwoFactor')!=='email';
 }
+// A way in's Enabled box: the way this Session came in is ticked and cannot be
+// unticked from it.
+const wayEnabled=(id,way,on,off,change='')=>{
+  const mine=ME_USER.via===way;
+  return `<div class="r"><label class="check"><input type="checkbox" id="${id}" ${on||mine?'checked':''}
+    ${off||mine?'disabled':''} ${change?`onchange="${change}"`:''}><span>Enabled</span></label>${
+    mine?'<span class="m">Signed in with this.</span>':''}</div>`;
+};
 S.signin=()=>{
   const st=SETTINGS,mine=can.owner(),off=mine?'':'disabled';
-  const sso=st.signIn==='sso';
-  const under=(method,html)=>html.replace(/^<(\w+)/,`<$1 data-method="${method}"${(method==='sso')===sso?'':' hidden'}`);
-  return settingsPage('signin',mine,namedPanel('Sign-In',
-      `<div class="r"><span class="m">Method</span><span class="row">${SIGN_IN_METHODS.map(([v,label])=>
-        `<label class="check"><input type="radio" name="setMethod" value="${v}" ${st.signIn===v?'checked':''} ${off}
-          onchange="methodShown()"><span>${label}</span></label>`).join('')}</span></div>`,
-      under('password',pickRow('2FA',`<select id="setTwoFactor" onchange="mailShown()" ${off}>${pickOptions(TWO_FACTORS,st.twoFactor,PAIRS)}</select>`)),
-      under('sso',pickRow('Issuer',`<input id="setSsoIssuer" value="${esc(st.ssoIssuer)}" placeholder="https://" ${off}>`)),
-      under('sso',pickRow('Client ID',`<input id="setSsoClient" value="${esc(st.ssoClient)}" ${off}>`)),
-      under('sso',pickRow('Client Secret',`<input id="setSsoSecret" type="password" autocomplete="off"
-        placeholder="${st.ssoClient?'Unchanged':''}" ${off}>`)),
-      under('sso',fact('Redirect URI',`<span class="code mono">${esc(location.origin+'/api/sign-in/sso/callback')}</span>`)))+
+  return settingsPage('signin',mine,
+    namedPanel('Password',
+      wayEnabled('setPasswordOn','password',st.passwordOn,!mine,'mailShown()'),
+      pickRow('2FA',`<select id="setTwoFactor" onchange="mailShown()" ${off}>${pickOptions(TWO_FACTORS,st.twoFactor,PAIRS)}</select>`))+
+    namedPanel('Single Sign-On',
+      wayEnabled('setSsoOn','sso',st.ssoOn,!mine),
+      pickRow('Issuer',`<input id="setSsoIssuer" value="${esc(st.ssoIssuer)}" placeholder="https://" ${off}>`),
+      pickRow('Client ID',`<input id="setSsoClient" value="${esc(st.ssoClient)}" ${off}>`),
+      pickRow('Client Secret',`<input id="setSsoSecret" type="password" autocomplete="off"
+        placeholder="${st.ssoClient?'Unchanged':''}" ${off}>`),
+      fact('Redirect URI',`<span class="code mono">${esc(location.origin+'/api/sign-in/sso/callback')}</span>`))+
+    namedPanel('Identity-Aware Proxy',
+      wayEnabled('setIapOn','iap',st.iapOn,!mine),
+      pickRow('Provider',`<select id="setIapProvider" onchange="iapProviderChosen()" ${off}>${pickOptions(IAP_PROVIDERS,iapProviderOf(st),PAIRS)}</select>`),
+      pickRow('Header',`<input id="setIapHeader" class="mono" value="${esc(st.iapHeader)}" spellcheck="false" ${off}>`),
+      pickRow('Keys URL',`<input id="setIapKeys" value="${esc(st.iapKeys)}" placeholder="https://" spellcheck="false" ${off}>`),
+      pickRow('Issuer',`<input id="setIapIssuer" value="${esc(st.iapIssuer)}" placeholder="https://" spellcheck="false" ${off}>`),
+      pickRow('Audience',`<input id="setIapAudience" class="mono" value="${esc(st.iapAudience)}" spellcheck="false" ${off}>`),
+      pickRow('Email Claim',`<input id="setIapEmailClaim" class="mono" value="${esc(st.iapEmailClaim)}" spellcheck="false" ${off}>`))+
     namedPanel('Mail',
       pickRow('Host',`<input id="setMailHost" value="${esc(st.mailHost)}" ${off}>`),
       pickRow('Port',numberField('setMailPort',st.mailPort,1,65535,!mine)),
@@ -376,7 +412,7 @@ S.signin=()=>{
         placeholder="${st.mailPasswordSet?'Set':''}" ${off}>`),
       pickRow('From',`<input id="setMailFrom" type="email" value="${esc(st.mailFrom)}" ${off}>`),
       `<div class="r"><span class="row right">${btn('Send Test','','sendMailTest()')}</span></div>`)
-      .replace(/^<(\w+)/,`<$1 id="mailPanel"${!sso&&st.twoFactor==='email'?'':' hidden'}`),
+      .replace(/^<(\w+)/,`<$1 id="mailPanel"${st.passwordOn&&st.twoFactor==='email'?'':' hidden'}`),
     'saveSignIn()');
 };
 // Through mail as it is saved, to the address signed in.
@@ -387,17 +423,21 @@ async function sendMailTest(){
     if(said)said.textContent='Sent.';
   }catch(e){fail(e)}
 }
-// Sign-in last: a change of method signs out every Session opened the other
-// way, this one among them. Mail goes before 2FA when 2FA is to be email,
-// which needs its host, and after it otherwise, so a host is taken away only
-// once 2FA no longer needs it.
+// Sign-in last: turning a way off signs out every Session it opened. Mail
+// goes before 2FA when 2FA is to be email, which needs its host, and after it
+// otherwise, so a host is taken away only once 2FA no longer needs it. With
+// the password off, 2FA is left as it is.
 function saveSignIn(){
-  const method=document.querySelector('input[name=setMethod]:checked').value;
-  const sso={issuer:val('setSsoIssuer'),client_id:val('setSsoClient'),client_secret:val('setSsoSecret')};
+  const on=id=>document.getElementById(id).checked;
+  const sign_in={
+    password:{enabled:on('setPasswordOn')},
+    sso:{enabled:on('setSsoOn'),issuer:val('setSsoIssuer'),client_id:val('setSsoClient'),client_secret:val('setSsoSecret')},
+    iap:{enabled:on('setIapOn'),header:val('setIapHeader'),keys_url:val('setIapKeys'),issuer:val('setIapIssuer'),
+      audience:val('setIapAudience'),email_claim:val('setIapEmailClaim')}};
   const mail={host:val('setMailHost'),port:Number(val('setMailPort')),user:val('setMailUser'),
     password:document.getElementById('setMailPassword').value,from:val('setMailFrom')};
   const twoFactor=val('setTwoFactor');
-  saveSettings('signin',method!=='password'?{mail,sign_in:{method,sso}}
-    :twoFactor==='email'?{mail,two_factor:{method:twoFactor},sign_in:{method,sso}}
-    :{two_factor:{method:twoFactor},mail,sign_in:{method,sso}});
+  saveSettings('signin',!sign_in.password.enabled?{mail,sign_in}
+    :twoFactor==='email'?{mail,two_factor:{method:twoFactor},sign_in}
+    :{two_factor:{method:twoFactor},mail,sign_in});
 }

@@ -119,7 +119,7 @@ func TestSegmentsOnlyMigration(t *testing.T) {
 	}
 	var signIn, twoFactor string
 	db.QueryRowContext(ctx, "SELECT (SELECT value FROM settings WHERE key='sign_in'),(SELECT value FROM settings WHERE key='two_factor')").Scan(&signIn, &twoFactor)
-	if got := common.SignInOf(signIn); got.Method != "password" || got.Ways() != "password" {
+	if got := common.SignInOf(signIn); got.Ways() != "password" {
 		t.Errorf("sign_in %q", signIn)
 	}
 	if twoFactor != `{"method":"off"}` {
@@ -286,8 +286,8 @@ func TestOneWayInAndNamesMigration(t *testing.T) {
 		}
 		var signIn, twoFactor string
 		db.QueryRowContext(ctx, "SELECT (SELECT value FROM settings WHERE key='sign_in'),(SELECT value FROM settings WHERE key='two_factor')").Scan(&signIn, &twoFactor)
-		if got := common.SignInOf(signIn); got.Method != c.wantSignIn {
-			t.Errorf("%s became %q, want method %s", c.signIn, signIn, c.wantSignIn)
+		if got := common.SignInOf(signIn); got.Ways() != c.wantSignIn {
+			t.Errorf("%s became %q, want %s on", c.signIn, signIn, c.wantSignIn)
 		}
 		if got := common.TwoFactorSettingOf(twoFactor); got.Method != c.wantTwoFactor || twoFactor != `{"method":"`+c.wantTwoFactor+`"}` {
 			t.Errorf("%s became %q, want method %s", c.twoFactor, twoFactor, c.wantTwoFactor)
@@ -314,6 +314,113 @@ func TestOneWayInAndNamesMigration(t *testing.T) {
 			if _, err := db.ExecContext(ctx, q); err == nil {
 				t.Errorf("%s still reads", q)
 			}
+		}
+		db.Close()
+	}
+}
+
+// A database made while sign-in took one way in is brought forward: the way
+// that was on is the one on, the provider is kept either way, the proxy is
+// off, and a Session can be opened by it, with every Session kept.
+func TestWaysInAndIAPMigration(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		signIn, wantWays string
+		provider         bool
+	}{
+		{`{"method":"password","sso":{"issuer":"https://id.example","client_id":"vs","client_secret":"sealed"}}`, "password", true},
+		{`{"method":"sso","sso":{"issuer":"https://id.example","client_id":"vs","client_secret":"sealed"}}`, "sso", true},
+		{`{"method":"password","sso":{"issuer":"","client_id":""}}`, "password", false},
+	} {
+		db, err := common.OpenStore(ctx, filepath.Join(t.TempDir(), "old.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec := func(q string, args ...any) {
+			t.Helper()
+			if _, err := db.ExecContext(ctx, q, args...); err != nil {
+				t.Fatalf("%s: %v", q, err)
+			}
+		}
+		exec(`CREATE TABLE migrations(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE,
+			applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)`)
+		names, err := filepath.Glob(filepath.Join("..", "..", "src", "common", "migrations", "*.sql"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range names {
+			name := filepath.Base(path)
+			if name >= "0030" {
+				break
+			}
+			body, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			exec(string(body))
+			exec("INSERT INTO migrations (name) VALUES (?)", name)
+		}
+		schema := func() string {
+			t.Helper()
+			var all []string
+			rows, err := db.QueryContext(ctx, "SELECT name||' '||COALESCE(sql,'') FROM sqlite_master WHERE tbl_name='sessions' ORDER BY name")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var s string
+				rows.Scan(&s)
+				all = append(all, s)
+			}
+			return strings.Join(all, "\n")
+		}
+		before := schema()
+		exec(`INSERT INTO users (id,email,created_at,role) VALUES ('usr_a','a@example.com',1,'owner')`)
+		exec(`INSERT INTO sessions (id,user_id,kind,name,via,token_hash,created_at,expires_at) VALUES
+			('ses_web','usr_a','person',NULL,'sso','h1',1,9999999999),('ses_key','usr_a','api_key','ticket system','password','h2',1,9999999999)`)
+		exec(`INSERT OR REPLACE INTO settings (key,value,updated_at) VALUES ('sign_in',?,1)`, c.signIn)
+
+		done, err := common.Migrate(ctx, db)
+		if err != nil || len(done) < 1 || done[0] != "0030_ways_in_and_iap.sql" {
+			t.Fatalf("applied %v: %v", done, err)
+		}
+		var signIn string
+		db.QueryRowContext(ctx, "SELECT value FROM settings WHERE key='sign_in'").Scan(&signIn)
+		got := common.SignInOf(signIn)
+		if got.Ways() != c.wantWays || got.IAP.Enabled || got.IAP.EmailClaim != "email" {
+			t.Errorf("%s became %q, want %s on", c.signIn, signIn, c.wantWays)
+		}
+		if c.provider && (got.SSO.Issuer != "https://id.example" || got.SSO.ClientID != "vs" || got.SSO.ClientSecret != "sealed") {
+			t.Errorf("the provider is lost: %q", signIn)
+		}
+		// Every key of the shape is written, none read from the default.
+		for _, path := range []string{"$.password.enabled", "$.sso.enabled", "$.iap.enabled", "$.iap.header", "$.iap.email_claim"} {
+			var there int
+			db.QueryRowContext(ctx, "SELECT json_type(value,?) IS NOT NULL FROM settings WHERE key='sign_in'", path).Scan(&there)
+			if there != 1 {
+				t.Errorf("%s is not in %q", path, signIn)
+			}
+		}
+		// The table is as it was but for what via takes.
+		if after := schema(); after != strings.Replace(before, "'sso','link'", "'sso','iap','link'", 1) {
+			t.Errorf("sessions was\n%s\nand is\n%s", before, after)
+		}
+		var kept int
+		db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sessions WHERE (id='ses_web' AND via='sso') OR (id='ses_key' AND name='ticket system')").Scan(&kept)
+		if kept != 2 {
+			t.Errorf("%d of 2 sessions kept", kept)
+		}
+		exec(`INSERT INTO sessions (id,user_id,kind,via,token_hash,created_at,expires_at) VALUES ('ses_iap','usr_a','person','iap','h3',1,9999999999)`)
+		if _, err := db.ExecContext(ctx, `INSERT INTO sessions (id,user_id,kind,via,token_hash,created_at,expires_at) VALUES ('ses_x','usr_a','person','other','h4',1,2)`); err == nil {
+			t.Error("a via nothing names went in")
+		}
+		// A member deleted still takes their Sessions.
+		exec("DELETE FROM users WHERE id='usr_a'")
+		var left int
+		db.QueryRowContext(ctx, "SELECT COUNT(*) FROM sessions").Scan(&left)
+		if left != 0 {
+			t.Errorf("%d sessions left", left)
 		}
 		db.Close()
 	}

@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // SettingKind is what a setting holds.
@@ -51,12 +52,14 @@ type SettingKey struct {
 // SettingKeys are every setting there is, the panels in the order the web
 // app shows them.
 var SettingKeys = []SettingKey{
-	// The one way in that opens a Session, a password or single sign-on, and
-	// the installation's own OpenID Connect provider. Its secret is sealed
-	// with a key derived from the app server's own, server.key, before it is
-	// written, and never read back out.
+	// The ways in that open a Session, any of them on at once: a password,
+	// single sign-on through the installation's own OpenID Connect provider,
+	// and an identity-aware proxy in front of the app server. The client
+	// secret is sealed with a key derived from the app server's own,
+	// server.key, before it is written, and never read back out.
 	{Key: "sign_in", Kind: SettingObject, Panel: true, Owner: true,
-		Default: `{"method":"password","sso":{"issuer":"","client_id":""}}`},
+		Default: `{"password":{"enabled":true},"sso":{"enabled":false,"issuer":"","client_id":""},` +
+			`"iap":{"enabled":false,"header":"","keys_url":"","issuer":"","audience":"","email_claim":"email"}}`},
 	// What a password sign-in has to get past, the same for everybody.
 	// Single sign-on leaves 2FA to its provider.
 	{Key: "two_factor", Kind: SettingObject, Panel: true, Owner: true, Default: `{"method":"off"}`},
@@ -82,28 +85,66 @@ var SettingKeys = []SettingKey{
 	{Key: "agent_instruction", Kind: SettingText},
 }
 
-// SSOSetting is the single sign-on provider, inside sign_in.
+// PasswordSetting is signing in with a password, inside sign_in.
+type PasswordSetting struct {
+	Enabled bool `json:"enabled"`
+}
+
+// SSOSetting is the single sign-on provider, inside sign_in. Its provider
+// is kept while it is off, for later.
 type SSOSetting struct {
+	Enabled  bool   `json:"enabled"`
 	Issuer   string `json:"issuer"`
 	ClientID string `json:"client_id"`
 	// ClientSecret is sealed, and never answered.
 	ClientSecret string `json:"client_secret,omitempty"`
 }
 
-// SignInSetting is sign_in.
-type SignInSetting struct {
-	// Method is the way in: password or sso, as a Session's via names it.
-	Method string     `json:"method"`
-	SSO    SSOSetting `json:"sso"`
+// IAPSetting is the identity-aware proxy in front of the app server, inside
+// sign_in: it puts a JWT it signed in Header on every request, checked
+// against the keys at KeysURL, Issuer and Audience, and the address is the
+// claim EmailClaim names.
+type IAPSetting struct {
+	Enabled    bool   `json:"enabled"`
+	Header     string `json:"header"`
+	KeysURL    string `json:"keys_url"`
+	Issuer     string `json:"issuer"`
+	Audience   string `json:"audience"`
+	EmailClaim string `json:"email_claim"`
 }
 
-// Ways is the way in, as a Session's via names it.
-func (s SignInSetting) Ways() string { return s.Method }
+// Configured is whether there is a proxy to check a token against.
+func (s IAPSetting) Configured() bool {
+	return s.Header != "" && s.KeysURL != "" && s.Issuer != "" && s.Audience != ""
+}
 
-// The ways in sign_in's method names.
+// SignInSetting is sign_in.
+type SignInSetting struct {
+	Password PasswordSetting `json:"password"`
+	SSO      SSOSetting      `json:"sso"`
+	IAP      IAPSetting      `json:"iap"`
+}
+
+// Ways is the ways in that are on, space-separated, as a Session's via names
+// each.
+func (s SignInSetting) Ways() string {
+	var ways []string
+	for _, w := range []struct {
+		on  bool
+		via string
+	}{{s.Password.Enabled, SignInPassword}, {s.SSO.Enabled, SignInSSO}, {s.IAP.Enabled, SignInIAP}} {
+		if w.on {
+			ways = append(ways, w.via)
+		}
+	}
+	return strings.Join(ways, " ")
+}
+
+// The ways in sign_in names, as a Session's via names each.
 const (
 	SignInPassword = "password"
 	SignInSSO      = "sso"
+	SignInIAP      = "iap"
 )
 
 // TwoFactorSetting is two_factor.
@@ -297,10 +338,13 @@ func (s *Settings) Answered() []map[string]any {
 		}
 		return v
 	}
-	sso := s.SignInSetting.SSO
+	in := s.SignInSetting
 	values := map[string]any{
-		"sign_in": map[string]any{"method": s.SignInSetting.Method,
-			"sso": map[string]any{"issuer": none(sso.Issuer), "client_id": none(sso.ClientID)}},
+		"sign_in": map[string]any{
+			"password": map[string]any{"enabled": in.Password.Enabled},
+			"sso":      map[string]any{"enabled": in.SSO.Enabled, "issuer": none(in.SSO.Issuer), "client_id": none(in.SSO.ClientID)},
+			"iap": map[string]any{"enabled": in.IAP.Enabled, "header": none(in.IAP.Header), "keys_url": none(in.IAP.KeysURL),
+				"issuer": none(in.IAP.Issuer), "audience": none(in.IAP.Audience), "email_claim": in.IAP.EmailClaim}},
 		"two_factor": TwoFactorSetting{Method: s.TwoFactor},
 		"mail": map[string]any{"host": none(s.Mail.Host), "port": s.Mail.Port, "user": none(s.Mail.User),
 			"password_set": s.Mail.Password != "", "from": none(s.Mail.From)},

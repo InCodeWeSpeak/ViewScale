@@ -54,16 +54,13 @@ func SettingsMailTo(ctx context.Context, db *sql.DB, userID string) (string, err
 }
 
 // SettingsEndSignedOut ends the Sessions a change of sign-in leaves out.
-// Whatever is no longer taken is signed out, and a new provider signs out
-// everything the old one let in. A guest came in by a link, which no sign-in
+// Whatever way in is no longer among ways is signed out, and so is
+// everything a way in among moved let in, a provider whose identity changed;
+// both are space-separated. A guest came in by a link, which no sign-in
 // names, and is left to its invite.
-func SettingsEndSignedOut(ctx context.Context, db *sql.DB, ways string, moved bool) error {
-	movedFlag := 0
-	if moved {
-		movedFlag = 1
-	}
-	_, err := common.End(ctx, db, "kind<>'guest' AND ((' '||?||' ') NOT LIKE ('% '||via||' %') OR (? AND via='sso'))",
-		ways, movedFlag)
+func SettingsEndSignedOut(ctx context.Context, db *sql.DB, ways, moved string) error {
+	_, err := common.End(ctx, db, "kind<>'guest' AND ((' '||?||' ') NOT LIKE ('% '||via||' %') OR (' '||?||' ') LIKE ('% '||via||' %'))",
+		ways, moved)
 	return err
 }
 
@@ -139,9 +136,20 @@ func SettingsCreate(ctx context.Context, db *sql.DB, email, passwordHash string)
 	return finish(ctx, tx, ownerID)
 }
 
-// finish gives the owner what members are given and commits.
+// finish gives the owner what members are given, turns the password on and
+// every other way in off, so the owner made from OWNER_PASSWORD can sign in
+// with it, and commits. A provider is kept, off, for later.
 func finish(ctx context.Context, tx *sql.Tx, ownerID string) error {
 	if err := GiveMember(ctx, tx, ownerID); err != nil {
+		return err
+	}
+	kept, err := common.SettingRead(ctx, tx, "sign_in")
+	if err != nil {
+		return err
+	}
+	in := common.SignInOf(kept.String)
+	in.Password.Enabled, in.SSO.Enabled, in.IAP.Enabled = true, false, false
+	if err := settingsSet(ctx, tx, "sign_in", in); err != nil {
 		return err
 	}
 	return tx.Commit()

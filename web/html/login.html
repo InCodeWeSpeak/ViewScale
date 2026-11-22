@@ -11,16 +11,22 @@
 <div class="pub">
   <div class="brand"><svg viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="5.5" stroke-width="1.6"/><path d="M7.4 8.2L12 16.2L16.6 8.2" stroke-width="2.1"/></svg><span>ViewScale</span></div>
   <form class="card" id="form">
-    <!-- One way in, as the settings say: a password, or single sign-on, which
-         is one button. Then whatever 2FA asks. Nothing is signed in until the
+    <!-- The ways in the settings have on. The proxy in front, when there is
+         one, is tried first and asks nothing. Single sign-on alone goes
+         straight to the provider; beside a password it is a second button.
+         After a password, whatever 2FA asks. Nothing is signed in until the
          last of them. -->
     <div class="wizstep" id="wiz-password">
       <input id="email" type="email" placeholder="Email" autocomplete="email" aria-label="Email">
       <input id="password" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password">
       <button class="btn p wide" type="submit">Sign In</button>
+      <div id="orSso" class="stack loose" hidden>
+        <div class="or">or</div>
+        <a class="btn wide" href="/api/sign-in/sso">Sign In with SSO</a>
+      </div>
     </div>
-    <div class="wizstep" id="wiz-sso">
-      <a class="btn p wide" href="/api/sign-in/sso">Sign In</a>
+    <div class="wizstep" id="wiz-redirect">
+      <span class="hint centre">Redirecting…</span>
     </div>
     <!-- A code: from an authenticator, one being set up, or an email. -->
     <div class="wizstep" id="wiz-code">
@@ -68,13 +74,26 @@ const NEXT=(()=>{const n=new URLSearchParams(location.search).get('next')||'';
   try{const u=new URL(n,location.origin);return n&&u.origin===location.origin?u.pathname+u.search+u.hash:''}
   catch(e){return ''}})();
 
-/* The way in, the same for every address. */
+/* The ways in, the same for every address. The proxy is asked first: it
+   signs in whoever it let through. Alone, its refusal is shown; beside
+   another way in, that way is offered instead. */
 async function start(){
   try{
     const r=await fetch('/api/sign-in');
     const has=await r.json().catch(()=>({}));
     if(!r.ok){said.textContent=has.error||`HTTP ${r.status} ${r.statusText}.`;return}
-    if(has.sso){showStep('wiz-sso');return}
+    if(has.iap){
+      const p=await fetch('/api/sign-in/iap',{method:'POST'});
+      if(p.ok){location.href=NEXT||'/';return}
+      if(!has.password&&!has.sso){
+        const b=await p.json().catch(()=>({}));
+        said.textContent=b.error||`HTTP ${p.status} ${p.statusText}.`;
+        return;
+      }
+    }
+    if(has.sso&&!has.password){showStep('wiz-redirect');location.href='/api/sign-in/sso';return}
+    if(!has.password)return;
+    document.getElementById('orSso').hidden=!has.sso;
     showStep('wiz-password');
     email.value=new URLSearchParams(location.search).get('email')||'';
     (email.value?document.getElementById('password'):email).focus();

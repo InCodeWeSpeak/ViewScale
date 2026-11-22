@@ -266,7 +266,7 @@ func TestStepNone(t *testing.T) {
 func TestSSOSkipsTwoFactor(t *testing.T) {
 	h, db, _ := sealed(t)
 	totp(t, h, db)
-	if _, err := db.Exec(`INSERT OR REPLACE INTO settings (key,value) VALUES ('sign_in','{"method":"sso","sso":{"issuer":"https://sso.example","client_id":"client"}}')`); err != nil {
+	if _, err := db.Exec(`INSERT OR REPLACE INTO settings (key,value) VALUES ('sign_in','{"password":{"enabled":false},"sso":{"enabled":true,"issuer":"https://sso.example","client_id":"client"}}')`); err != nil {
 		t.Fatal(err)
 	}
 	if a := ssoSignIn(h, person); a.status != 302 || cookie(a) == "" {

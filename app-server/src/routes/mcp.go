@@ -1046,7 +1046,7 @@ var toolOrder = []*tool{
 		s("policy_id", "Given this Policy."), s("device_id", "Given this Device."), s("disabled_at", "Empty: not disabled.")),
 	createOf("members_create", "/members", "POST /api/members. Nothing is sent to them.", "settings:manage",
 		s("email", "email."), s("role", "admin, power, operator or limited. Default operator."),
-		s("password", "password. Only with sign_in.method password, where it is required."),
+		s("password", "password. Only with sign_in.password.enabled, where it is required."),
 		s("first_name", "first_name."), s("last_name", "last_name.")),
 	{
 		name: "members_update",

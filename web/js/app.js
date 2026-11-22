@@ -295,7 +295,7 @@ const someTable=(key,draw)=>lazyView(SOME_DEVICES[key],got=>draw(got.rows),{
   failed:e=>`<div class="empty"><b>Could Not Read the Devices</b>${esc(e)}</div>`});
 
 // The ways in, as the Sign-in tab and a Connection name them.
-const WAYS_IN=[['password','Password'],['sso','Single Sign-On']];
+const WAYS_IN=[['password','Password'],['sso','Single Sign-On'],['iap','Identity-Aware Proxy']];
 // A guest's Connection came in by its link, which no sign-in offers.
 const wayName=v=>v==='link'?'Guest Link':(WAYS_IN.find(w=>w[0]===v)||['',v||'—'])[1];
 

@@ -192,30 +192,52 @@ func textOf(f map[string]any, field string, most int) (string, error) {
 	return "", common.MustBe(field, "a string")
 }
 
-// signIn is the one way in that opens a Session, a password or single
-// sign-on, and the single sign-on provider, as one value; single sign-on
-// needs its provider. The secret is sealed before it is written and never
-// answered back; blank keeps the one there. Every Session opened the other
-// way is signed out, the owner's making the change among them.
+// signIn is the ways in that open a Session, any of them on at once, as one
+// value: a password, single sign-on and its provider, and an identity-aware
+// proxy. One is always on, and never off is the one the caller signed in
+// with. A provider is kept while it is off. The client secret is sealed
+// before it is written and never answered back; blank keeps the one there.
+// Every Session opened a way that is now off is signed out, and every one a
+// provider whose identity changed let in.
 func (s *Settings) signIn(w http.ResponseWriter, r *http.Request, c *common.Caller, value any) error {
 	ctx := r.Context()
 	if err := originCheck(r); err != nil {
 		return err
 	}
-	const shape = "{ method, sso: { issuer, client_id, client_secret } }"
-	f, err := fieldsOf(value, "sign_in", shape, "method", "sso")
+	const shape = "{ password: { enabled }, sso: { enabled, issuer, client_id, client_secret }, " +
+		"iap: { enabled, header, keys_url, issuer, audience, email_claim } }"
+	f, err := fieldsOf(value, "sign_in", shape, "password", "sso", "iap")
 	if err != nil {
 		return err
 	}
-	sso, err := fieldsOf(f["sso"], "sign_in", shape, "issuer", "client_id", "?", "client_secret")
+	password, err := fieldsOf(f["password"], "sign_in", shape, "enabled")
 	if err != nil {
 		return err
+	}
+	sso, err := fieldsOf(f["sso"], "sign_in", shape, "enabled", "issuer", "client_id", "?", "client_secret")
+	if err != nil {
+		return err
+	}
+	iap, err := fieldsOf(f["iap"], "sign_in", shape, "enabled", "header", "keys_url", "issuer", "audience", "?", "email_claim")
+	if err != nil {
+		return err
+	}
+	enabled := func(f map[string]any, way string) (bool, error) {
+		on, ok := f["enabled"].(bool)
+		if !ok {
+			return false, common.MustBe("sign_in."+way+".enabled", "a boolean")
+		}
+		return on, nil
 	}
 	was := c.Settings.SignInSetting
 	next := was
-	next.Method, _ = f["method"].(string)
-	if next.Method != common.SignInPassword && next.Method != common.SignInSSO {
-		return common.MustBe("sign_in.method", common.OneOf(common.SignInPassword, common.SignInSSO))
+	if next.Password.Enabled, err = enabled(password, common.SignInPassword); err != nil {
+		return err
+	}
+
+	// Single sign-on.
+	if next.SSO.Enabled, err = enabled(sso, common.SignInSSO); err != nil {
+		return err
 	}
 	asked, err := textOf(sso, "issuer", 400)
 	if err != nil {
@@ -247,23 +269,80 @@ func (s *Settings) signIn(w http.ResponseWriter, r *http.Request, c *common.Call
 			return err
 		}
 	}
-	if next.Method == common.SignInSSO && (next.SSO.Issuer == "" || next.SSO.ClientID == "") {
-		return common.Requires("sign_in.method sso", "sign_in.sso.issuer and sign_in.sso.client_id")
+	if next.SSO.Enabled && (next.SSO.Issuer == "" || next.SSO.ClientID == "") {
+		return common.Requires("sign_in.sso.enabled", "sign_in.sso.issuer and sign_in.sso.client_id")
 	}
+
+	// The identity-aware proxy.
+	if next.IAP.Enabled, err = enabled(iap, common.SignInIAP); err != nil {
+		return err
+	}
+	if next.IAP.Header, err = textOf(iap, "header", 100); err != nil {
+		return err
+	}
+	if next.IAP.Header != "" && !headerName.MatchString(next.IAP.Header) {
+		return common.MustBe("sign_in.iap.header", "an HTTP header name")
+	}
+	if next.IAP.KeysURL, err = textOf(iap, "keys_url", 400); err != nil {
+		return err
+	}
+	if next.IAP.KeysURL != "" && !strings.HasPrefix(next.IAP.KeysURL, "https://") {
+		return common.MustBe("sign_in.iap.keys_url", "an https URL")
+	}
+	if next.IAP.Issuer, err = textOf(iap, "issuer", 400); err != nil {
+		return err
+	}
+	if next.IAP.Audience, err = textOf(iap, "audience", 400); err != nil {
+		return err
+	}
+	if next.IAP.EmailClaim, err = textOf(iap, "email_claim", 100); err != nil {
+		return err
+	}
+	if next.IAP.EmailClaim == "" {
+		next.IAP.EmailClaim = "email"
+	}
+	if next.IAP.Enabled && !next.IAP.Configured() {
+		return common.Requires("sign_in.iap.enabled", "sign_in.iap.header, sign_in.iap.keys_url, sign_in.iap.issuer and sign_in.iap.audience")
+	}
+
 	ways := next.Ways()
-	moved := next.SSO.Issuer != was.SSO.Issuer || next.SSO.ClientID != was.SSO.ClientID
-	if c.Session.Via == "sso" && moved {
-		return common.CannotChange("sign_in.sso", "from a Session it signed in")
+	if ways == "" {
+		return common.Requires("sign_in", "one method enabled")
+	}
+	via := c.Session.Via
+	if common.Takes(was.Ways(), via) && !common.Takes(ways, via) {
+		return common.CannotChange("sign_in."+via+".enabled", "from a Session it signed in")
+	}
+	var moved []string
+	if next.SSO.Issuer != was.SSO.Issuer || next.SSO.ClientID != was.SSO.ClientID {
+		moved = append(moved, common.SignInSSO)
+	}
+	if next.IAP.Issuer != was.IAP.Issuer || next.IAP.Audience != was.IAP.Audience ||
+		!strings.EqualFold(next.IAP.Header, was.IAP.Header) || next.IAP.KeysURL != was.IAP.KeysURL {
+		moved = append(moved, common.SignInIAP)
+	}
+	if slices.Contains(moved, via) {
+		return common.CannotChange("sign_in."+via, "from a Session it signed in")
+	}
+	// The keys fetched once, so a URL typed wrong is caught before anybody is
+	// kept out by it.
+	if next.IAP.Enabled && (!was.IAP.Enabled || next.IAP.KeysURL != was.IAP.KeysURL) {
+		if _, err := common.FetchKeys(ctx, common.Outbound(), next.IAP.KeysURL); err != nil {
+			return common.Failed(http.StatusBadRequest, "JWKS fetch", "no keys at sign_in.iap.keys_url")
+		}
 	}
 	if err := data.SettingsSet(ctx, s.DB, "sign_in", next); err != nil {
 		return err
 	}
-	if err := data.SettingsEndSignedOut(ctx, s.DB, ways, moved); err != nil {
+	if err := data.SettingsEndSignedOut(ctx, s.DB, ways, strings.Join(moved, " ")); err != nil {
 		return err
 	}
 	s.Hub.Settle(ctx)
 	return common.Empty(w)
 }
+
+// headerName is an HTTP header's name, as RFC 9110 writes a token.
+var headerName = regexp.MustCompile("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
 
 // mailHost is a host name or an IP address, as a mail server is named.
 var mailHost = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)

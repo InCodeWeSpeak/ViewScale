@@ -36,9 +36,10 @@ var routeList = []route{
 	{method: "POST", path: "/api/sessions", body: "{\n  \"step\": \"none\",\n  \"code\": \"123-456\"\n}"},
 	{method: "GET", path: "/api/sign-in/sso"},
 	{method: "GET", path: "/api/sign-in/sso/callback", query: []string{"code", "state"}},
+	{method: "POST", path: "/api/sign-in/iap"},
 	{method: "GET", path: "/api/settings", query: []string{"key", "resolve"}},
 	// Each body is one the route refuses, so a sweep changes no setting.
-	{method: "PATCH", path: "/api/settings/sign_in", body: "{\n  \"value\": {\n    \"method\": \"password\"\n  }\n}"},
+	{method: "PATCH", path: "/api/settings/sign_in", body: "{\n  \"value\": {\n    \"password\": {\n      \"enabled\": true\n    }\n  }\n}"},
 	{method: "PATCH", path: "/api/settings/two_factor", body: "{\n  \"value\": {\n    \"method\": \"both\"\n  }\n}"},
 	{method: "PATCH", path: "/api/settings/mail", body: "{\n  \"value\": {\n    \"port\": 0\n  }\n}"},
 	{method: "POST", path: "/api/settings/mail/test"},

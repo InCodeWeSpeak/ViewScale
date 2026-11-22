@@ -254,7 +254,7 @@ func TestToolsGoThroughTheRoutes(t *testing.T) {
 		t.Fatalf("policy: %v", said)
 	}
 	// Never over MCP.
-	if said, failed := w.tool(access, win, "settings_update", map[string]any{"key": "sign_in", "value": map[string]any{"method": "password"}}); !failed || said["error"] != "Cannot change sign_in over MCP." {
+	if said, failed := w.tool(access, win, "settings_update", map[string]any{"key": "sign_in", "value": signIn("password")}); !failed || said["error"] != "Cannot change sign_in over MCP." {
 		t.Fatalf("settings: %v", said)
 	}
 	if said, failed := w.tool(access, win, "settings_update", map[string]any{"key": "two_factor", "value": map[string]any{"method": "off"}}); !failed || said["error"] != "Cannot change two_factor over MCP." {

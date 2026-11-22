@@ -1,7 +1,8 @@
-// Auth: is signing in: a password, then whatever 2FA asks, or single sign-on,
-// which skips 2FA because the provider handles it. Nothing is signed in until
-// the last step: no Session and no cookie exist before it, and between steps
-// the browser holds a step token and nothing else.
+// Auth: is signing in: a password, then whatever 2FA asks, or single sign-on
+// or an identity-aware proxy, which skip 2FA because the provider handles it.
+// Nothing is signed in until the last step: no Session and no cookie exist
+// before it, and between steps the browser holds a step token and nothing
+// else.
 
 package routes
 
@@ -18,6 +19,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/app-server/src/common"
 	"github.com/Kevin-Duarte/viewscale-cloud/app-server/src/data"
@@ -37,6 +39,7 @@ func (a *Auth) Register(handle common.Handle) {
 	handle("/api/sign-in", routesOnly("GET", a.providers))
 	handle("/api/sign-in/sso", routesOnly("GET", a.startOIDC))
 	handle("/api/sign-in/sso/callback", routesOnly("GET", a.callback))
+	handle("/api/sign-in/iap", routesOnly("POST", a.withIAP))
 }
 
 // newSession is a POST to /api/sessions: a password, or, with step set, what
@@ -453,10 +456,64 @@ func (a *Auth) providers(w http.ResponseWriter, r *http.Request) error {
 	return common.JSON(w, http.StatusOK, struct {
 		Password bool `json:"password"`
 		SSO      bool `json:"sso"`
+		IAP      bool `json:"iap"`
 	}{
-		Password: common.Takes(s.SignIn, "password"),
-		SSO:      common.Takes(s.SignIn, "sso") && s.Issuer != "" && s.Client != "",
+		Password: common.Takes(s.SignIn, common.SignInPassword),
+		SSO:      common.Takes(s.SignIn, common.SignInSSO) && s.Issuer != "" && s.Client != "",
+		IAP:      common.Takes(s.SignIn, common.SignInIAP) && s.IAP.Configured(),
 	})
+}
+
+// withIAP is a POST: the identity-aware proxy in front of the app server
+// vouching for whoever sent it, by the JWT it signed and put in the header
+// the settings name, as Cloudflare Access puts Cf-Access-Jwt-Assertion and
+// Google IAP x-goog-iap-jwt-assertion on every request. As with single
+// sign-on, the person has to be a member already, and 2FA is the proxy's.
+func (a *Auth) withIAP(w http.ResponseWriter, r *http.Request) error {
+	ctx := r.Context()
+	if err := a.originCheck(r); err != nil {
+		return err
+	}
+	// The keys may be fetched for whoever asks: counted.
+	if err := a.Limits.LinkIP.Take(common.From(ctx).IP); err != nil {
+		return err
+	}
+	s, err := data.ProviderSettingsOf(ctx, a.DB)
+	if err != nil {
+		return err
+	}
+	iap := s.IAP
+	if !common.Takes(s.SignIn, common.SignInIAP) || !iap.Configured() {
+		return common.NotFound("Sign-in provider")
+	}
+	token := strings.TrimSpace(r.Header.Get(iap.Header))
+	if token == "" {
+		return common.Failed(http.StatusUnauthorized, "IAP", iap.Header+" header missing")
+	}
+	cl, err := common.VerifyJWT(ctx, common.Outbound(), token,
+		common.JWTWant{KeysURL: iap.KeysURL, Issuer: iap.Issuer, Audience: iap.Audience}, time.Now())
+	if err != nil {
+		return common.Failed(http.StatusUnauthorized, "IAP", err.Error())
+	}
+	address, _ := cl[iap.EmailClaim].(string)
+	address = strings.ToLower(strings.TrimSpace(address))
+	if address == "" {
+		return common.Failed(http.StatusUnauthorized, "IAP", "token has no "+iap.EmailClaim+" claim")
+	}
+	if err := common.SweepSignIn(ctx, a.DB); err != nil {
+		return err
+	}
+	// Known by the proxy's own id for the person, or by the address where it
+	// gives none.
+	sub, _ := cl["sub"].(string)
+	if sub == "" {
+		sub = address
+	}
+	userID, err := a.member(ctx, iap.Issuer+"|"+sub, address)
+	if err != nil {
+		return err
+	}
+	return a.landing(w, r, userID, common.SignInIAP, false)
 }
 
 // provider is where single sign-on sends a person and where its tokens come
@@ -642,7 +699,7 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) error {
 	return a.landing(w, r, userID, name, true)
 }
 
-// member is somebody the single sign-on provider vouches for, who has to be a
+// member is somebody single sign-on or the proxy vouches for, who has to be a
 // member already. The provider can name any address, so it opens no account.
 func (a *Auth) member(ctx context.Context, uid, address string) (string, error) {
 	userID, known, err := data.SignInIdentityUser(ctx, a.DB, uid)

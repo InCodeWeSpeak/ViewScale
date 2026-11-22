@@ -10,16 +10,17 @@ let TOTP_SETUP=null;
 function profileModal(){
   const me=ME_USER||{};
   const named=U(ME());
-  // Signed in through single sign-on, the provider holds the account: the
-  // name is shown, and there is no password or 2FA here.
-  const mine=me.via!=='sso';
+  // Signed in through single sign-on or a proxy, the provider holds the
+  // account: the name is shown, and there is no password or 2FA here.
+  const held=WAYS_IN.find(w=>w[0]===me.via&&w[0]!=='password');
+  const mine=!held;
   const off=mine?'':'disabled';
   const body=[
     panel(
       fact('Email',esc(me.email||named.email||'—')),
       pickRow('First Name',`<input id="myFirstName" value="${esc(me.first_name||'')}" ${off}>`),
       pickRow('Last Name',`<input id="myLastName" value="${esc(me.last_name||'')}" ${off}>`),
-      ...(mine?[]:[`<div class="r"><span class="m">Managed by single sign-on.</span></div>`]))
+      ...(mine?[]:[`<div class="r"><span class="m">Managed by ${esc(held[1])}.</span></div>`]))
     +(mine?namedPanel('Password',
         pickRow('Current Password','<input id="myPassword" type="password" autocomplete="current-password">'),
         pickRow('New Password','<input id="myNewPassword" type="password" autocomplete="new-password">'),
