@@ -33,6 +33,7 @@ func daemonChecks(t *table, acc *account) {
 		"a person's channel opens and answers a ping",
 		"Connect off in its Policy refuses the next channel",
 		"a socket cut under it is dialled again",
+		"an RDP Jump Device through it is on 3389, asks for a user, and says what refused it",
 		"archived, it is told so, forgets its key, removes its service and ends",
 	}
 	if acc == nil {
@@ -104,7 +105,9 @@ func daemonChecks(t *table, acc *account) {
 		return acc.person.openDevice(d.id, func(*channel) error { return nil })
 	})
 
-	t.check(group, names[5], func() error {
+	t.check(group, names[5], func() error { return rdpThrough(acc, d) })
+
+	t.check(group, names[6], func() error {
 		if _, err := acc.person.want(204, "PATCH", "/api/devices/"+d.id, map[string]any{"archived": true}); err != nil {
 			return err
 		}
@@ -397,4 +400,89 @@ func (r *relay) cut() {
 func (r *relay) close() {
 	r.listener.Close()
 	r.cut()
+}
+
+// rdpThrough adds an RDP Jump Device carried by the run's daemon, at a port
+// that answers and speaks no RDP, and opens its Screen: with no user it asks
+// for one, and signed in it says the connection failed. The Jump Server is
+// this process, so the Jump Device is 127.0.0.1.
+func rdpThrough(acc *account, d *inProcess) error {
+	p := acc.person
+	if _, err := p.want(204, "PATCH", "/api/policies/"+d.policy, map[string]any{"jump_server": "allow",
+		"person_screen_view": "allow", "person_screen_control": "allow"}); err != nil {
+		return err
+	}
+	if err := p.refused(400, "protocol must be one of ssh, web or rdp.", "POST", "/api/devices",
+		map[string]any{"name": "smoke-gopher", "jump_server_id": d.id, "address": "127.0.0.1", "protocol": "gopher"}); err != nil {
+		return err
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			conn.Close()
+		}
+	}()
+	name := "smoke-rdp-" + lower(6)
+	made, err := p.want(201, "POST", "/api/devices", map[string]any{"name": name, "jump_server_id": d.id,
+		"address": "127.0.0.1", "protocol": "rdp"})
+	if err != nil {
+		return err
+	}
+	id := fmt.Sprint(made["id"])
+	defer func() {
+		p.do("PATCH", "/api/devices/"+id, map[string]any{"archived": true})
+		p.do("DELETE", "/api/devices/"+id, map[string]any{"confirm": name})
+	}()
+	row := func() (map[string]any, error) {
+		rows, err := p.list("/api/devices?q="+url.QueryEscape(name), "devices")
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) != 1 {
+			return nil, fmt.Errorf("%d rows named %s", len(rows), name)
+		}
+		return rows[0], nil
+	}
+	r, err := row()
+	if err != nil {
+		return err
+	}
+	if r["protocol"] != "rdp" || r["port"] != float64(3389) {
+		return fmt.Errorf("the RDP Jump Device reads %v", r)
+	}
+	port := listener.Addr().(*net.TCPAddr).Port
+	if _, err := p.want(204, "PATCH", "/api/devices/"+id, map[string]any{"port": port}); err != nil {
+		return err
+	}
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(time.Second) {
+		if r, err = row(); err != nil {
+			return err
+		}
+		if online(r) {
+			break
+		}
+		if time.Now().After(deadline) {
+			return errors.New("not online 30s after its port answered")
+		}
+	}
+	return p.openDevice(id, func(c *channel) error {
+		_, err := c.request("screen.start", map[string]any{"width": 800, "height": 600}, 10*time.Second)
+		var said replyError
+		if !errors.As(err, &said) || said.reason != wire.CodeSignIn {
+			return fmt.Errorf("the Screen with no user answered %v", err)
+		}
+		_, err = c.request("screen.start", map[string]any{"width": 800, "height": 600, "user": "smoke", "password": "not a password"}, 40*time.Second)
+		if err == nil || !strings.HasPrefix(err.Error(), "RDP connection failed: ") {
+			return fmt.Errorf("the Screen on a port that speaks no RDP answered %v", err)
+		}
+		return note(err.Error())
+	})
 }

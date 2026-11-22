@@ -36,12 +36,34 @@ func TestJumpDevice(t *testing.T) {
 		t.Errorf("Jump Servers: %v", rows)
 	}
 
-	w.want(400, "protocol must be one of ssh or web.", o, "POST", w.path("/devices"),
+	w.want(400, "protocol must be one of ssh, web or rdp.", o, "POST", w.path("/devices"),
 		map[string]any{"name": "x", "jump_server_id": jumpServer, "address": "10.0.0.5", "protocol": "gopher"})
 	id := w.want(201, "", o, "POST", w.path("/devices"), add("switch", "10.0.0.5"))["id"].(string)
 	w.want(409, "Device name already exists.", o, "POST", w.path("/devices"), add("switch", "10.0.0.6"))
 	w.want(400, "port must be between 1 and 65535.", o, "POST", w.path("/devices"), map[string]any{"name": "p", "jump_server_id": jumpServer, "address": "10.0.0.5", "protocol": "ssh", "port": 70000})
 	w.want(201, "", o, "POST", w.path("/devices"), map[string]any{"name": "p", "jump_server_id": jumpServer, "address": "10.0.0.5", "protocol": "ssh", "port": 2222})
+	// RDP is taken, on 3389 unless told otherwise, and a port left out follows
+	// a protocol changed.
+	desktop := w.want(201, "", o, "POST", w.path("/devices"), map[string]any{"name": "desktop", "jump_server_id": jumpServer, "address": "10.0.0.8", "protocol": "rdp"})["id"].(string)
+	portOf := func(id string) any {
+		for _, x := range w.want(200, "", o, "GET", w.path("/devices"), nil)["devices"].([]any) {
+			if r := x.(map[string]any); r["id"] == id {
+				return r["port"]
+			}
+		}
+		return nil
+	}
+	if got := portOf(desktop); got != float64(3389) {
+		t.Errorf("RDP Jump Device on port %v", got)
+	}
+	w.want(204, "", o, "PATCH", w.path("/devices/"+desktop), map[string]any{"protocol": "ssh"})
+	if got := portOf(desktop); got != float64(22) {
+		t.Errorf("RDP changed to SSH on port %v", got)
+	}
+	w.want(204, "", o, "PATCH", w.path("/devices/"+desktop), map[string]any{"protocol": "rdp", "port": 3390})
+	if got := portOf(desktop); got != float64(3390) {
+		t.Errorf("RDP on port %v, not 3390", got)
+	}
 
 	// A Jump Device is a row like any other: on the list, on its Jump Server's
 	// Policy, and not a session.

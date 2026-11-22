@@ -164,3 +164,20 @@ func TestOnlyOfferedAnswersCount(t *testing.T) {
 		t.Fatalf("nobody signed in: %q", why)
 	}
 }
+
+// A Web page and an RDP desktop are the screen, driven, on the Jump Device's
+// own Policy; an SSH login is commands.
+func TestJumpDeviceKind(t *testing.T) {
+	for protocol, want := range map[string]wire.Kind{"web": wire.KindScreenControl, "rdp": wire.KindScreenControl, "ssh": wire.KindCommands} {
+		if got := gate.JumpDeviceKind(protocol); got != want {
+			t.Errorf("JumpDeviceKind(%q) = %v; want %v", protocol, got, want)
+		}
+		if got := wire.OnScreen(protocol); got != (want == wire.KindScreenControl) {
+			t.Errorf("OnScreen(%q) = %v", protocol, got)
+		}
+	}
+	rdp := &wire.JumpDevice{Protocol: "rdp", Policy: wire.PolicyForDevice{PersonCommands: wire.LevelAllow, PersonScreenView: wire.LevelAllow}}
+	if got := gate.JumpDevice(rdp, wire.AudiencePerson, gate.JumpDeviceKind("rdp")); got != wire.LevelOff {
+		t.Errorf("RDP Jump Device with Screen Control off is %v", got)
+	}
+}

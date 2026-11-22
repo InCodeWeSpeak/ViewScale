@@ -32,7 +32,8 @@ const deviceCols=view=>[sortTh(view,'name','Name'),
 // What a Device is: its operating system, or a Jump Device and how it is
 // reached. Its line under the name is where it is, the same for either: the
 // hostname and address it reported, or a Jump Device's address and port.
-const typeName=n=>n.protocol?(n.protocol==='web'?'Web':'SSH')+' Jump Device':OS_NAME[n.os]||n.os;
+const PROTOCOL_NAME={ssh:'SSH',web:'Web',rdp:'RDP'};
+const typeName=n=>n.protocol?(PROTOCOL_NAME[n.protocol]||n.protocol)+' Jump Device':OS_NAME[n.os]||n.os;
 const whereLine=n=>n.protocol?`${esc(n.address)} · ${esc(String(n.port))}`:`${esc(n.host)} · ${esc(n.ip)}`;
 const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
     <td><div class="row">${dot(n)}${esc(n.name)}</div><span class="sub">${whereLine(n)}</span></td>
@@ -204,7 +205,7 @@ F.devices=id=>{
     // A Jump Device is a power user's to add, from a link under the code.
     if(can.power()&&ADD_TYPE==='jump_device')return jumpDeviceAdd();
     // The link sits in the footer, apart from the code it is not about.
-    const more=can.power()?`<a class="link" href="#" onclick="event.preventDefault();addType('jump_device')">Click here to add a Web or SSH (Jump Device)</a>`:'';
+    const more=can.power()?`<a class="link" href="#" onclick="event.preventDefault();addType('jump_device')">Click here to add a Web, SSH or RDP (Jump Device)</a>`:'';
     const title=inSegment?`Add Device — ${esc(inSegment.name)}`:'Add Device';
     if(!LOADED.has('policies'))
       return modal({title,save:null,size:'medium',danger:more,body:pickRow('Policy',readingPick('Policy'))});
@@ -279,7 +280,7 @@ F.devices=id=>{
         fact('Jump Server',esc((N(n.jumpServer)||{}).name||'—')),
         fact('Address',esc(n.address)),
         fact('Port',esc(String(n.port))),
-        fact('Protocol',esc(n.protocol==='web'?'Web':n.protocol.toUpperCase()))]:[
+        fact('Protocol',esc(PROTOCOL_NAME[n.protocol]||n.protocol))]:[
         fact('Hostname',esc(n.host)),
         fact('Public IP',esc(n.ip)),
         fact('Local IPs',n.localIps.length?esc(n.localIps.join(', ')):'<span class="m">—</span>')])),
@@ -365,7 +366,7 @@ const jumpDeviceAdd=()=>{
     choices,
     pickRow('Address',typed('address','required spellcheck="false"')),
     pickRow('Port',typed('port','type="number" min="1" max="65535" placeholder="Default"')),
-    pickRow('Protocol',`<select onchange="jumpDeviceSet('protocol',this.value)">${pickOptions([['ssh','SSH'],['web','Web']],a.protocol,PAIRS)}</select>`),
+    pickRow('Protocol',`<select onchange="jumpDeviceSet('protocol',this.value)">${pickOptions(Object.entries(PROTOCOL_NAME),a.protocol,PAIRS)}</select>`),
     pickRow('Policy',`<select onchange="jumpDeviceSet('policy',this.value)">${pickOptions(offered,a.policy)}</select>`))});
 };
 

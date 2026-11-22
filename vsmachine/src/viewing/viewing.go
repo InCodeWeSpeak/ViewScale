@@ -2,10 +2,10 @@
 // computer's screen and the one of its sound, which everybody watching
 // shares, and each channel's seat at them: whether it watches and listens,
 // whether it drives, and the pointer and keyboard made for it to drive with.
-// The Screen of a Web Jump Device is its page, which a seat for one shows and
-// drives instead. A person's page, an agent's look and a Jump Device's page
-// take the same one path to start the screen, to drive it, and to use the
-// clipboard.
+// The Screen of a Web or RDP Jump Device is its page or remote desktop, which
+// a seat for one shows and drives instead. A person's page, an agent's look
+// and a Jump Device's page take the same one path to start the screen, to
+// drive it, and to use the clipboard.
 package viewing
 
 import (
@@ -39,18 +39,20 @@ func New(d desktop.Desktop, g *gate.Gate) *Viewing {
 	return &Viewing{desktop: d, gate: g, screens: screen.NewScreens(d), sound: sound.New(d.Sound)}
 }
 
-// Page is what a Web Jump Device's page does for the Screen beyond showing.
+// Page is what a Web Jump Device's page or an RDP Jump Device's desktop does
+// for the Screen beyond showing.
 type Page interface {
 	Pointer() input.Injector
 	Selected() (string, error)
 	Paste(text string)
 }
 
-// OnPage is a channel's place on a Web Jump Device's page: opened as the Screen
-// starts, left as it stops, and the page itself while the channel is on it
-// and its Jump Device allows it, nil otherwise.
+// OnPage is a channel's place on a Web Jump Device's page or an RDP Jump
+// Device's desktop: opened as the Screen starts, left as it stops, and the
+// page itself while the channel is on it and its Jump Device allows it, nil
+// otherwise.
 type OnPage interface {
-	Open(width, height int, done func(error))
+	Open(p wire.ScreenStartParams, done func(error))
 	Leave()
 	Page() Page
 }
@@ -112,13 +114,13 @@ func within(value, low, high, fallback int) int {
 // Start is a channel asking for the screen, or asking for it again with other
 // settings, once Screen View lets it. On this computer it drives the screen
 // from the start only where Screen Control stands allowed already; otherwise
-// Control is asked for when it is turned on (Control). On a Web Jump Device the
-// channel joins its one page, sized to the space it is shown in, and Control
-// comes with it: the Jump Device's own level is all there is. The reply goes
-// ahead of the first picture.
+// Control is asked for when it is turned on (Control). On a Web or RDP Jump
+// Device the channel joins its one page or desktop, sized to the space it is
+// shown in, and Control comes with it: the Jump Device's own level is all
+// there is. The reply goes ahead of the first picture.
 func (v *Viewing) Start(s *Seat, p wire.ScreenStartParams, reply wire.Reply) {
 	if s.page != nil {
-		s.page.Open(p.Width, p.Height, func(err error) {
+		s.page.Open(p, func(err error) {
 			if err != nil {
 				reply(nil, err)
 				return

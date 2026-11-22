@@ -1,6 +1,6 @@
 module github.com/Kevin-Duarte/viewscale-cloud/vsmachine
 
-go 1.25.0
+go 1.26.3
 
 require golang.org/x/sys v0.47.0
 
@@ -10,6 +10,11 @@ require (
 	github.com/godbus/dbus/v5 v5.2.2
 	github.com/pion/ice/v4 v4.4.4
 	github.com/pion/webrtc/v4 v4.2.22
+)
+
+require (
+	github.com/lunixbochs/struc v0.0.0-20200707160740-784aaebc1d40 // indirect
+	github.com/nakagami/grdp v0.9.12 // indirect
 )
 
 require (

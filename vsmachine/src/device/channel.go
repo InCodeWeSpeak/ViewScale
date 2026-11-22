@@ -220,7 +220,9 @@ func (d *Daemon) Prepare(c *Channel) *Channel {
 // onPage is a channel's place on a Jump Device's page, as the Screen uses it.
 type onPage struct{ line *terminal.Line }
 
-func (p onPage) Open(width, height int, done func(error)) { p.line.OpenPage(width, height, done) }
+func (p onPage) Open(start wire.ScreenStartParams, done func(error)) {
+	p.line.OpenPage(start, done)
+}
 
 func (p onPage) Leave() { p.line.Leave(nil) }
 

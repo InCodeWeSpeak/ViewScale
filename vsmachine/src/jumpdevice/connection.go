@@ -55,6 +55,8 @@ func Open(t Target, keys HostKeys, out func([]byte), closed func(error)) (Sessio
 		return openSSH(t, keys, out, closed)
 	case "web":
 		return openWeb(t, out, closed)
+	case "rdp":
+		return openRDP(t, out, closed)
 	}
 	return nil, wire.Unknown("not_supported", "protocol", t.Protocol)
 }

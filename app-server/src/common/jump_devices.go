@@ -7,8 +7,8 @@ import (
 )
 
 // Protocols are how a Jump Device is reached, with the port each answers on
-// unless told otherwise. The schema has room for what is still to be built.
-var Protocols = map[string]int64{"ssh": 22, "web": 443}
+// unless told otherwise.
+var Protocols = map[string]int64{"ssh": 22, "web": 443, "rdp": 3389}
 
 // jumpDevice is one Jump Device as the Device carrying it holds it: its
 // Policy is offered under its hash, and taken or kept by the carrying

@@ -90,6 +90,11 @@ type JumpDevice struct {
 	Hash     string          `json:"hash"`
 }
 
+// OnScreen is whether a Jump Device's protocol is shown on the Screen, as
+// pictures driven by its pointer and keys: a Web page or an RDP desktop.
+// Anything else is a terminal.
+func OnScreen(protocol string) bool { return protocol == "web" || protocol == "rdp" }
+
 // jump_devices.set: every Device this one carries, on connect and at each change.
 type JumpDevicesSetParams struct {
 	Devices []JumpDevice `json:"devices"`
@@ -449,10 +454,16 @@ type ScreenControlParams struct {
 type ScreenStartParams struct {
 	FPS     int `json:"fps,omitempty"`
 	Quality int `json:"quality,omitempty"`
-	// A Web Jump Device's page is the size of the space it is shown in; a
-	// desktop is the size it is, and ignores these.
+	// A Web Jump Device's page and an RDP Jump Device's desktop are the size of
+	// the space they are shown in; a computer's desktop is the size it is, and
+	// ignores these.
 	Width  int `json:"width,omitempty"`
 	Height int `json:"height,omitempty"`
+	// Who an RDP Jump Device's desktop signs in as when none is open: a user,
+	// which may be DOMAIN\user or user@domain, and a password used once and
+	// kept nowhere.
+	User     string `json:"user,omitempty"`
+	Password string `json:"password,omitempty"`
 }
 
 // screen.start answered: the picture's size and pace, and whether this client

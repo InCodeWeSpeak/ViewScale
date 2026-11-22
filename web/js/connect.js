@@ -188,13 +188,19 @@ function connectPanel(which){
 }
 
 // What the screen's place shows: the Screen, or the Shell everybody on this
-// Device shares. A Jump Device has the one it is: a page is a Screen, watched
-// and driven as a desktop is, and an SSH login a Shell.
+// Device shares. A Jump Device has the one it is: a page or a remote desktop
+// is a Screen, watched and driven as a desktop is, and an SSH login a Shell.
 let MODE='screen';
-const modeOf=n=>n&&n.protocol?(n.protocol==='web'?'screen':'terminal'):MODE;
-const sessionShown=n=>!!n&&(n.protocol?n.protocol!=='web':MODE==='terminal');
-// A Web Jump Device's page: a Screen with no software behind it.
-const pageShown=()=>Boolean(DEVICE)&&DEVICE.protocol==='web';
+// A Jump Device shown on the Screen: a Web page or an RDP desktop.
+const shownOnScreen=n=>n.protocol==='web'||n.protocol==='rdp';
+const modeOf=n=>n&&n.protocol?(shownOnScreen(n)?'screen':'terminal'):MODE;
+const sessionShown=n=>!!n&&(n.protocol?!shownOnScreen(n):MODE==='terminal');
+// A Web Jump Device's page or an RDP Jump Device's desktop: a Screen with no
+// software behind it, the size of the space it is shown in.
+const pageShown=()=>Boolean(DEVICE)&&shownOnScreen(DEVICE);
+// An RDP desktop's sign-in (rdpBuild): the kept form, whether it is asked
+// for, and whether the next start carries it.
+const RDP={host:null,ask:false,go:false};
 function setMode(m){
   if(m===MODE||(DEVICE&&DEVICE.protocol))return;
   MODE=m;
@@ -237,7 +243,7 @@ const metricsShown=()=>CONNECT_OVERLAY==='details'&&DETAILS_TAB==='metrics';
 // has the one its protocol is, an installed Device what its Policy lets
 // people see.
 const modesOf=(n,pol)=>n.protocol
-  ?[n.protocol==='web'?['screen','screen','Screen']:['terminal','command','Shell']]
+  ?[shownOnScreen(n)?['screen','screen','Screen']:['terminal','command','Shell']]
   :[pol.view!=='off'?['screen','screen','Screen']:null,pol.commands!=='off'?['terminal','command','Shell']:null].filter(Boolean);
 
 // The rail's buttons.
@@ -253,10 +259,10 @@ function rail(n,pol){
   // At the foot of the rail on a desktop; on a phone they are in More.
   const modes=`<div class="railmodes">${modesOf(n,pol).map(m=>modeBtn(...m)).join('')}</div>`;
   // A Jump Device has no software on it: nothing to move files with or raise.
-  // A page has the Screen's Tools and pop-out; both have what it is and how
-  // the connection goes.
-  if(n.protocol)return `<nav class="accrail" aria-label="Panels">${n.protocol==='web'?item('tools','keys'):''}
-    ${n.protocol==='web'&&pipShown()?pipButton('railbtn'):''}${item('details','info')}
+  // A page or a remote desktop has the Screen's Tools and pop-out; all have
+  // what it is and how the connection goes.
+  if(n.protocol)return `<nav class="accrail" aria-label="Panels">${shownOnScreen(n)?item('tools','keys'):''}
+    ${shownOnScreen(n)&&pipShown()?pipButton('railbtn'):''}${item('details','info')}
     <span class="railgap"></span>${modes}</nav>`;
   return `<nav class="accrail" aria-label="Panels">
     ${item('chat','chat',CHAT_UNREAD)}
@@ -553,7 +559,7 @@ function page(n){
       ${GUEST?'':`<a class="btn icon" href="${consoleAt('devices')}" onclick="backToList(event)" aria-label="Back to Devices">${I.prev}</a>`}
       <div class="accname"><i class="dot ${online?'ok':''}"></i><b>${esc(n.name)}</b>${mode(n)}</div>
       <span id="screenstate" class="stat ${state}">${esc(sessioned?sessionLine():screenLine())}</span>
-      ${(slot&&SESSION.on)||(n.protocol==='web'&&SCREEN_ON)?`<button class="btn" type="button" onclick="sessionReset()">Reset</button>`:''}
+      ${(slot&&SESSION.on)||(shownOnScreen(n)&&SCREEN_ON)?`<button class="btn" type="button" onclick="sessionReset()">Reset</button>`:''}
       ${slot&&sessionToggleShown()?`<button class="btn icon" type="button"
         aria-label="${SESSION.on||SESSION.asked?'Leave':'Join'}" onclick="sessionToggle()">${SESSION.on||SESSION.asked?I.pause:I.play}</button>`:''}
       ${!jumpDevice&&online&&pol.control!=='off'&&!wall?`<button id="ctrlbtn" type="button" class="btn ${CONTROL?'p':''}"
@@ -606,7 +612,7 @@ function render(){
   else if(FAULT||!n)app.innerHTML=`<div class="acc"><div class="accempty"><div class="empty">
       <b>${FAULT?esc(FAULT):'No Such Device'}</b>
       ${GUEST||GUEST_TOKEN?'':`<a class="btn" href="${consoleAt('devices')}" onclick="backToList(event)">Back to Devices</a>`}</div></div></div>`;
-  else{app.innerHTML=page(n);if(sessionShown(n))sessionMount()}
+  else{app.innerHTML=page(n);if(sessionShown(n))sessionMount();else rdpMount()}
   panelScroll(app,false);
 
   if(focused){
@@ -1481,7 +1487,7 @@ function toolsPanel(n,pol){
       screen to be watched, not used. Keys and text are refused.</div>`;
   }
   // The keys come first: a desktop's, which a page has no use for.
-  return (pageShown()?'':`<h3>Keys</h3>
+  return (DEVICE&&DEVICE.protocol==='web'?'':`<h3>Keys</h3>
     <div class="keys">${HOTKEYS.map(([key,label])=>
       `<button class="btn" type="button" onclick="${call('sendHotkey',key)}">${esc(label)}</button>`).join('')}</div>`)
     +field('Type',
@@ -1650,6 +1656,7 @@ function consolePanel(n,pol){
   // own -- and the phone's keyboard has to be asked for, because there is no
   // key to press to summon it.
   const seg=(on,label,go)=>`<button type="button" class="${on?'on':''}" aria-pressed="${on}" onclick="${go}">${label}</button>`;
+  if(n.protocol==='rdp'&&RDP.ask)return '<div id="rdpslot" class="jumphost"></div>';
   return `<div id="screenwrap" class="screenwrap"></div>
     ${COARSE&&pol.control!=='off'?`<i id="screencursor" class="screencursor" hidden></i>
       <input id="screenkeys" class="screenkeys" autocomplete="off" autocapitalize="off"
@@ -2291,7 +2298,42 @@ let SCREEN_RTT=0,SCREEN_PING=null,SCREEN_PINGS=null;
 // and nobody paused it.
 
 const screenWanted=()=>Boolean(DEVICE)&&(!DEVICE.protocol||pageShown())&&MODE==='screen'&&connectAllowed(DEVICE)&&!SCREEN_PAUSED&&!SCREEN_STOP
-  &&devicePolicy(DEVICE).view!=='off';
+  &&devicePolicy(DEVICE).view!=='off'&&!RDP.ask;
+
+// An RDP Jump Device with no desktop open asks who to sign in as, in the
+// Screen's place. The form is kept here, as the Shell's is (session.js), so a
+// redraw never loses what is half typed. The password goes once, sealed, is
+// cleared, and is kept nowhere.
+function rdpBuild(){
+  if(RDP.host)return RDP.host;
+  const host=document.createElement('div');
+  host.className='jumphost';
+  host.innerHTML=`<form class="jumpform" onsubmit="event.preventDefault();rdpConnect()">
+    ${pickRow('Username','<input id="rdpUser" autocomplete="off" required>')
+      +pickRow('Password','<input id="rdpPass" type="password" autocomplete="off">')}
+    <div class="row"><button class="btn p" type="submit">Connect</button></div>
+  </form>`;
+  RDP.host=host;
+  return host;
+}
+function rdpMount(){
+  const slot=document.getElementById('rdpslot');
+  if(slot)slot.append(rdpBuild());
+}
+function rdpConnect(){
+  RDP.ask=false;RDP.go=true;
+  SCREEN_PAUSED=false;SCREEN_STOP='';SCREEN_TRIES=0;
+  render();
+}
+// The sign-in the next start carries, once, after Connect.
+function rdpSignIn(){
+  if(!RDP.go||!RDP.host)return {};
+  RDP.go=false;
+  const pass=RDP.host.querySelector('#rdpPass');
+  const said={user:RDP.host.querySelector('#rdpUser').value,password:pass.value};
+  pass.value='';
+  return said;
+}
 
 // The person at the computer is being asked to allow the screen, or Control on
 // it (ask.waiting), until the Device answers: screen.started, screen.stopped
@@ -2358,8 +2400,12 @@ function paintStatus(){
 function screenAgain(){
   SCREEN_PACE=null;
   if(pageShown())PAGE_SIZE=Object.values(pageSpace()).join('x');
-  linkCall('screen.start',{fps:20,quality:60,...(pageShown()?pageSpace():{})}).then(q=>screenSaid('screen.start',q),
-    e=>screenSaid('screen.stopped',{reason:e.message,final:!e.passing}));
+  linkCall('screen.start',{fps:20,quality:60,...(pageShown()?pageSpace():{}),...rdpSignIn()}).then(q=>screenSaid('screen.start',q),
+    e=>{
+      // Nobody is signed in to the RDP desktop yet: ask who to sign in as.
+      if(e.reason==='sign_in'&&DEVICE&&DEVICE.protocol==='rdp'){RDP.ask=true;screenOff(false);return render()}
+      screenSaid('screen.stopped',{reason:e.message,final:!e.passing});
+    });
 }
 
 // How many pictures are kept asked for ahead: a round trip's worth at 20 a
