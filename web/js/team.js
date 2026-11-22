@@ -86,6 +86,7 @@ F.members=id=>{
   const transfers=can.owner()&&!owner;
   // Security, an Admin's: a new password and Reset 2FA.
   const security=can.admin();
+  const setsPassword=security&&passwordSettable(m);
   const at=Math.min(TAB,security?4:3);
   if(at===3)memberDevices(id);
   // The box above a list, in a panel of its own: whether what is made later is given too.
@@ -123,10 +124,10 @@ F.members=id=>{
   const edits=can.admin()&&(!owner||self);
   return modal({title:esc(m.name),tabs:['Details','Segments','Policies','Devices',...(security?['Security']:[])],
     body,readOnly:!edits&&at!==4,
-    // Every tab but Security is a draft, sent together by Save; Security's
-    // buttons act at once.
-    save:edits&&at!==4?'Save':null,
-    onsave:call('saveMember',m.id),
+    // Every tab but Security is a draft, sent together by Save. Security's
+    // acts at once: Set Password is its footer's button, Reset 2FA its row's.
+    save:at===4?(setsPassword?'Set Password':null):edits?'Save':null,
+    onsave:at===4?call('setMemberPassword',m.id):call('saveMember',m.id),
     danger:owner||self?'':`<div class="row">
       ${btn(m.disabled?'Enable':'Disable','',call('setDisabled',m.id,!m.disabled))}
       ${m.disabled?btn('Delete','d',call('removeMember',m.id)):''}</div>`});
@@ -135,15 +136,12 @@ F.members=id=>{
 // A member's Security tab. A password is set for anybody below the Owner but
 // yourself, whose own is changed on the Profile, and only while passwords are
 // how people sign in. 2FA is reset for anybody, the Owner included.
+const passwordSettable=m=>m.id!==ME()&&m.role!=='owner'&&ME_USER.sign_in==='password';
 function securityTab(m){
-  const own=m.id===ME(),owner=m.role==='owner';
-  const password=!own&&!owner&&ME_USER.sign_in==='password';
-  const right=control=>`<div class="row"><span class="right">${control}</span></div>`;
-  return (password?panel(
-      pickRow('New Password','<input id="memPassword" type="password" autocomplete="new-password">'),
-      pickRow('Confirm Password','<input id="memConfirmPassword" type="password" autocomplete="new-password">'),
-      right(btn('Set Password','p',call('setMemberPassword',m.id)))):'')
-    +panel(right(btn('Reset 2FA','',call('resetTwoFactor',m.id))));
+  return panel(
+    passwordSettable(m)?pickRow('New Password','<input id="memPassword" type="password" autocomplete="new-password">')
+      +pickRow('Confirm Password','<input id="memConfirmPassword" type="password" autocomplete="new-password">'):'',
+    pickRow('2FA',`<span>${btn('Reset','',call('resetTwoFactor',m.id))}</span>`));
 }
 // Their Sessions end, so the new password is the one they sign in with next.
 async function setMemberPassword(id){
