@@ -183,7 +183,7 @@ const DOCS=[
 <p>A Device's own requests are also on the <b>Audit</b> tab of its dialog. Requests, signed-out Connections and archived Devices are kept for the number of <b>Retention Days</b> on the <b>Settings</b> tab; 0 keeps them all.</p>
 <p class="perm">Only <b>Owners</b> and <b>Admins</b> can see this page. Other roles see a Device's <b>Audit</b> tab, without IP addresses.</p>`],
   ['agents','Other Pages','Agents','agents',`
-<p>The <b>Agents</b> page shows how to add ViewScale to an AI app.</p>
+<p>The <b>Agents</b> page shows how to add ViewScale to an AI app. <b>MCP</b> lists the apps that connect to ViewScale's MCP server. <b>WebMCP</b> is for an agent working in a browser, its own or one with an agent extension: signed in to this console, it reads what each page can do from the page itself, with nothing to add.</p>
 <p>An agent is an AI app, like Claude or ChatGPT, that you add on this page. It signs in as you, so it reaches the same Devices you do. What it can do on a Device is set on the <b>Agents</b> tab of the Device's Policy.</p>
 <p>Before it can connect to a Device, it must read that Device's <a href="#docs/instructions"><b>Instructions for Agents</b></a>.</p>
 <p>An agent's commands and their output pass through ViewScale unencrypted. See <a href="#docs/security">Security model</a>.</p>

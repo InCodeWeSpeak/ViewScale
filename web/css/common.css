@@ -350,6 +350,8 @@ nav hr{margin:var(--s2) var(--s1);border:0;border-top:1px solid var(--line)}
 /* About, the last thing in the bar: room under it so it does not sit on
    the bottom edge. */
 .main{flex:1 1 auto;min-width:0}
+/* Tables one under another on a page are kept apart. */
+#pageBody>.tw+.tw{margin-top:var(--s5)}
 .drawer{display:none}
 /* A page's own places (the Documentation's contents, the Instructions'
    records) sit in the menu after the console's, and come and go with it. */
