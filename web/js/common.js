@@ -296,7 +296,7 @@ let INSTRUCTIONS=[];
 const instructionsOn=id=>INSTRUCTIONS.find(x=>x.id===id)||{};
 
 
-const NO_POLICY={id:'',name:'none',desc:'No Policy.',
+const NO_POLICY={id:'',name:'None',desc:'No Policy.',
   connect:'off',commands:'off',view:'off',control:'off',files:'off',elevate:'off',
   agentConnect:'off',agentCommands:'off',agentView:'off',agentControl:'off',agentElevate:'off'};
 
@@ -362,8 +362,8 @@ const lazyView=(entry,draw,{reading,failed}={})=>!entry||entry.loading
 // One way to say a span of time everywhere: 5m, 3h, 2d, with no space. ago is
 // how long since, until how long left.
 const spanOf=d=>d<3600?Math.max(1,Math.floor(d/60))+'m':d<86400?Math.floor(d/3600)+'h':Math.floor(d/86400)+'d';
-const until=t=>{const d=t-NOW();return d<=0?'expired':spanOf(d)};
-const ago=t=>{if(!t)return 'never';const d=NOW()-t;return d<60?'just now':spanOf(d)+' ago'};
+const until=t=>{const d=t-NOW();return d<=0?'Expired':spanOf(d)};
+const ago=t=>{if(!t)return 'Never';const d=NOW()-t;return d<60?'Just Now':spanOf(d)+' Ago'};
 
 const b=(t,c='')=>`<span class="b ${c}">${t}</span>`;
 const dot=n=>`<i class="dot ${n.status==='online'?'ok':''}"></i>`;

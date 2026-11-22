@@ -131,7 +131,7 @@ function myApiKeys(){
       ?table(['Name','Made','Last Used',''],got.rows.map(k=>`<tr>
           <td>${esc(k.name)}</td>
           <td>${ago(k.created_at)}</td>
-          <td>${k.last_used_at?ago(k.last_used_at):'<span class="m">never</span>'}</td>
+          <td>${k.last_used_at?ago(k.last_used_at):'<span class="m">Never</span>'}</td>
           <td class="right">${btn('Revoke','d',call('revokeApiKey',k.id))}</td></tr>`).join(''))
       :stateLine('empty'))
     +`<div class="row"><span class="right">${btn('Add','p','addApiKey()')}</span></div>`);

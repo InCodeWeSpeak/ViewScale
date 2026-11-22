@@ -571,7 +571,7 @@ function page(n){
         aria-pressed="${SOUND_ON}" aria-label="Sound" title="${esc(SOUND_NOTE||'Sound')}"
         onclick="soundToggle()">${SOUND_ON?I.sound:I.muted}</button>`:''}
       ${!jumpDevice&&online&&pol.view!=='off'&&!wall?`<button id="playbtn" class="btn icon" type="button"
-        aria-label="${state==='live'?'pause the stream':'watch this screen'}"
+        aria-label="${state==='live'?'Pause':'Play'}"
         onclick="screenToggle()">${state==='connecting'?'<span class="spin"></span>'
           :state==='live'?I.pause:I.play}</button>`:''}
       <button type="button" class="btn icon fs" aria-label="Full screen" onclick="fullScreen()">${I.expand}</button>
@@ -2103,7 +2103,7 @@ function channelDropped(){
   clearTimeout(FILES_DROPPED);
   FILES_DROPPED=setTimeout(()=>{
     FILES_DROPPED=null;
-    if(!FILES_MOVING)FILES_NOTE='the connection dropped partway';
+    if(!FILES_MOVING)FILES_NOTE='Connection dropped partway.';
     render();
   },2000);
   render();
@@ -2403,7 +2403,7 @@ function screenLine(){
     case 'connecting':return SCREEN_WAITING?'Waiting for approval…':LINK_NOTE||'Connecting…';
     case 'live':return SCREEN_WAITING?'Waiting for approval…'
       :SCREEN_SECURE?'UAC prompt or lock screen.'
-      :(SOUND_NOTED?SOUND_NOTE+' · ':'')+(CAN_CONTROL?'':(CONTROL_NOTE||'View only')+' · ')+SCREEN_FPS;
+      :(SOUND_NOTED?SOUND_NOTE+' · ':'')+(CAN_CONTROL?'':(CONTROL_NOTE||'View Only')+' · ')+SCREEN_FPS;
     case 'stopped':return SCREEN_STOP;
     default:return '';
   }
@@ -2488,7 +2488,7 @@ function screenStart(){
   // Counted against the clock rather than against arrivals.
   clearInterval(SCREEN_TICK);
   SCREEN_TICK=setInterval(()=>{
-    SCREEN_FPS=Math.round(SCREEN_FRAMES)+' fps';
+    SCREEN_FPS=Math.round(SCREEN_FRAMES)+' FPS';
     SCREEN_FRAMES=0;
     paintStatus();
   },1000);

@@ -472,7 +472,7 @@ const N=id=>devices.find(n=>n.id===id)||DEVICE_ONE[id]||undefined;
 const U=id=>users[id]||{name:'System',email:''};
 const initials=name=>(name||'').split(' ').filter(Boolean)
   .map(x=>x[0]).join('').slice(0,2).toUpperCase();
-const seen=n=>n.status==='online'?'just now':ago(n.seen);
+const seen=n=>n.status==='online'?'Just Now':ago(n.seen);
 const statusWord=n=>n.status==='online'?'Online':n.status==='archived'?'Archived':'Offline';
 const statusB=n=>b(statusWord(n),{online:'ok',offline:'',archived:''}[n.status]);
 
@@ -510,7 +510,7 @@ const pager=total=>{
   return `<div class="pager"><span>${from}–${to} of ${total}</span>
     <select aria-label="Rows per page"
       onchange="setPer(this.value)">${pickOptions(PER_CHOICES,PER,{value:n=>n,label:n=>n})}</select>
-    <span class="right"><span>page ${PAGE} of ${pages}</span>
+    <span class="right"><span>Page ${PAGE} of ${pages}</span>
       <button class="btn icon" type="button" aria-label="Previous page" ${PAGE<=1?'disabled':''} onclick="goPage(${PAGE-1})">${I.prev}</button>
       <button class="btn icon" type="button" aria-label="Next page" ${PAGE>=pages?'disabled':''} onclick="goPage(${PAGE+1})">${I.next}</button></span></div>`;
 };
@@ -781,7 +781,7 @@ function dialogPaged(rows){
   return {slice:rows.slice(from,from+cap),pages};
 }
 const dialogPager=pages=>pages<=1?'':`<div class="pager"><span class="right">
-    <span>page ${DIALOG_PAGE} of ${pages}</span>
+    <span>Page ${DIALOG_PAGE} of ${pages}</span>
     <button class="btn icon" type="button" aria-label="Previous page" ${DIALOG_PAGE<=1?'disabled':''} onclick="dialogPage(${DIALOG_PAGE-1})">${I.prev}</button>
     <button class="btn icon" type="button" aria-label="Next page" ${DIALOG_PAGE>=pages?'disabled':''} onclick="dialogPage(${DIALOG_PAGE+1})">${I.next}</button>
   </span></div>`;
