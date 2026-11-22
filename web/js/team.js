@@ -84,7 +84,7 @@ F.members=id=>{
   // Segment and Policy.
   // The Owner hands the role to another member by picking Owner as theirs.
   const transfers=can.owner()&&!owner;
-  // Security, an Admin's: a new password and Reset 2FA.
+  // Sign-in, an Admin's: a new password and Reset 2FA.
   const security=can.admin();
   const setsPassword=security&&passwordSettable(m);
   const at=Math.min(TAB,security?4:3);
@@ -122,9 +122,9 @@ F.members=id=>{
   // The Owner's role and membership are not changed, but what they were given
   // they change themselves.
   const edits=can.admin()&&(!owner||self);
-  return modal({title:esc(m.name),tabs:['Details','Segments','Policies','Devices',...(security?['Security']:[])],
+  return modal({title:esc(m.name),tabs:['Details','Segments','Policies','Devices',...(security?['Sign-in']:[])],
     body,readOnly:!edits&&at!==4,
-    // Every tab but Security is a draft, sent together by Save. Security's
+    // Every tab but Sign-in is a draft, sent together by Save. Sign-in's
     // acts at once: Set Password is its footer's button, Reset 2FA its row's.
     save:at===4?(setsPassword?'Set Password':null):edits?'Save':null,
     onsave:at===4?call('setMemberPassword',m.id):call('saveMember',m.id),
@@ -133,7 +133,7 @@ F.members=id=>{
       ${m.disabled?btn('Delete','d',call('removeMember',m.id)):''}</div>`});
 };
 
-// A member's Security tab. A password is set for anybody below the Owner but
+// A member's Sign-in tab. A password is set for anybody below the Owner but
 // yourself, whose own is changed on the Profile, and only while passwords are
 // how people sign in. 2FA is reset for anybody, the Owner included.
 const passwordSettable=m=>m.id!==ME()&&m.role!=='owner'&&ME_USER.sign_in==='password';
