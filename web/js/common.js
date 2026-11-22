@@ -77,10 +77,12 @@ document.addEventListener('click',e=>{
 });
 // On a phone the menu is a drawer over the page, so going anywhere from it
 // puts it away. Beside the page, it stays until it is toggled. A button that
-// folds a group of it is not going anywhere. Read before the click is handled,
-// since handling it may draw the menu again without the element clicked.
+// folds a group of it is not going anywhere, and a page with places of its own
+// opens them in the drawer, where picking one puts it away. Read before the
+// click is handled, since handling it may draw the menu again without the
+// element clicked.
 document.addEventListener('click',e=>{
-  if(!wide.matches&&e.target.closest('aside a,aside button:not([aria-expanded])'))setNav(false);
+  if(!wide.matches&&e.target.closest('aside a:not([data-sided]),aside button:not([aria-expanded])'))setNav(false);
 },true);
 document.addEventListener('change',e=>{
   if(!wide.matches&&e.target.closest('aside select'))setNav(false);

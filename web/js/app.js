@@ -792,8 +792,10 @@ const SCROLLED_VIEWS=new Set(['agents','docs','instructions']);
 const VIEW_NAMES={devices:'Devices',sessions:'Connections',
   groups:'Groups',segments:'Segments',policy:'Policy',instructions:'Instructions',members:'Team',audit:'Audit',
   agents:'Agents',docs:'Documentation'};
+// The pages with places of their own in the menu (page's side).
+const SIDED=new Set(['docs','instructions']);
 function shell(view,content){
-  const link=(v,l,n)=>`<a href="${addressOf(v)}" data-page="${v}" class="${pageOfView(view)===v?'on':''}">${I[v]||''}${l}${n!==undefined?`<span class="n" id="count-${v}"${n?'':' hidden'}>${n}</span>`:''}</a>`;
+  const link=(v,l,n)=>`<a href="${addressOf(v)}" data-page="${v}"${SIDED.has(v)?' data-sided':''} class="${pageOfView(view)===v?'on':''}">${I[v]||''}${l}${n!==undefined?`<span class="n" id="count-${v}"${n?'':' hidden'}>${n}</span>`:''}</a>`;
   // Whether the menu has the admin's pages: the role once it is known, and
   // before that what it was last time, so the menu does not grow two entries
   // when the role arrives.

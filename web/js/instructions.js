@@ -42,7 +42,7 @@ S.instructions=()=>{
     <textarea id="said-${which}" ${may?'':'disabled'} oninput="saidTyped(${literal(x.id)},'${which}',this.value)">${esc(saidText(x,which))}</textarea></label>`;
   return page('',`<div class="saideditor">
       <div class="saidhead"><h2>${esc(x.name)}</h2><span class="m">${KIND_NAMES[x.kind]||''}</span></div>
-      <p class="m">People and agents must accept these before connecting.</p>
+      <p class="m">People and agents must accept these instructions before connecting.</p>
       ${box('person','People')}${box('agent','Agents')}
       ${may?saveFoot('saidDone',call('saveInstructions',x.id)):''}
     </div>`,
