@@ -7,6 +7,12 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Content-Security-Policy: frame-ancestors 'none'
 
+# The bare address is the sign-in for somebody signed out and the console once
+# signed in, so it is never kept: a kept sign-in page came back straight after
+# signing in.
+/
+  Cache-Control: no-store
+
 # A Device reads the manifest to find an update, so it is never kept.
 /api/daemon/downloads/manifest.json
   Cache-Control: no-store

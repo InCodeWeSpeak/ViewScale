@@ -90,7 +90,8 @@ func (s *Site) add(fsys fs.FS, prefix string, own bool) error {
 }
 
 // Page answers the page at name, such as /login for login.html, whatever
-// address it was asked for at.
+// address it was asked for at, with that address's headers: a browser keeps
+// what it is sent by address, not by page.
 func (s *Site) Page(w http.ResponseWriter, r *http.Request, name string) error {
 	f := s.files[name+".html"]
 	if name == "/" {
@@ -99,7 +100,7 @@ func (s *Site) Page(w http.ResponseWriter, r *http.Request, name string) error {
 	if f == nil {
 		return fmt.Errorf("no page %s", name)
 	}
-	return s.serve(w, r, name, f)
+	return s.serve(w, r, r.URL.Path, f)
 }
 
 // Sections are the sections of the console, all drawn by html/index.html, as

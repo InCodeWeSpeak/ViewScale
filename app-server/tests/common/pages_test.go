@@ -24,6 +24,9 @@ func testSite(t *testing.T) *common.Site {
 
 /api/daemon/downloads/manifest.json
   Cache-Control: no-store
+
+/
+  Cache-Control: no-store
 `)},
 	})
 	if err != nil {
@@ -97,6 +100,15 @@ func TestPage(t *testing.T) {
 	}
 	if w.Body.String() != "<p>console" || w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
 		t.Fatalf("%q %q", w.Body.String(), w.Header().Get("Content-Type"))
+	}
+	// A page has the headers of the address it was asked at, which is what
+	// the browser keeps it under: a page at / is never kept.
+	w = httptest.NewRecorder()
+	if err := s.Page(w, httptest.NewRequest("GET", "/", nil), "/join"); err != nil {
+		t.Fatal(err)
+	}
+	if w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("a page at / is kept: %q", w.Header().Get("Cache-Control"))
 	}
 	if err := s.Page(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil), "/missing"); err == nil {
 		t.Fatal("a page that is not there answered")
