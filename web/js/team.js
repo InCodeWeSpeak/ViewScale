@@ -341,10 +341,10 @@ function removeMember(id){
 // Password, with the 2FA everybody signing in with one gets past; Single
 // Sign-On and its provider, which handles 2FA itself; and Identity-Aware
 // Proxy, the proxy in front of the app server and how its token is checked.
-// The way this Session came in stays on. A way's fields show
-// only while it is ticked, and are kept while it is off. Mail: the server 2FA codes go through,
-// shown only while the password is on and 2FA is Email Code, the one thing it
-// is for. An admin reads all of it and sends a test message; only the owner
+// The way this Session came in stays on. A way's fields show only while it is
+// ticked, and are kept while it is off. SMTP, the server Email Code goes
+// through, sits in the Password panel and shows only while the password is on
+// and Enforce 2FA is Email Code, the one thing it is for. An admin reads all of it and sends a test message; only the owner
 // changes it. Neither secret is read back: blank keeps it.
 const TWO_FACTORS=[['off','Off'],['totp','Authenticator App'],['email','Email Code']];
 // What each proxy puts its token in and signs it as. Provider is the page's
@@ -371,9 +371,8 @@ function iapProviderChosen(){
     document.getElementById(id).value=v;
 }
 function mailShown(){
-  const panel=document.getElementById('mailPanel');
-  if(!panel)return;
-  panel.hidden=!document.getElementById('setPasswordOn').checked||val('setTwoFactor')!=='email';
+  const on=document.getElementById('setPasswordOn').checked&&val('setTwoFactor')==='email';
+  for(const r of document.querySelectorAll('[data-mail]'))r.hidden=!on;
 }
 // A way in's Enabled box: the way this Session came in is ticked and cannot be
 // unticked from it, which the disabled box shows on its own.
@@ -393,7 +392,16 @@ S.signin=()=>{
     namedPanel('Password',
       wayEnabled('setPasswordOn','password',st.passwordOn,!mine,'mailShown()'),
       ...wayRows('password',st.passwordOn,
-        pickRow('2FA',`<select id="setTwoFactor" onchange="mailShown()" ${off}>${pickOptions(TWO_FACTORS,st.twoFactor,PAIRS)}</select>`)))+
+        pickRow('Enforce 2FA',`<select id="setTwoFactor" onchange="mailShown()" ${off}>${pickOptions(TWO_FACTORS,st.twoFactor,PAIRS)}</select>`)),
+      // The server Email Code goes through, under the 2FA that needs it.
+      ...[pickRow('SMTP Host',`<input id="setMailHost" value="${esc(st.mailHost)}" ${off}>`),
+        pickRow('SMTP Port',numberField('setMailPort',st.mailPort,1,65535,!mine)),
+        pickRow('SMTP User',`<input id="setMailUser" value="${esc(st.mailUser)}" autocomplete="off" ${off}>`),
+        pickRow('SMTP Password',`<input id="setMailPassword" type="password" autocomplete="new-password"
+          placeholder="${st.mailPasswordSet?'Set':''}" ${off}>`),
+        pickRow('From',`<input id="setMailFrom" type="email" value="${esc(st.mailFrom)}" ${off}>`),
+        `<div class="r"><span class="row right">${btn('Send Test','','sendMailTest()')}</span></div>`]
+        .map(r=>r.replace(/^<(\w+)/,`<$1 data-mail${st.passwordOn&&st.twoFactor==='email'?'':' hidden'}`)))+
     namedPanel('Single Sign-On',
       wayEnabled('setSsoOn','sso',st.ssoOn,!mine),
       ...wayRows('sso',st.ssoOn,
@@ -410,16 +418,7 @@ S.signin=()=>{
       pickRow('Keys URL',`<input id="setIapKeys" value="${esc(st.iapKeys)}" placeholder="https://" spellcheck="false" ${off}>`),
       pickRow('Issuer',`<input id="setIapIssuer" value="${esc(st.iapIssuer)}" placeholder="https://" spellcheck="false" ${off}>`),
       pickRow('Audience',`<input id="setIapAudience" class="mono" value="${esc(st.iapAudience)}" spellcheck="false" ${off}>`),
-      pickRow('Email Claim',`<input id="setIapEmailClaim" class="mono" value="${esc(st.iapEmailClaim)}" spellcheck="false" ${off}>`)))+
-    namedPanel('Mail',
-      pickRow('Host',`<input id="setMailHost" value="${esc(st.mailHost)}" ${off}>`),
-      pickRow('Port',numberField('setMailPort',st.mailPort,1,65535,!mine)),
-      pickRow('User',`<input id="setMailUser" value="${esc(st.mailUser)}" autocomplete="off" ${off}>`),
-      pickRow('Password',`<input id="setMailPassword" type="password" autocomplete="new-password"
-        placeholder="${st.mailPasswordSet?'Set':''}" ${off}>`),
-      pickRow('From',`<input id="setMailFrom" type="email" value="${esc(st.mailFrom)}" ${off}>`),
-      `<div class="r"><span class="row right">${btn('Send Test','','sendMailTest()')}</span></div>`)
-      .replace(/^<(\w+)/,`<$1 id="mailPanel"${st.passwordOn&&st.twoFactor==='email'?'':' hidden'}`),
+      pickRow('Email Claim',`<input id="setIapEmailClaim" class="mono" value="${esc(st.iapEmailClaim)}" spellcheck="false" ${off}>`))),
     'saveSignIn()');
 };
 // Through mail as it is saved, to the address signed in.
