@@ -341,8 +341,8 @@ function removeMember(id){
 // Password, with the 2FA everybody signing in with one gets past; Single
 // Sign-On and its provider, which handles 2FA itself; and Identity-Aware
 // Proxy, the proxy in front of the app server and how its token is checked.
-// The way this Session came in stays on, and says so. A way's fields stay
-// shown while it is off, and are kept. Mail: the server 2FA codes go through,
+// The way this Session came in stays on. A way's fields show
+// only while it is ticked, and are kept while it is off. Mail: the server 2FA codes go through,
 // shown only while the password is on and 2FA is Email Code, the one thing it
 // is for. An admin reads all of it and sends a test message; only the owner
 // changes it. Neither secret is read back: blank keeps it.
@@ -376,34 +376,41 @@ function mailShown(){
   panel.hidden=!document.getElementById('setPasswordOn').checked||val('setTwoFactor')!=='email';
 }
 // A way in's Enabled box: the way this Session came in is ticked and cannot be
-// unticked from it.
+// unticked from it, which the disabled box shows on its own.
 const wayEnabled=(id,way,on,off,change='')=>{
   const mine=ME_USER.via===way;
   return `<div class="r"><label class="check"><input type="checkbox" id="${id}" ${on||mine?'checked':''}
-    ${off||mine?'disabled':''} ${change?`onchange="${change}"`:''}><span>Enabled</span></label>${
-    mine?'<span class="m">Signed in with this.</span>':''}</div>`;
+    ${off||mine?'disabled':''} onchange="wayShown('${way}',this.checked)${change?';'+change:''}"><span>Enabled</span></label></div>`;
 };
+// A way's own rows, under its Enabled box: shown only while it is ticked.
+const wayRows=(way,on,...rows)=>rows.map(r=>r.replace(/^<(\w+)/,`<$1 data-way="${way}"${on||ME_USER.via===way?'':' hidden'}`));
+function wayShown(way,on){
+  for(const r of document.querySelectorAll(`[data-way="${way}"]`))r.hidden=!on;
+}
 S.signin=()=>{
   const st=SETTINGS,mine=can.owner(),off=mine?'':'disabled';
   return settingsPage('signin',mine,
     namedPanel('Password',
       wayEnabled('setPasswordOn','password',st.passwordOn,!mine,'mailShown()'),
-      pickRow('2FA',`<select id="setTwoFactor" onchange="mailShown()" ${off}>${pickOptions(TWO_FACTORS,st.twoFactor,PAIRS)}</select>`))+
+      ...wayRows('password',st.passwordOn,
+        pickRow('2FA',`<select id="setTwoFactor" onchange="mailShown()" ${off}>${pickOptions(TWO_FACTORS,st.twoFactor,PAIRS)}</select>`)))+
     namedPanel('Single Sign-On',
       wayEnabled('setSsoOn','sso',st.ssoOn,!mine),
+      ...wayRows('sso',st.ssoOn,
       pickRow('Issuer',`<input id="setSsoIssuer" value="${esc(st.ssoIssuer)}" placeholder="https://" ${off}>`),
       pickRow('Client ID',`<input id="setSsoClient" value="${esc(st.ssoClient)}" ${off}>`),
       pickRow('Client Secret',`<input id="setSsoSecret" type="password" autocomplete="off"
         placeholder="${st.ssoClient?'Unchanged':''}" ${off}>`),
-      fact('Redirect URI',`<span class="code mono">${esc(location.origin+'/api/sign-in/sso/callback')}</span>`))+
+      fact('Redirect URI',`<span class="code mono">${esc(location.origin+'/api/sign-in/sso/callback')}</span>`)))+
     namedPanel('Identity-Aware Proxy',
       wayEnabled('setIapOn','iap',st.iapOn,!mine),
+      ...wayRows('iap',st.iapOn,
       pickRow('Provider',`<select id="setIapProvider" onchange="iapProviderChosen()" ${off}>${pickOptions(IAP_PROVIDERS,iapProviderOf(st),PAIRS)}</select>`),
       pickRow('Header',`<input id="setIapHeader" class="mono" value="${esc(st.iapHeader)}" spellcheck="false" ${off}>`),
       pickRow('Keys URL',`<input id="setIapKeys" value="${esc(st.iapKeys)}" placeholder="https://" spellcheck="false" ${off}>`),
       pickRow('Issuer',`<input id="setIapIssuer" value="${esc(st.iapIssuer)}" placeholder="https://" spellcheck="false" ${off}>`),
       pickRow('Audience',`<input id="setIapAudience" class="mono" value="${esc(st.iapAudience)}" spellcheck="false" ${off}>`),
-      pickRow('Email Claim',`<input id="setIapEmailClaim" class="mono" value="${esc(st.iapEmailClaim)}" spellcheck="false" ${off}>`))+
+      pickRow('Email Claim',`<input id="setIapEmailClaim" class="mono" value="${esc(st.iapEmailClaim)}" spellcheck="false" ${off}>`)))+
     namedPanel('Mail',
       pickRow('Host',`<input id="setMailHost" value="${esc(st.mailHost)}" ${off}>`),
       pickRow('Port',numberField('setMailPort',st.mailPort,1,65535,!mine)),
