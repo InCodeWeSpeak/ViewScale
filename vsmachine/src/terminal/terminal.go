@@ -336,30 +336,44 @@ const (
 
 // Type is an agent typing into this Device's Terminal, starting it if none
 // runs: the same shell everybody on it shares, held to the agent's Commands
-// before it arrives here. Enter presses Return after the text. What it typed
-// is a line in the window on the computer. who is the agent as the log
-// names it.
+// before it arrives here. Key is pressed after the text, and Enter presses
+// Return after both. What it typed and pressed are lines in the window on the
+// computer. who is the agent as the log names it.
 func (t *Terminal) Type(who string, p wire.SessionTypeParams) (any, error) {
-	if p.Text == "" && !p.Enter {
+	if p.Text == "" && p.Key == "" && !p.Enter {
 		return nil, wire.BadParams
 	}
 	if len(p.Text) > typeMost {
 		return nil, wire.RefusedBy(wire.Exceeds("too_long", "text", wire.Size(typeMost)))
 	}
+	var key string
+	if p.Key != "" {
+		var ok bool
+		if key, ok = KeyBytes(p.Key); !ok {
+			return nil, wire.RefusedBy(wire.MustBe("bad_key", "key", KeyRule))
+		}
+	}
 	h := t.hub(shellHub, "")
 	if err := h.Ensure(Shell()); err != nil {
 		return nil, wire.RefusedBy(err)
 	}
-	text := p.Text
+	text := p.Text + key
 	if p.Enter {
 		text += "\r"
 	}
 	if err := h.Write([]byte(text)); err != nil {
 		return nil, wire.RefusedBy(err)
 	}
-	shown := audit.OneLine(p.Text, 300)
-	audit.Line(who, "Typed: "+shown)
-	t.chat.Note(wire.ChatMessage{Text: "Typed: " + shown, Outcome: "ok", Command: p.Text})
+	if p.Text != "" || p.Key == "" {
+		shown := audit.OneLine(p.Text, 300)
+		audit.Line(who, "Typed: "+shown)
+		t.chat.Note(wire.ChatMessage{Text: "Typed: " + shown, Outcome: "ok", Command: p.Text})
+	}
+	if p.Key != "" {
+		pressed := "Pressed: " + KeyName(p.Key)
+		audit.Line(who, pressed)
+		t.chat.Note(wire.ChatMessage{Text: pressed, Outcome: "ok"})
+	}
 	return map[string]any{"typed": true}, nil
 }
 

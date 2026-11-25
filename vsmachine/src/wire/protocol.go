@@ -127,10 +127,13 @@ type SessionClosedParams struct {
 	Why
 }
 
-// session.type, an agent's: what it types into the Terminal, and whether
-// Return is pressed after it.
+// session.type, an agent's: what it types into the Terminal, a named key
+// pressed after it (ctrl+c, esc, up and the rest the terminal package names),
+// and whether Return is pressed after both. A key is how a control character
+// arrives: a tool call cannot carry one in text.
 type SessionTypeParams struct {
 	Text  string `json:"text"`
+	Key   string `json:"key,omitempty"`
 	Enter bool   `json:"enter"`
 }
 

@@ -827,21 +827,30 @@ var toolOrder = []*tool{
 	// Working on the held Device: each is one ask on its channel.
 	{
 		name: "terminal_type",
-		desc: "session.type: text into the Device's one shared shell. Answers at once; terminal_read shows the result. Ctrl+C is \u0003.",
-		args: []arg{deviceArg, must("text", "text, at most 8 KB."),
-			b("enter", "Return after text. Default true.")},
+		desc: "session.type: text, then key, into the Device's one shared shell. Answers at once; terminal_read shows the result. key: ctrl+a to ctrl+z (ctrl+c interrupts, ctrl+d ends input), esc, tab, enter, backspace, delete, up, down, left, right, home, end, pageup, pagedown.",
+		args: []arg{deviceArg, s("text", "text, at most 8 KB."),
+			s("key", "A named key pressed after text."),
+			b("enter", "Return after text and key. Default true without key, false with it.")},
 		scope: "devices:run",
 		held:  true,
 		run: func(t *turn, a Args, m *common.Row) (any, error) {
 			if err := t.agentMay(m, "commands"); err != nil {
 				return nil, err
 			}
-			// 8 KB at most, from anybody; the Device checks it again.
-			if common.Length(mcpText(a["text"])) > typedMost {
+			text, key := mcpText(a["text"]), mcpText(a["key"])
+			if text == "" && key == "" {
+				return nil, common.Required("text or key")
+			}
+			// 8 KB at most, from anybody; the Device checks it again, and
+			// knows the keys.
+			if common.Length(text) > typedMost {
 				return nil, common.Exceeds("text", "8 KB")
 			}
-			enter := a["enter"] != false
-			return t.ask(m, "session.type", map[string]any{"text": a["text"], "enter": enter})
+			enter := key == ""
+			if v, ok := a["enter"].(bool); ok {
+				enter = v
+			}
+			return t.ask(m, "session.type", map[string]any{"text": text, "key": key, "enter": enter})
 		},
 	},
 	{

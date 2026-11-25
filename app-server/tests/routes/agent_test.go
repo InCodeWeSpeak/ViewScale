@@ -357,6 +357,23 @@ func TestAnAgentOnADevice(t *testing.T) {
 	if said := <-done; said["typed"] != true {
 		t.Fatalf("type: %v", said)
 	}
+	if ask.Params["params"].(map[string]any)["enter"] != true {
+		t.Fatalf("text alone without Return: %v", ask.Params["params"])
+	}
+	// A key is how Ctrl+C arrives, with no Return after it unless asked.
+	go func() {
+		said, _ := w.tool(access, win, "terminal_type", map[string]any{"device": id, "key": "ctrl+c"})
+		done <- said
+	}()
+	ask = d.next("agent.ask")
+	if p := ask.Params["params"].(map[string]any); p["key"] != "ctrl+c" || p["text"] != "" || p["enter"] != false {
+		t.Fatalf("key asked as %v", p)
+	}
+	d.say(map[string]any{"jsonrpc": "2.0", "id": *ask.ID, "result": map[string]any{"typed": true}})
+	<-done
+	if said, _ := w.tool(access, win, "terminal_type", map[string]any{"device": id}); !strings.Contains(serverText(said["error"]), "text or key is required.") {
+		t.Fatalf("neither text nor key: %v", said)
+	}
 	go func() {
 		said, _ := w.tool(access, win, "terminal_type", map[string]any{"device": id, "text": "uptime"})
 		done <- said
