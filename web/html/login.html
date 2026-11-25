@@ -12,18 +12,19 @@
   <div class="brand"><svg viewBox="0 0 24 24"><rect x="1.5" y="1.5" width="21" height="21" rx="5.5" stroke-width="1.6"/><path d="M7.4 8.2L12 16.2L16.6 8.2" stroke-width="2.1"/></svg><span>ViewScale</span></div>
   <form class="card" id="form">
     <!-- The ways in the settings have on. The proxy in front, when there is
-         one, is tried first and asks nothing. Single sign-on alone goes
-         straight to the provider; beside a password it is a second button.
-         After a password, whatever 2FA asks. Nothing is signed in until the
-         last of them. -->
+         one, is tried first and asks nothing; when it lets nobody in, every
+         way on is offered, the proxy's own button among them. Single sign-on
+         alone goes straight to the provider. After a password, whatever 2FA
+         asks. Nothing is signed in until the last of them. -->
     <div class="wizstep" id="wiz-password">
-      <input id="email" type="email" placeholder="Email" autocomplete="email" aria-label="Email">
-      <input id="password" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password">
-      <button class="btn p wide" type="submit">Sign In</button>
-      <div id="orSso" class="stack loose" hidden>
-        <div class="or">or</div>
-        <a class="btn wide" href="/api/sign-in/sso">Sign In with SSO</a>
+      <div id="byPassword" class="stack loose" hidden>
+        <input id="email" type="email" placeholder="Email" autocomplete="email" aria-label="Email">
+        <input id="password" type="password" placeholder="Password" autocomplete="current-password" aria-label="Password">
+        <button class="btn p wide" type="submit">Sign In</button>
       </div>
+      <div id="orOther" class="or" hidden>or</div>
+      <a id="bySso" class="btn wide" href="/api/sign-in/sso" hidden>Sign In with SSO</a>
+      <button id="byIap" class="btn wide" type="button" hidden>Sign In with IAP</button>
     </div>
     <div class="wizstep" id="wiz-redirect">
       <span class="hint centre">Redirecting…</span>
@@ -75,30 +76,43 @@ const NEXT=(()=>{const n=new URLSearchParams(location.search).get('next')||'';
   catch(e){return ''}})();
 
 /* The ways in, the same for every address. The proxy is asked first: it
-   signs in whoever it let through. Alone, its refusal is shown; beside
-   another way in, that way is offered instead. */
+   signs in whoever it let through. Otherwise every way on is offered, the
+   proxy's refusal under them when it is the only one; single sign-on alone
+   goes straight to the provider. */
 async function start(){
   try{
     const r=await fetch('/api/sign-in');
     const has=await r.json().catch(()=>({}));
     if(!r.ok){said.textContent=has.error||`HTTP ${r.status} ${r.statusText}.`;return}
     if(has.iap){
-      const p=await fetch('/api/sign-in/iap',{method:'POST'});
-      if(p.ok){location.href=NEXT||'/';return}
-      if(!has.password&&!has.sso){
-        const b=await p.json().catch(()=>({}));
-        said.textContent=b.error||`HTTP ${p.status} ${p.statusText}.`;
-        return;
-      }
+      const refused=await byIap();
+      if(!refused)return;
+      if(!has.password&&!has.sso)said.textContent=refused;
     }
-    if(has.sso&&!has.password){showStep('wiz-redirect');location.href='/api/sign-in/sso';return}
-    if(!has.password)return;
-    document.getElementById('orSso').hidden=!has.sso;
+    if(has.sso&&!has.password&&!has.iap){showStep('wiz-redirect');location.href='/api/sign-in/sso';return}
+    document.getElementById('byPassword').hidden=!has.password;
+    document.getElementById('orOther').hidden=!(has.password&&(has.sso||has.iap));
+    document.getElementById('bySso').hidden=!has.sso;
+    document.getElementById('byIap').hidden=!has.iap;
     showStep('wiz-password');
+    if(!has.password)return;
     email.value=new URLSearchParams(location.search).get('email')||'';
     (email.value?document.getElementById('password'):email).focus();
   }catch(err){said.textContent=err.message}
 }
+
+/* The proxy's token, as the request carries it: signed in and gone, or why
+   not. */
+async function byIap(){
+  const p=await fetch('/api/sign-in/iap',{method:'POST'});
+  if(p.ok){location.href=NEXT||'/';return ''}
+  const b=await p.json().catch(()=>({}));
+  return b.error||`HTTP ${p.status} ${p.statusText}.`;
+}
+document.getElementById('byIap').onclick=()=>hold(document.getElementById('byIap'),async()=>{
+  said.textContent='';
+  try{said.textContent=await byIap()}catch(err){said.textContent=err.message}
+});
 
 /* One post, every step: the answer is a Session, or the next step. */
 async function send(body){
