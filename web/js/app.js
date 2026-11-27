@@ -330,23 +330,34 @@ function served(view){const k=SERVED[view];if(k)invalidate(k)}
 // Every list's search box is a query parameter, as every list is read.
 const SEARCHED=new Set(Object.keys(SERVED));
 
+// Each list's read in flight, with the ask it answers.
 const INFLIGHT=new Map();
+// How many times each list was let go of: a read started before the last is
+// for what was asked then, such as Archived before Active was pressed.
+const GEN={};
 
 async function pull(k){
   const L=LOADERS[k];
-  let r;
-  try{r=await(L.read?L.read():api(L.url()))}
-  catch(e){if(!('fallback'in L))throw e; r=L.fallback}
-  L.apply(r);
+  try{return await(L.read?L.read():api(L.url()))}
+  catch(e){if(!('fallback'in L))throw e; return L.fallback}
 }
 
+// One read of list k at a time for the same ask. A read for an older one is
+// not waited on: its answer is dropped, and k is read again as asked now.
 function pullOnce(k){
-  const going=INFLIGHT.get(k);
-  if(going)return going;
+  const gen=GEN[k]||0,going=INFLIGHT.get(k);
+  if(going&&going.gen===gen)return going.done;
   const done=pull(k)
+    .then(r=>{if((GEN[k]||0)===gen)LOADERS[k].apply(r)})
     .catch(e=>{console.warn('load',k,e.message)})
-    .then(()=>{INFLIGHT.delete(k);LOADING.delete(k);LOADED.add(k);bar()});
-  INFLIGHT.set(k,done); LOADING.add(k); bar();
+    .then(()=>{
+      if(INFLIGHT.get(k)!==entry)return;
+      INFLIGHT.delete(k);LOADING.delete(k);
+      if((GEN[k]||0)===gen)LOADED.add(k);
+      bar();
+    });
+  const entry={gen,done};
+  INFLIGHT.set(k,entry); LOADING.add(k); bar();
   return done;
 }
 
@@ -363,7 +374,7 @@ function bar(){
 // Counts every list let go of, so a read that started before one was asked
 // for again knows it is older.
 let ASKED=0;
-function invalidate(...keys){ASKED++;keys.forEach(k=>LOADED.delete(k))}
+function invalidate(...keys){ASKED++;keys.forEach(k=>{LOADED.delete(k);GEN[k]=(GEN[k]||0)+1})}
 
 async function refreshAll(){
   LOADED=new Set(); INFLIGHT.clear();
