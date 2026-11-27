@@ -7,8 +7,9 @@
 //
 // Each Jump Device's folder is jump-devices/<id> beside the Device's config.json.
 // Its config.json is where it is, the Policy held for it and the SSH host key
-// it showed first; its profile folder is what a Web Jump Device's page signs in
-// with. Its Policy is taken or kept by the Device's own Policy updates switch,
+// it showed first; its browser folder is the profile of a Web Jump Device's
+// browser while it runs, deleted as it starts and here as this Device does, so
+// nothing it signed in with outlives it. Its Policy is taken or kept by the Device's own Policy updates switch,
 // as the Device's own Policy is: with updates off, a Jump Device keeps the
 // Policy it holds until Get Policy is pressed. Where it is, and whether it is
 // carried at all, is always taken.
@@ -69,6 +70,7 @@ func NewList(dir string, carries func() bool, said func(wire.JumpDevicesStatePar
 			continue
 		}
 		r.devices[a.ID] = &a
+		os.RemoveAll(filepath.Join(r.dir, entry.Name(), "browser"))
 	}
 	return r
 }
@@ -178,9 +180,9 @@ func (r *List) Pin(id, fingerprint string) string {
 	return a.HostKeyFingerprint
 }
 
-// Browser is the folder a Web Jump Device's browser keeps what it signs in with,
-// between one opening and the next: in its own folder, or for a temporary
-// session, which keeps nothing of its own, in the temp folder.
+// Browser is the folder a Web Jump Device's browser keeps its profile in while
+// it runs: in its own folder, or for a temporary session, which keeps nothing
+// of its own, in the temp folder.
 func (r *List) Browser(id string) string {
 	if r.dir == "" {
 		return filepath.Join(os.TempDir(), "vsmachine-jump-devices", id)

@@ -80,7 +80,12 @@ func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Every browser starts as a new one does: what the last one signed in
+	// with went with it. The page outlives whoever leaves it, never the
+	// browser, so a restart signs it out as it does an SSH login.
 	dir := t.Browser
+	EndLeftovers(dir)
+	os.RemoveAll(dir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, wire.Failed("browser_not_started", "Browser start", "browser directory not created")
 	}
@@ -94,7 +99,6 @@ func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
 	if err := openToBrowser(dir); err != nil {
 		return fail(notStarted("browser directory not opened to the browser"))
 	}
-	EndLeftovers(dir)
 	s.cmd = exec.Command(browser,
 		"--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
 		"--disable-sync", "--disable-extensions", "--disable-background-networking",
