@@ -71,3 +71,49 @@ func TestPlain(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// fake is a terminal Session whose output the test writes, at a size it says.
+type fake struct{ cols, rows int }
+
+func (f *fake) Write([]byte) error     { return nil }
+func (f *fake) Resize(cols, rows int)  { f.cols, f.rows = cols, rows }
+func (f *fake) Close()                 {}
+func (f *fake) Size() (cols, rows int) { return f.cols, f.rows }
+
+// An agent reads the screen as it stands, as a person sees it: not what
+// scrolled off it, not what was cleared, at the size the session draws at,
+// and a character split across two outputs reads whole.
+func TestTextIsTheScreen(t *testing.T) {
+	h := &terminal.Hub{}
+	session := &fake{cols: 20, rows: 3}
+	var out func([]byte)
+	err := h.Ensure(func(o func([]byte), _ func(error)) (terminal.Session, error) {
+		out = o
+		return session, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out([]byte("banner\r\none\r\ntwo\r\nthree\r\nfour"))
+	if got := h.Text(); got != "two\nthree\nfour" {
+		t.Fatalf("scrolled: %q", got)
+	}
+	out([]byte("\x1b[H\x1b[2J"))
+	if got := h.Text(); got != "" {
+		t.Fatalf("cleared: %q", got)
+	}
+	out([]byte("caf\xc3"))
+	out([]byte("\xa9 \x1b[1;32mok\x1b[0m"))
+	if got := h.Text(); got != "café ok" {
+		t.Fatalf("split character: %q", got)
+	}
+	h.Resize(8, 3)
+	out([]byte("\r\n0123456789"))
+	if got := h.Text(); got != "café ok\n01234567\n89" {
+		t.Fatalf("resized: %q", got)
+	}
+	h.Close(nil)
+	if got := h.Text(); got != "" {
+		t.Fatalf("closed: %q", got)
+	}
+}

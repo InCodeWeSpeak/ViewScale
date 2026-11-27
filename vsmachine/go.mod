@@ -8,6 +8,7 @@ require github.com/jezek/xgb v1.3.1
 
 require (
 	github.com/godbus/dbus/v5 v5.2.2
+	github.com/hinshun/vt10x v0.0.0-20220301184237-5011da428d02
 	github.com/nakagami/grdp v0.9.12
 	github.com/pion/ice/v4 v4.4.4
 	github.com/pion/webrtc/v4 v4.2.22

@@ -7,10 +7,13 @@ package terminal
 // everything after, and types into it; nobody has a session of their own.
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"regexp"
 	"strings"
 	"sync"
+	"unicode/utf8"
+
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
+	"github.com/hinshun/vt10x"
 )
 
 // Session is what a Hub shares.
@@ -27,6 +30,18 @@ type Session interface {
 // with why, when it ends by any means but Close.
 type Start func(out func([]byte), gone func(why error)) (Session, error)
 
+// Sized is a terminal Session that knows its size, so the screen kept for
+// it is drawn at the size the far end draws at.
+type Sized interface {
+	Size() (cols, rows int)
+}
+
+// The size a screen is kept at for a session that does not say its own.
+const (
+	screenCols = 80
+	screenRows = 24
+)
+
 // replayMost is how much of a terminal a viewer joining is sent, so it sees
 // the screen as it stands rather than a blank one.
 const replayMost = 64 << 10
@@ -42,6 +57,11 @@ type Hub struct {
 	session  Session
 	viewers  map[string]viewer
 	replay   []byte
+	// screen is a terminal's output drawn as a terminal draws it: what is on
+	// it now, as a person sees it, without what scrolled off or was cleared.
+	// partial is the start of a character the output has not finished yet.
+	screen  vt10x.Terminal
+	partial []byte
 }
 
 type viewer struct {
@@ -87,15 +107,53 @@ func (h *Hub) ensure(start Start) error {
 	if h.Live() {
 		return nil
 	}
+	h.mu.Lock()
+	h.replay, h.screen, h.partial = nil, nil, nil
+	if !h.Pictures {
+		h.screen = vt10x.New(vt10x.WithSize(screenCols, screenRows))
+	}
+	h.mu.Unlock()
 	var made Session
 	session, err := start(h.shown(&made), h.gone(&made))
 	if err != nil {
 		return err
 	}
 	h.mu.Lock()
-	made, h.session, h.replay = session, session, nil
+	made, h.session = session, session
+	h.fit()
 	h.mu.Unlock()
 	return nil
+}
+
+// fit sizes the screen to the session's, with h.mu held.
+func (h *Hub) fit() {
+	if sized, ok := h.session.(Sized); ok && h.screen != nil {
+		if cols, rows := sized.Size(); cols > 0 && rows > 0 {
+			h.screen.Resize(cols, rows)
+		}
+	}
+}
+
+// draw puts b on the screen, holding back a character b ends partway
+// through until the rest of it comes, with h.mu held.
+func (h *Hub) draw(b []byte) {
+	if h.screen == nil {
+		return
+	}
+	b = append(h.partial, b...)
+	h.partial = nil
+	// A character is at most 4 bytes: look back that far for one not finished.
+	for back := 1; back <= 3 && back <= len(b); back++ {
+		at := len(b) - back
+		if utf8.RuneStart(b[at]) {
+			if !utf8.FullRune(b[at:]) {
+				h.partial = append([]byte(nil), b[at:]...)
+				b = b[:at]
+			}
+			break
+		}
+	}
+	h.screen.Write(b)
 }
 
 // shown is the session's output: kept for whoever joins next, and sent to
@@ -110,6 +168,7 @@ func (h *Hub) shown(made *Session) func([]byte) {
 		if h.Pictures {
 			h.replay = append(h.replay[:0], b...)
 		} else {
+			h.draw(b)
 			h.replay = append(h.replay, b...)
 			if over := len(h.replay) - replayMost; over > 0 {
 				h.replay = append(h.replay[:0], h.replay[over:]...)
@@ -138,7 +197,7 @@ func (h *Hub) gone(made *Session) func(error) {
 			h.mu.Unlock()
 			return
 		}
-		h.session, h.replay = nil, nil
+		h.session, h.replay, h.screen, h.partial = nil, nil, nil, nil
 		viewers := h.viewers
 		h.viewers = nil
 		h.mu.Unlock()
@@ -161,7 +220,7 @@ func (h *Hub) Leave(id string) {
 func (h *Hub) Close(why error) {
 	h.mu.Lock()
 	closing, viewers := h.session, h.viewers
-	h.session, h.replay, h.viewers = nil, nil, nil
+	h.session, h.replay, h.viewers, h.screen, h.partial = nil, nil, nil, nil, nil
 	h.mu.Unlock()
 	if closing != nil {
 		closing.Close()
@@ -182,14 +241,20 @@ func (h *Hub) Write(b []byte) error {
 	return s.Write(b)
 }
 
-// Resize is the size the last one to say so has.
+// Resize is the size the last one to say so has, the screen kept with it.
 func (h *Hub) Resize(cols, rows int) {
 	h.mu.Lock()
 	s := h.session
 	h.mu.Unlock()
-	if s != nil {
-		s.Resize(cols, rows)
+	if s == nil {
+		return
 	}
+	s.Resize(cols, rows)
+	h.mu.Lock()
+	if h.session == s {
+		h.fit()
+	}
+	h.mu.Unlock()
 }
 
 // Session is what runs, or nil: for what only one kind of session does.
@@ -214,21 +279,30 @@ func (h *Hub) Picture() []byte {
 	return append([]byte(nil), h.replay...)
 }
 
-// Text is what the terminal holds, as text: what an agent reads, as a person
-// reads the screen. A page's or a desktop's is nothing.
+// Text is what is on the terminal's screen now, as text: what an agent reads,
+// as a person reads the screen, and nothing that scrolled off it or was
+// cleared. Each row loses the blanks it ends in, the screen the empty rows
+// it ends in. A page's or a desktop's is nothing.
 func (h *Hub) Text() string {
 	h.mu.Lock()
-	raw := string(h.replay)
-	pictures := h.Pictures
+	screen := h.screen
 	h.mu.Unlock()
-	if pictures {
+	if screen == nil {
 		return ""
 	}
-	return Plain(raw)
+	rows := strings.Split(screen.String(), "\n")
+	for i, row := range rows {
+		rows[i] = strings.TrimRight(row, " \x00")
+	}
+	for len(rows) > 0 && rows[len(rows)-1] == "" {
+		rows = rows[:len(rows)-1]
+	}
+	return strings.Join(rows, "\n")
 }
 
 // Plain is a terminal's bytes with what it acts on taken out, carriage returns
-// and backspaces applied.
+// and backspaces applied: a rough reading of output as it streams, not the
+// screen (Text).
 func Plain(raw string) string {
 	raw = escapes.ReplaceAllString(raw, "")
 	lines := strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n")

@@ -38,6 +38,7 @@ type conShell struct {
 	// partial is the start of a character a Write ended in the middle of.
 	mu      sync.Mutex
 	partial []byte
+	size    size
 }
 
 // The console's requests to turn win32-input-mode on and off.
@@ -72,6 +73,7 @@ func openShell(dir string, cols, rows int, out func([]byte), gone func(error)) (
 	windows.CloseHandle(inRead)
 	windows.CloseHandle(outWrite)
 	s := &conShell{console: console, in: inWrite}
+	s.size.set(cols, rows)
 	quit := func() (Session, error) {
 		windows.ClosePseudoConsole(console)
 		windows.CloseHandle(inWrite)
@@ -203,8 +205,11 @@ func (s *conShell) keys(b []byte) []byte {
 func (s *conShell) Resize(cols, rows int) {
 	if cols > 0 && rows > 0 {
 		windows.ResizePseudoConsole(s.console, windows.Coord{X: int16(cols), Y: int16(rows)})
+		s.size.set(cols, rows)
 	}
 }
+
+func (s *conShell) Size() (cols, rows int) { return s.size.get() }
 
 // Close ends the shell and everything it started.
 func (s *conShell) Close() {

@@ -96,6 +96,9 @@ type sshSession struct {
 	session *ssh.Session
 	in      interface{ Write([]byte) (int, error) }
 	once    sync.Once
+	// cols and rows are the terminal's size, as last asked for.
+	mu         sync.Mutex
+	cols, rows int
 }
 
 func openSSH(t Target, keys HostKeys, out func([]byte), closed func(error)) (Session, error) {
@@ -159,7 +162,8 @@ func openSSH(t Target, keys HostKeys, out func([]byte), closed func(error)) (Ses
 		return fail(errPipes)
 	}
 	modes := ssh.TerminalModes{ssh.ECHO: 1, ssh.TTY_OP_ISPEED: 38400, ssh.TTY_OP_OSPEED: 38400}
-	if err := session.RequestPty("xterm-256color", within(t.Rows, 24), within(t.Cols, 80), modes); err != nil {
+	s.cols, s.rows = within(t.Cols, 80), within(t.Rows, 24)
+	if err := session.RequestPty("xterm-256color", s.rows, s.cols, modes); err != nil {
 		return fail(wire.PeerRefused(wire.CodeFailed, "SSH", "pty request denied"))
 	}
 	if err := session.Shell(); err != nil {
@@ -199,7 +203,16 @@ func (s *sshSession) Write(b []byte) error {
 }
 
 func (s *sshSession) Resize(cols, rows int) {
+	s.mu.Lock()
+	s.cols, s.rows = within(cols, 80), within(rows, 24)
+	s.mu.Unlock()
 	s.session.WindowChange(within(rows, 24), within(cols, 80))
+}
+
+func (s *sshSession) Size() (cols, rows int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cols, s.rows
 }
 
 func (s *sshSession) Close() {

@@ -26,6 +26,7 @@ type ptyShell struct {
 	master *os.File
 	cmd    *exec.Cmd
 	once   sync.Once
+	size   size
 }
 
 // shellFailed is the shell not started, and why.
@@ -69,6 +70,7 @@ func openShell(dir string, cols, rows int, out func([]byte), gone func(error)) (
 	}
 	slave.Close()
 	s := &ptyShell{master: master, cmd: cmd}
+	s.size.set(cols, rows)
 	go func() {
 		buf := make([]byte, 32<<10)
 		for {
@@ -98,8 +100,11 @@ func (s *ptyShell) Write(b []byte) error {
 func (s *ptyShell) Resize(cols, rows int) {
 	if cols > 0 && rows > 0 {
 		unix.IoctlSetWinsize(int(s.master.Fd()), unix.TIOCSWINSZ, &unix.Winsize{Col: uint16(cols), Row: uint16(rows)})
+		s.size.set(cols, rows)
 	}
 }
+
+func (s *ptyShell) Size() (cols, rows int) { return s.size.get() }
 
 // Close hangs up: the shell and what it started are sent SIGHUP, as when a
 // terminal window is closed.

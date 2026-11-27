@@ -4,6 +4,7 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
 	"os/user"
+	"sync"
 )
 
 // The size a shell starts at before anybody's terminal says its own.
@@ -11,6 +12,24 @@ const (
 	startCols = 120
 	startRows = 32
 )
+
+// size is a shell's terminal size, as last set.
+type size struct {
+	mu         sync.Mutex
+	cols, rows int
+}
+
+func (s *size) set(cols, rows int) {
+	s.mu.Lock()
+	s.cols, s.rows = cols, rows
+	s.mu.Unlock()
+}
+
+func (s *size) get() (cols, rows int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.cols, s.rows
+}
 
 // Shell is the Device's own shell, in a terminal of its own, as the account
 // this process runs as: PowerShell on Windows, bash or sh on Linux. It starts
