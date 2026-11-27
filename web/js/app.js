@@ -1185,6 +1185,12 @@ function render(){
   paint(app,VIEW,content,form);
   if(kept){const again=listBox();if(again){again.scrollTop=kept.t;again.scrollLeft=kept.l}}
 
+  if(PROFILE_SHOWN)app.insertAdjacentHTML('beforeend',profileModal());
+  if(AUDIT_SHOWN)app.insertAdjacentHTML('beforeend',auditModal(AUDIT_SHOWN));
+  if(ASK)app.insertAdjacentHTML('beforeend',askModal(ASK));
+  app.querySelectorAll('dialog').forEach((dlg)=>{if(!dlg.open)dlg.showModal()});
+  // After showModal, which moves focus to the dialog's first field: a dialog
+  // redrawn while somebody types in it keeps them in the field they were in.
   if(focused){
     const again=document.getElementById(focused.id);
     if(again){
@@ -1192,10 +1198,6 @@ function render(){
       try{again.setSelectionRange(focused.at,focused.to)}catch(e){}
     }
   }
-  if(PROFILE_SHOWN)app.insertAdjacentHTML('beforeend',profileModal());
-  if(AUDIT_SHOWN)app.insertAdjacentHTML('beforeend',auditModal(AUDIT_SHOWN));
-  if(ASK)app.insertAdjacentHTML('beforeend',askModal(ASK));
-  app.querySelectorAll('dialog').forEach((dlg)=>{if(!dlg.open)dlg.showModal()});
   showChosenTab(app);
   copyable(app);
   app.querySelectorAll('dialog').forEach(d=>{
