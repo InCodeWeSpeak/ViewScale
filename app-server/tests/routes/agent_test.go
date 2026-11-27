@@ -202,7 +202,7 @@ func TestToolsGoThroughTheRoutes(t *testing.T) {
 	}
 	_, listed := w.rpc(access, win, map[string]any{"id": 1, "method": "tools/list"})
 	tools := listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 43 {
+	if len(tools) != 44 {
 		t.Fatalf("%d tools", len(tools))
 	}
 	// Each is <resource>_<verb>, or connect; a _list and a _read are
@@ -411,6 +411,84 @@ func TestAnAgentOnADevice(t *testing.T) {
 	w.db.Exec("UPDATE mcp_sessions SET instructions_at=instructions_at-3601 WHERE id=?", win)
 	if said, failed := w.tool(access, win, "connect", map[string]any{"device": id}); !failed || !strings.Contains(said["error"].(string), "over an hour ago") {
 		t.Fatalf("connect on old instructions: %v", said)
+	}
+}
+
+// An agent connects to a Jump Device as a person does: by name or id, on a
+// channel its Jump Server opens and holds to the Jump Device's own Policy.
+// Its sign-in passes through as one ask, and the audit keeps only that it
+// was sent, never the password.
+func TestAnAgentOnAJumpDevice(t *testing.T) {
+	w := newWorld(t)
+	srv := httptest.NewServer(w.h)
+	defer srv.Close()
+	jumpServer, key := w.joined(srv)
+	d, _, err := connectDaemon(t, srv, jumpServer, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.next("policy.set")
+	var policy string
+	w.db.QueryRow("SELECT policy_id FROM devices WHERE id=?", jumpServer).Scan(&policy)
+	w.want(204, "", w.owner, "PATCH", w.path("/policies/"+policy), map[string]any{"jump_server": "allow"})
+	d.next("policy.set")
+	id := w.want(201, "", w.owner, "POST", w.path("/devices"), map[string]any{"name": "switch", "jump_server_id": jumpServer, "address": "10.0.0.5", "protocol": "ssh"})["id"].(string)
+	d.next("jump_devices.set")
+	// Its Jump Server says the port answers.
+	w.db.Exec("UPDATE devices SET online_since=?, offline_since=NULL WHERE id=?", time.Now().Unix(), id)
+
+	_, token := w.signIn("devices:read devices:run")
+	access := token["access_token"].(string)
+	win := w.window(access)
+	if _, failed := w.tool(access, win, "instructions_list", map[string]any{"device": "switch"}); failed {
+		t.Fatal("instructions not read")
+	}
+	done := make(chan map[string]any, 1)
+	go func() {
+		said, _ := w.tool(access, win, "connect", map[string]any{"device": "switch"})
+		done <- said
+	}()
+	open := d.next("channel.open")
+	if open.Params["jump_device"] != id || open.Params["audience"] != "agent" {
+		t.Fatalf("opened with %v", open.Params)
+	}
+	d.say(map[string]any{"jsonrpc": "2.0", "id": *open.ID, "result": map[string]any{}})
+	if said := <-done; said["connected"] != true || said["device_id"] != id {
+		t.Fatalf("connect: %v", said)
+	}
+
+	if said, failed := w.tool(access, win, "jump_device_sign_in_create", map[string]any{"device": "switch", "user": "admin"}); !failed || !strings.Contains(serverText(said["error"]), "password or key is required.") {
+		t.Fatalf("no password: %v", said)
+	}
+	go func() {
+		said, _ := w.tool(access, win, "jump_device_sign_in_create", map[string]any{"device": "switch", "user": "admin", "password": "hunter2"})
+		done <- said
+	}()
+	ask := d.next("agent.ask")
+	if p := ask.Params["params"].(map[string]any); ask.Params["method"] != "jump_device.sign_in" || ask.Params["channel_id"] != open.Params["channel_id"] || p["user"] != "admin" || p["password"] != "hunter2" {
+		t.Fatalf("asked %v", ask.Params)
+	}
+	d.say(map[string]any{"jsonrpc": "2.0", "id": *ask.ID, "result": map[string]any{"signed_in": true}})
+	if said := <-done; said["signed_in"] != true {
+		t.Fatalf("sign in: %v", said)
+	}
+	var kept int
+	w.db.QueryRow("SELECT COUNT(*) FROM audit WHERE payload LIKE '%hunter2%'").Scan(&kept)
+	if kept != 0 {
+		t.Fatal("the password is in the audit")
+	}
+
+	go func() {
+		said, _ := w.tool(access, win, "terminal_type", map[string]any{"device": id, "text": "show version"})
+		done <- said
+	}()
+	ask = d.next("agent.ask")
+	if ask.Params["method"] != "session.type" || ask.Params["channel_id"] != open.Params["channel_id"] {
+		t.Fatalf("asked %v", ask.Params)
+	}
+	d.say(map[string]any{"jsonrpc": "2.0", "id": *ask.ID, "result": map[string]any{"typed": true}})
+	if said := <-done; said["typed"] != true {
+		t.Fatalf("type: %v", said)
 	}
 }
 

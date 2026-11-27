@@ -35,7 +35,7 @@ type Daemon struct {
 	seed      []byte
 	policy    *store.Policy
 	// The Jump Devices this Device carries, each with the Policy it holds for
-	// it, the host key its SSH login showed and its page's profile.
+	// it and the host key its SSH login showed.
 	jumpDevices *jumpdevice.List
 	chatLog     *chat.Log
 	talk        *chat.Talk

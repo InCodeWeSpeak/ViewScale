@@ -306,13 +306,6 @@ func DeviceInviteEnd(ctx context.Context, db *sql.DB, inviteID string) error {
 	return tx.Commit()
 }
 
-// DeviceIsJumpDevice is whether id is a Jump Device.
-func DeviceIsJumpDevice(ctx context.Context, db *sql.DB, id string) (bool, error) {
-	var n int
-	err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM devices WHERE id=? AND protocol IS NOT NULL", id).Scan(&n)
-	return n > 0, err
-}
-
 // DeviceIsJumpServer is whether id's Policy has Jump Server on, so that Jump Devices
 // can be added through it.
 func DeviceIsJumpServer(ctx context.Context, db *sql.DB, id string) (bool, error) {

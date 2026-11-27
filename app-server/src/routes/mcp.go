@@ -286,8 +286,7 @@ func (t *turn) ask(m *common.Row, method string, params map[string]any) (Args, e
 	if !t.w.HeldChannel.Valid {
 		return nil, notConnected(m, "no channel is open")
 	}
-	id, _ := m.String("id")
-	out, err := t.m.Hub.AgentAsk(t.ctx, id, t.w.HeldChannel.String, method, params)
+	out, err := t.m.Hub.AgentAsk(t.ctx, t.w.HeldChannel.String, method, params)
 	if e, ok := common.As(err); ok && e.Reason == "no_such_channel" {
 		if err := t.m.Connect.LetHoldGo(t.ctx, t.w); err != nil {
 			return nil, err
@@ -851,6 +850,34 @@ var toolOrder = []*tool{
 				enter = v
 			}
 			return t.ask(m, "session.type", map[string]any{"text": text, "key": key, "enter": enter})
+		},
+	},
+	// A Jump Device's own sign-in, which an agent sends in the clear: it has no
+	// key to seal it with. Used once and kept nowhere, as a person's is.
+	{
+		name: "jump_device_sign_in_create",
+		desc: "jump_device.sign_in: signs in to an SSH or RDP Jump Device nobody is signed in to. The login is then shared, as a person's is, until session reset. user, then password or key. Not stored; it passes the app server unsealed.",
+		args: []arg{deviceArg, must("user", "user, DOMAIN\\user or user@domain."),
+			s("password", "password."), s("key", "SSH private key, PEM. SSH only.")},
+		scope: "devices:run",
+		held:  true,
+		run: func(t *turn, a Args, m *common.Row) (any, error) {
+			protocol, _ := m.String("protocol")
+			setting := "commands"
+			switch protocol {
+			case "":
+				return nil, common.InState("Device", "not a Jump Device")
+			case "rdp":
+				setting = "control"
+			}
+			if err := t.agentMay(m, setting); err != nil {
+				return nil, err
+			}
+			user, password, key := mcpText(a["user"]), mcpText(a["password"]), mcpText(a["key"])
+			if password == "" && key == "" {
+				return nil, common.Required("password or key")
+			}
+			return t.ask(m, "jump_device.sign_in", map[string]any{"user": user, "password": password, "key": key})
 		},
 	},
 	{

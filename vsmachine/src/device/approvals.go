@@ -62,8 +62,20 @@ func (d *Daemon) Approval(c *Channel, k wire.Kind, waiting func()) error {
 // one on a Jump Device's channel is refused before anybody here is asked
 // anything.
 func (d *Daemon) approvalNow(c *Channel, k wire.Kind) error {
-	if c.JumpDevice != nil {
-		return wire.RefusedBy(wire.FeatureUnavailable("on_jump_device", feature[k], "channel is to a Jump Device"))
+	// A Jump Device has nobody at it to ask: its own level is the answer, and
+	// only for what its protocol has.
+	if r := c.JumpDevice; r != nil {
+		has := k == wire.KindCommands
+		if wire.OnScreen(r.Protocol) {
+			has = k == wire.KindScreenView || k == wire.KindScreenControl
+		}
+		if !has {
+			return wire.RefusedBy(wire.FeatureUnavailable("on_jump_device", feature[k], "Jump Device protocol is "+r.Protocol))
+		}
+		if level := gate.JumpDevice(r, c.Audience, k); level != wire.LevelAllow {
+			return wire.RefusedBy(wire.Forbidden(c.Audience, k, r.Policy.Level(c.Audience, k)))
+		}
+		return nil
 	}
 	why := d.Approval(c, k, func() {
 		d.send(wire.Notify("ask.waiting", wire.AskWaitingParams{ChannelID: c.ChannelID, Kind: k}))

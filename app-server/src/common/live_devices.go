@@ -203,7 +203,8 @@ var errClosed = errors.New("closed")
 // An agent holds no socket and no key, so the app server is its end of the
 // channel. Each tool call is one ask, sent to the Device as a request and
 // answered as one, matched by the request's id. The channel's id is kept on
-// the agent's MCP session row, not here.
+// the agent's MCP session row; which Device carries it is kept here, since a
+// Jump Device's channel rides on its Jump Server.
 
 // OpenAgent opens an agent's channel the way every channel opens, and waits
 // for the Device's answer: a refusal is the refusal of the call that asked.
@@ -216,35 +217,59 @@ func (h *Hub) OpenAgent(ctx context.Context, deviceID string, o Open) error {
 		return err
 	}
 	m.mu.Lock()
-	if o.Session != "" {
-		m.agents[o.Channel] = o.Session
-	}
+	m.agents[o.Channel] = o.Session
 	m.mu.Unlock()
 	m.settleSoon()
 	return nil
 }
 
+// errNoAgentChannel is an agent's channel no Device here carries: closed by
+// the Device, or held before the app server restarted.
+var errNoAgentChannel = &Error{Status: http.StatusNotFound, Message: "Channel not found.", Reason: "no_such_channel"}
+
+// agentOn is the Device carrying an agent's channel, nil for none.
+func (h *Hub) agentOn(channel string) *Device {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, m := range h.devices {
+		m.mu.Lock()
+		_, ok := m.agents[channel]
+		m.mu.Unlock()
+		if ok {
+			return m
+		}
+	}
+	return nil
+}
+
 // AgentAsk is one ask on an open channel, and the Device's answer to it.
-func (h *Hub) AgentAsk(ctx context.Context, deviceID, channel, method string, params map[string]any) (map[string]any, error) {
+func (h *Hub) AgentAsk(ctx context.Context, channel, method string, params map[string]any) (map[string]any, error) {
 	if channel == "" || method == "" {
 		return nil, Required("channel_id and method")
 	}
 	if params == nil {
 		params = map[string]any{}
 	}
-	return h.device(deviceID).current().ask(ctx, "agent.ask", map[string]any{"channel_id": channel, "method": method, "params": params}, askWait, channel)
+	m := h.agentOn(channel)
+	if m == nil {
+		return nil, errNoAgentChannel
+	}
+	return m.current().ask(ctx, "agent.ask", map[string]any{"channel_id": channel, "method": method, "params": params}, askWait, channel)
 }
 
 // AgentClose closes an agent's channel, when it connects elsewhere or its
 // hold lapses.
-func (h *Hub) AgentClose(deviceID, channel, reason string) {
+func (h *Hub) AgentClose(channel, reason string) {
 	if channel == "" {
 		return
 	}
 	if reason == "" {
 		reason = "Disconnected."
 	}
-	m := h.device(deviceID)
+	m := h.agentOn(channel)
+	if m == nil {
+		return
+	}
 	m.current().notify("channel.close", map[string]any{"channel_id": channel, "reason": reason})
 	m.mu.Lock()
 	delete(m.agents, channel)
@@ -686,7 +711,7 @@ func (m *Device) recheck(ctx context.Context, only map[string]bool, reason strin
 		}
 	}
 	for _, s := range m.agents {
-		if asked(s) && !slices.Contains(sessions, s) {
+		if s != "" && asked(s) && !slices.Contains(sessions, s) {
 			sessions = append(sessions, s)
 		}
 	}
@@ -725,7 +750,7 @@ func (m *Device) recheck(ctx context.Context, only map[string]bool, reason strin
 		}
 	}
 	for channel, s := range m.agents {
-		if !standing[s] && asked(s) {
+		if s != "" && !standing[s] && asked(s) {
 			ending[channel] = true
 			delete(m.agents, channel)
 		}

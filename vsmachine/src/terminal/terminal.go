@@ -2,18 +2,14 @@
 // place on one. A channel on this Device opens its Terminal: the one shell
 // this Device keeps, shared by everybody on it, people and agents, as the
 // screen is. A channel for a Jump Device opens the Jump Device: its one SSH
-// login, its one page, or its one remote desktop. Whoever opens one joins
-// what runs, sees what it shows now and from then on, and types into it. A
-// shell and an SSH login go on with nobody on them, signed in, until somebody
-// signs out, as a computer left unlocked does; a page is closed when the last
-// viewer leaves, and opens again from the profile it keeps, its sign-ins with
-// it; a remote desktop's connection closes with the last viewer too, and the
-// next to open it signs in again to the session its host kept.
+// login or its one remote desktop. Whoever opens one joins what runs, sees
+// what it shows now and from then on, and types into it. Each goes on with
+// nobody on it, signed in, until somebody signs out, Reset or the far end ends
+// it, as a computer left unlocked does.
 package terminal
 
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
-	"os"
 	"sync"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
@@ -26,24 +22,16 @@ import (
 // Terminal is every shared session on this Device, by key: this Device's own
 // shell, and each Jump Device's by its id.
 type Terminal struct {
-	// jumpDevices keeps the host key each SSH login showed and each page's
-	// profile, and chat is the log a line typed by an agent is noted in.
-	jumpDevices JumpDevices
+	// jumpDevices keeps the host key each SSH login showed, and chat is the
+	// log a line typed by an agent is noted in.
+	jumpDevices jumpdevice.HostKeys
 	chat        *chat.Log
 
 	mu   sync.Mutex
 	hubs map[string]*Hub
 }
 
-// JumpDevices is what a Jump Device's session keeps between openings, in the
-// Jump Device's own folder (package jumpdevice).
-type JumpDevices interface {
-	jumpdevice.HostKeys
-	// Browser is where a Web Jump Device's browser keeps what it signs in with.
-	Browser(id string) string
-}
-
-func New(jumpDevices JumpDevices, chat *chat.Log) *Terminal {
+func New(jumpDevices jumpdevice.HostKeys, chat *chat.Log) *Terminal {
 	return &Terminal{jumpDevices: jumpDevices, chat: chat, hubs: map[string]*Hub{}}
 }
 
@@ -51,23 +39,22 @@ func New(jumpDevices JumpDevices, chat *chat.Log) *Terminal {
 const shellHub = ""
 
 // hub is the shared session for key: this Device's shell, or a Jump Device's.
-// Every session but a Web page's is kept with nobody on it, as a computer left
-// signed in is: the shell, an SSH login and an RDP desktop stay until Reset
-// or the far end ends them. A Web page's browser is let go with its last
-// viewer, and keeps its sign-ins for the next.
+// Every session is kept with nobody on it, as a computer left signed in is:
+// the shell, an SSH login and an RDP desktop stay until Reset or the far end
+// ends them.
 func (t *Terminal) hub(key string, protocol string) *Hub {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	h := t.hubs[key]
 	if h == nil {
-		h = &Hub{Pictures: wire.OnScreen(protocol), Kept: protocol != "web"}
+		h = &Hub{Pictures: wire.OnScreen(protocol)}
 		t.hubs[key] = h
 	}
 	return h
 }
 
 // Forget ends a Jump Device's session for good: it is gone from this Device,
-// or moved to another, so what its page signed in with goes too.
+// or moved to another.
 func (t *Terminal) Forget(id string) {
 	t.mu.Lock()
 	h := t.hubs[id]
@@ -76,7 +63,6 @@ func (t *Terminal) Forget(id string) {
 	if h != nil {
 		h.Close(wire.ErrDisconnected)
 	}
-	os.RemoveAll(t.jumpDevices.Browser(id))
 }
 
 // Line is one channel's place on a session: the session it is on, and
@@ -101,8 +87,8 @@ func (t *Terminal) Line(client wire.Client, jumpDevice *wire.JumpDevice, audienc
 }
 
 // Open joins the channel to its terminal: this Device's Terminal, or an SSH
-// Jump Device's login. A Web Jump Device's page and an RDP Jump Device's
-// desktop are watched on the Screen instead (OpenPage).
+// Jump Device's login. An RDP Jump Device's desktop is watched on the Screen
+// instead (OpenPage).
 func (l *Line) Open(p wire.SessionOpenParams, reply wire.Reply) {
 	if r := l.jumpDevice; r != nil && wire.OnScreen(r.Protocol) {
 		reply(nil, wire.RefusedBy(wire.FeatureUnavailable("not_terminal", "Shell", "Jump Device protocol is "+r.Protocol)))
@@ -111,12 +97,12 @@ func (l *Line) Open(p wire.SessionOpenParams, reply wire.Reply) {
 	l.join(p, wire.FrameSession, func(err error) { reply(nil, err) })
 }
 
-// OpenPage is the Screen started on a Web or RDP Jump Device: the channel
-// joins its one page or desktop as the Screen joins a computer's, sized to the
-// space it is shown in. An RDP desktop not open yet signs in as user.
+// OpenPage is the Screen started on an RDP Jump Device: the channel joins its
+// one desktop as the Screen joins a computer's, sized to the space it is shown
+// in. A desktop not open yet signs in as user.
 func (l *Line) OpenPage(p wire.ScreenStartParams, done func(error)) {
 	if l.jumpDevice == nil || !wire.OnScreen(l.jumpDevice.Protocol) {
-		done(wire.RefusedBy(wire.FeatureUnavailable("not_page", "Screen", "not a Web or RDP Jump Device")))
+		done(wire.RefusedBy(wire.FeatureUnavailable("not_page", "Screen", "not an RDP Jump Device")))
 		return
 	}
 	l.join(wire.SessionOpenParams{User: p.User, Password: p.Password, Cols: p.Width, Rows: p.Height}, wire.FramePicture, done)
@@ -162,7 +148,7 @@ func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
 			return
 		}
 		target := jumpdevice.Target{ID: r.ID, Protocol: r.Protocol, Address: r.Address, Port: r.Port,
-			User: p.User, Password: p.Password, Key: p.Key, Cols: p.Cols, Rows: p.Rows, Browser: l.t.jumpDevices.Browser(r.ID)}
+			User: p.User, Password: p.Password, Key: p.Key, Cols: p.Cols, Rows: p.Rows}
 		start = func(out func([]byte), gone func(error)) (Session, error) {
 			return jumpdevice.Open(target, l.t.jumpDevices, out, gone)
 		}
@@ -233,8 +219,8 @@ func (l *Line) ended(h *Hub, why error) {
 	}
 }
 
-// closedSaid is how a channel is told its session ended under it: a page or a
-// remote desktop on the Screen as a screen stopped, waiting for play; a
+// closedSaid is how a channel is told its session ended under it: a remote
+// desktop on the Screen as a screen stopped, waiting for play; a
 // terminal as session.closed.
 func (l *Line) closedSaid(why error) (string, any) {
 	if l.jumpDevice != nil && wire.OnScreen(l.jumpDevice.Protocol) {
@@ -251,8 +237,8 @@ func (l *Line) Write(body []byte) {
 	}
 }
 
-// Size is the size of the last one to say so: one terminal, or one page, for
-// everybody on it.
+// Size is the size of the last one to say so: one terminal, or one desktop,
+// for everybody on it.
 func (l *Line) Size(p wire.SessionSizeParams) {
 	if h := l.now(); h != nil {
 		h.Resize(p.Cols, p.Rows)
@@ -286,9 +272,8 @@ func (l *Line) Close() {
 
 // Reset is Reset, from a channel on the session: it ends for everybody on it,
 // and what it kept goes with it. A shell starts over, an SSH login signs out,
-// a remote desktop's connection closes, and a page's profile -- its cookies,
-// storage and sign-ins -- is deleted, so the next to open it starts clean. A
-// remote desktop keeps nothing here; its host keeps its own session.
+// and a remote desktop's connection closes. A remote desktop keeps nothing
+// here; its host keeps its own session.
 func (l *Line) Reset() (any, error) {
 	h := l.now()
 	if h == nil {
@@ -299,23 +284,20 @@ func (l *Line) Reset() (any, error) {
 		what = l.jumpDevice.Name
 	}
 	h.Close(wire.InState("reset", "Session", "reset"))
-	if r := l.jumpDevice; r != nil && r.Protocol == "web" {
-		os.RemoveAll(l.t.jumpDevices.Browser(r.ID))
-	}
 	audit.Line(l.client.Who(), "Reset "+what+".")
 	return nil, nil
 }
 
-// Page is what a Web Jump Device's page or an RDP Jump Device's desktop does
-// for the Screen beyond showing.
+// Page is what an RDP Jump Device's desktop does for the Screen beyond
+// showing.
 type Page interface {
 	Pointer() input.Injector
 	Selected() (string, error)
 	Paste(text string)
 }
 
-// Page is the page this channel is on, while its Jump Device still allows it;
-// nil for none.
+// Page is the desktop this channel is on, while its Jump Device still allows
+// it; nil for none.
 func (l *Line) Page() Page {
 	h := l.now()
 	if h == nil || l.jumpDevice == nil || gate.JumpDevice(l.jumpDevice, l.audience, gate.JumpDeviceKind(l.jumpDevice.Protocol)) != wire.LevelAllow {
@@ -334,12 +316,14 @@ const (
 	readMost = 32 << 10
 )
 
-// Type is an agent typing into this Device's Terminal, starting it if none
-// runs: the same shell everybody on it shares, held to the agent's Commands
-// before it arrives here. Key is pressed after the text, and Enter presses
-// Return after both. What it typed and pressed are lines in the window on the
-// computer. who is the agent as the log names it.
-func (t *Terminal) Type(who string, p wire.SessionTypeParams) (any, error) {
+// Type is an agent typing into a Terminal: this Device's, starting it if none
+// runs, or an SSH Jump Device's login, r, which somebody has to have signed in
+// to. Either is the same session everybody on it shares, held to the agent's
+// Commands before it arrives here. Key is pressed after the text, and Enter
+// presses Return after both. What it typed and pressed are lines in the log,
+// and, on this Device's own Terminal, in the window on the computer. who is
+// the agent as the log names it.
+func (t *Terminal) Type(who string, r *wire.JumpDevice, p wire.SessionTypeParams) (any, error) {
 	if p.Text == "" && p.Key == "" && !p.Enter {
 		return nil, wire.BadParams
 	}
@@ -353,9 +337,14 @@ func (t *Terminal) Type(who string, p wire.SessionTypeParams) (any, error) {
 			return nil, wire.RefusedBy(wire.MustBe("bad_key", "key", KeyRule))
 		}
 	}
-	h := t.hub(shellHub, "")
-	if err := h.Ensure(Shell()); err != nil {
-		return nil, wire.RefusedBy(err)
+	h, err := t.terminalOf(r)
+	if err != nil {
+		return nil, err
+	}
+	if r == nil {
+		if err := h.Ensure(Shell()); err != nil {
+			return nil, wire.RefusedBy(err)
+		}
 	}
 	text := p.Text + key
 	if p.Enter {
@@ -364,25 +353,114 @@ func (t *Terminal) Type(who string, p wire.SessionTypeParams) (any, error) {
 	if err := h.Write([]byte(text)); err != nil {
 		return nil, wire.RefusedBy(err)
 	}
+	// The window on the computer is about the computer: what is typed into a
+	// Jump Device is the log's alone.
+	note := func(m wire.ChatMessage) {
+		if r == nil {
+			t.chat.Note(m)
+		}
+	}
 	if p.Text != "" || p.Key == "" {
 		shown := audit.OneLine(p.Text, 300)
-		audit.Line(who, "Typed: "+shown)
-		t.chat.Note(wire.ChatMessage{Text: "Typed: " + shown, Outcome: "ok", Command: p.Text})
+		audit.Line(who, onJumpDevice(r)+"Typed: "+shown)
+		note(wire.ChatMessage{Text: "Typed: " + shown, Outcome: "ok", Command: p.Text})
 	}
 	if p.Key != "" {
 		pressed := "Pressed: " + KeyName(p.Key)
-		audit.Line(who, pressed)
-		t.chat.Note(wire.ChatMessage{Text: pressed, Outcome: "ok"})
+		audit.Line(who, onJumpDevice(r)+pressed)
+		note(wire.ChatMessage{Text: pressed, Outcome: "ok"})
 	}
 	return map[string]any{"typed": true}, nil
 }
 
-// Read is what the Terminal shows now, as text: what an agent reads as a
-// person reads the screen. Nothing running reads as nothing.
-func (t *Terminal) Read() (any, error) {
-	text := t.hub(shellHub, "").Text()
+// onJumpDevice names the Jump Device a line in this Device's log is about.
+func onJumpDevice(r *wire.JumpDevice) string {
+	if r == nil {
+		return ""
+	}
+	return r.Name + ": "
+}
+
+// Read is what a Terminal shows now, as text: what an agent reads as a person
+// reads the screen. This Device's with nothing running reads as nothing; an
+// SSH Jump Device's has to be signed in to.
+func (t *Terminal) Read(r *wire.JumpDevice) (any, error) {
+	h, err := t.terminalOf(r)
+	if err != nil {
+		return nil, err
+	}
+	text := h.Text()
 	if over := len(text) - readMost; over > 0 {
 		text = text[over:]
 	}
 	return wire.SessionReadResult{Text: text}, nil
+}
+
+// terminalOf is the terminal an agent's channel types into: this Device's, or
+// the login of the SSH Jump Device r, once somebody signed in to it.
+func (t *Terminal) terminalOf(r *wire.JumpDevice) (*Hub, error) {
+	if r == nil {
+		return t.hub(shellHub, ""), nil
+	}
+	if wire.OnScreen(r.Protocol) {
+		return nil, wire.RefusedBy(wire.FeatureUnavailable("not_terminal", "Shell", "Jump Device protocol is "+r.Protocol))
+	}
+	h := t.hub(r.ID, r.Protocol)
+	if !h.Live() {
+		return nil, ErrSignInFirst
+	}
+	return h, nil
+}
+
+// ErrSignInFirst is an agent's call on a Jump Device nobody is signed in to:
+// it names the tool that signs in.
+var ErrSignInFirst = wire.RefusedBy(wire.Required(wire.CodeSignIn, "jump_device_sign_in_create"))
+
+// Desktop is the RDP Jump Device r's desktop, once somebody signed in to it:
+// what an agent looks at and drives, and its last picture.
+func (t *Terminal) Desktop(r *wire.JumpDevice) (*Hub, Page, error) {
+	if r == nil || !wire.OnScreen(r.Protocol) {
+		return nil, nil, wire.RefusedBy(wire.FeatureUnavailable("not_page", "Screen", "not an RDP Jump Device"))
+	}
+	h := t.hub(r.ID, r.Protocol)
+	page, _ := h.Session().(Page)
+	if page == nil {
+		return nil, nil, ErrSignInFirst
+	}
+	return h, page, nil
+}
+
+// SignIn is an agent signing in to the SSH or RDP Jump Device r, which nobody
+// is signed in to, as a person does at the Connect page: the login it opens
+// is the one everybody on it shares, kept with nobody on it until Reset or
+// the far end ends it. The password or key is handed to the connection and
+// kept nowhere. The agent's channel is held to the Jump Device's own level.
+func (t *Terminal) SignIn(who string, r *wire.JumpDevice, audience wire.Audience, p wire.JumpDeviceSignInParams) (any, error) {
+	if r == nil {
+		return nil, wire.RefusedBy(wire.FeatureUnavailable("not_jump_device", "Sign-in", "channel is not to a Jump Device"))
+	}
+	if p.User == "" {
+		return nil, wire.RefusedBy(wire.Required("no_user", "user"))
+	}
+	if p.Password == "" && p.Key == "" {
+		return nil, wire.RefusedBy(wire.Required("no_secret", "password or key"))
+	}
+	if k := gate.JumpDeviceKind(r.Protocol); gate.JumpDevice(r, audience, k) != wire.LevelAllow {
+		return nil, wire.RefusedBy(wire.Forbidden(audience, k, r.Policy.Level(audience, k)))
+	}
+	h := t.hub(r.ID, r.Protocol)
+	if h.Live() {
+		return nil, wire.RefusedBy(wire.InState("signed_in", "Jump Device", "signed in"))
+	}
+	target := jumpdevice.Target{ID: r.ID, Protocol: r.Protocol, Address: r.Address, Port: r.Port,
+		User: p.User, Password: p.Password, Key: p.Key}
+	err := h.Ensure(func(out func([]byte), gone func(error)) (Session, error) {
+		return jumpdevice.Open(target, t.jumpDevices, out, gone)
+	})
+	if err != nil {
+		audit.System(r.Name + " not opened: " + who + " (" + err.Error() + ")")
+		return nil, wire.RefusedBy(err)
+	}
+	audit.Line(who, "Signed in to "+r.Name+".")
+	return map[string]any{"signed_in": true}, nil
 }

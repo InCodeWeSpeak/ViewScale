@@ -1,9 +1,13 @@
 package device
 
 import (
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
+	"time"
 
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/viewing"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
 // ---- an agent's asks ----
@@ -28,6 +32,10 @@ func (d *Daemon) AgentAsk(p wire.AgentAskParams) (any, error) {
 	if method.ask == nil {
 		return nil, wire.RefusedBy(wire.Unknown("no_such_ask", "method", p.Method))
 	}
+	// A Jump Device's channel asks only what a Jump Device has.
+	if c.JumpDevice != nil && !method.jumpDevice {
+		return nil, wire.RefusedBy(wire.FeatureUnavailable("on_jump_device", p.Method, "channel is to a Jump Device"))
+	}
 	// What does not read is refused before anybody is asked anything.
 	if len(p.Params) > 0 && !json.Valid(p.Params) {
 		return nil, wire.Refused("unreadable_ask", wire.TextBadParams)
@@ -39,6 +47,65 @@ func (d *Daemon) AgentAsk(p wire.AgentAskParams) (any, error) {
 	}
 	return method.ask(d, c, p.Params)
 }
+
+// lookJumpDevice is an agent's one picture of an RDP Jump Device's desktop,
+// taken after driving it when there are actions, given settleMS to show: the
+// last picture the desktop drew, the one whoever joins next is sent.
+func (d *Daemon) lookJumpDevice(c *Channel, actions json.RawMessage, settleMS int) (any, error) {
+	h, page, err := d.terminal.Desktop(c.JumpDevice)
+	if err != nil {
+		return nil, err
+	}
+	if actions != nil {
+		events, err := viewing.Events(actions)
+		if err != nil {
+			return nil, wire.RefusedBy(err)
+		}
+		if len(events) == 0 {
+			return nil, wire.RefusedBy(wire.Required("nothing_to_do", "actions"))
+		}
+		if err := page.Pointer().Inject(events); err != nil {
+			return nil, wire.RefusedBy(err)
+		}
+		time.Sleep(time.Duration(wire.Clamp(settleMS, 0, 5000)) * time.Millisecond)
+	}
+	// A desktop just signed in to may not have drawn yet.
+	for waited := time.Duration(0); ; waited += lookStep {
+		if frame := h.Picture(); len(frame) >= 2 && frame[0] == 0xff && frame[1] == 0xd8 {
+			return map[string]any{"image": base64.StdEncoding.EncodeToString(frame)}, nil
+		}
+		if waited >= lookWait {
+			return nil, wire.RefusedBy(wire.Failed("no_picture", "Screenshot", fmt.Sprintf("no frame in %d seconds", int(lookWait.Seconds()))))
+		}
+		time.Sleep(lookStep)
+	}
+}
+
+// jumpDeviceClipboard is an agent's clipboard on an RDP Jump Device's desktop,
+// as a person's is: text pasted by typing it, or with none, the last text the
+// host copied.
+func (d *Daemon) jumpDeviceClipboard(c *Channel, text *string) (any, error) {
+	_, page, err := d.terminal.Desktop(c.JumpDevice)
+	if err != nil {
+		return nil, err
+	}
+	if text != nil {
+		page.Paste(*text)
+		return map[string]any{"typed": true}, nil
+	}
+	copied, err := page.Selected()
+	if err != nil {
+		return nil, wire.RefusedBy(err)
+	}
+	return map[string]any{"text": copied}, nil
+}
+
+// How long a look at a Jump Device's desktop waits for its first picture, and
+// how often it checks.
+const (
+	lookWait = 15 * time.Second
+	lookStep = 100 * time.Millisecond
+)
 
 // askMethod is what one of an agent's asks does, and what it answers.
 type askMethod func(d *Daemon, c *Channel, params json.RawMessage) (any, error)

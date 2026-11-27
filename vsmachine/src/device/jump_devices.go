@@ -33,8 +33,7 @@ func (d *Daemon) jumpDevicesSet(params json.RawMessage) {
 			}
 		}
 	}
-	// Its shared session goes with it, and what its page signed in with, and
-	// then its folder.
+	// Its shared session goes with it, and then its folder.
 	for _, id := range forgotten {
 		d.terminal.Forget(id)
 	}

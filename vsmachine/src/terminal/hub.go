@@ -1,8 +1,8 @@
 package terminal
 
 // ---- one session, shared ---- A Hub is one session shared by every channel
-// on it: a Device's shell, an SSH Jump Device's login, a Web Jump Device's page
-// or an RDP Jump Device's desktop.
+// on it: a Device's shell, an SSH Jump Device's login or an RDP Jump Device's
+// desktop.
 // Whoever connects joins the one that runs, sees what it shows now and
 // everything after, and types into it; nobody has a session of their own.
 
@@ -17,7 +17,8 @@ import (
 type Session interface {
 	// Write sends what was typed.
 	Write(b []byte) error
-	// Resize says the new size: a terminal's columns and rows, a page's pixels.
+	// Resize says the new size: a terminal's columns and rows, a desktop's
+	// pixels.
 	Resize(cols, rows int)
 	// Close ends it.
 	Close()
@@ -33,14 +34,9 @@ const replayMost = 64 << 10
 
 // Hub is one shared session and who is on it.
 type Hub struct {
-	// Pictures is a page: what it shows is whole pictures, and a viewer joining
-	// needs only the last one. Otherwise it is a terminal's bytes.
+	// Pictures is a desktop: what it shows is whole pictures, and a viewer
+	// joining needs only the last one. Otherwise it is a terminal's bytes.
 	Pictures bool
-	// Kept is a session that goes on with nobody on it: a shell or an SSH
-	// login stays signed in until somebody signs out, as a computer left
-	// unlocked does. A page that is not Kept is closed when the last viewer
-	// leaves.
-	Kept bool
 
 	starting sync.Mutex
 	mu       sync.Mutex
@@ -153,19 +149,13 @@ func (h *Hub) gone(made *Session) func(error) {
 	}
 }
 
-// Leave takes id off the session. The last viewer leaving closes a session
-// that is not Kept.
+// Leave takes id off the session, which goes on with nobody on it: a shell or
+// a login stays signed in until somebody signs out, as a computer left
+// unlocked does.
 func (h *Hub) Leave(id string) {
 	h.mu.Lock()
 	delete(h.viewers, id)
-	var closing Session
-	if len(h.viewers) == 0 && !h.Kept {
-		closing, h.session, h.replay = h.session, nil, nil
-	}
 	h.mu.Unlock()
-	if closing != nil {
-		closing.Close()
-	}
 }
 
 // Close ends the session for everybody on it, saying why.
@@ -214,8 +204,18 @@ func (h *Hub) Session() Session {
 // BEL or ST, and the two-byte escapes.
 var escapes = regexp.MustCompile("\x1b\\[[0-9;?<=>!]*[ -/]*[@-~]|\x1b\\][^\x07\x1b]*(\x07|\x1b\\\\)|\x1b[@-Z\\\\-_]|\x1b[()][0-9A-Za-z]")
 
+// Picture is a desktop's last picture, nil for none or for a terminal.
+func (h *Hub) Picture() []byte {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.Pictures {
+		return nil
+	}
+	return append([]byte(nil), h.replay...)
+}
+
 // Text is what the terminal holds, as text: what an agent reads, as a person
-// reads the screen.
+// reads the screen. A desktop's is nothing.
 func (h *Hub) Text() string {
 	h.mu.Lock()
 	raw := string(h.replay)

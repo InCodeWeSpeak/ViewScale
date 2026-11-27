@@ -13,7 +13,7 @@ import (
 // types, every viewer sees, a viewer joining late is sent what is already on
 // the screen, and the shell goes on with nobody on it.
 func TestOneShellShared(t *testing.T) {
-	h := &terminal.Hub{Kept: true}
+	h := &terminal.Hub{}
 	var mu sync.Mutex
 	seen := map[string]*strings.Builder{"a": {}, "b": {}}
 	sink := func(id string) func([]byte) error {

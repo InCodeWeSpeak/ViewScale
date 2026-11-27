@@ -36,7 +36,7 @@ func jumpTargetFrom(b common.Body, had jumpTarget) (jumpTarget, error) {
 	}
 	first, known := common.Protocols[t.protocol]
 	if !known {
-		return t, common.MustBe("protocol", common.OneOf("ssh", "web", "rdp"))
+		return t, common.MustBe("protocol", common.OneOf("ssh", "rdp"))
 	}
 	switch v := b["port"].(type) {
 	case nil:

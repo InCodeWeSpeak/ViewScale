@@ -7,10 +7,9 @@
 //
 // Each Jump Device's folder is jump-devices/<id> beside the Device's config.json.
 // Its config.json is where it is, the Policy held for it and the SSH host key
-// it showed first; its profile folder is what a Web Jump Device's page signs in
-// with. Its Policy is taken or kept by the Device's own Policy updates switch,
-// as the Device's own Policy is: with updates off, a Jump Device keeps the
-// Policy it holds until Get Policy is pressed. Where it is, and whether it is
+// it showed first. Its Policy is taken or kept by the Device's own Policy
+// updates switch, as the Device's own Policy is: with updates off, a Jump
+// Device keeps the Policy it holds until Get Policy is pressed. Where it is, and whether it is
 // carried at all, is always taken.
 package jumpdevice
 
@@ -116,9 +115,8 @@ func (r *List) Set(devices []wire.JumpDevice, take bool) (held map[string]wire.J
 	return held, changed, forgotten
 }
 
-// Prune removes the folder of every Jump Device no longer carried, its profile
-// with it. It is run once their sessions have ended, so nothing holds a file
-// in one.
+// Prune removes the folder of every Jump Device no longer carried. It is run
+// once their sessions have ended, so nothing holds a file in one.
 func (r *List) Prune() {
 	if r.dir == "" {
 		return
@@ -176,16 +174,6 @@ func (r *List) Pin(id, fingerprint string) string {
 		r.write(a)
 	}
 	return a.HostKeyFingerprint
-}
-
-// Browser is the folder a Web Jump Device's browser keeps what it signs in with,
-// between one opening and the next: in its own folder, or for a temporary
-// session, which keeps nothing of its own, in the temp folder.
-func (r *List) Browser(id string) string {
-	if r.dir == "" {
-		return filepath.Join(os.TempDir(), "vsmachine-jump-devices", id)
-	}
-	return filepath.Join(r.dir, id, "browser")
 }
 
 // Watch starts the watch the first time it is called, to run until ctx

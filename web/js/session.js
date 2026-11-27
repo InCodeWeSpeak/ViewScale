@@ -1,7 +1,6 @@
 // The shared terminal on the Connect page, in the screen's place: a Device's
-// Shell or an SSH Jump Device's login. A Web Jump Device's page and an RDP
-// Jump Device's desktop are shown on the Screen itself (connect.js), which
-// asks an RDP sign-in of its own. There is one of each, shared by everybody on
+// Shell or an SSH Jump Device's login. An RDP Jump Device's desktop is shown on
+// the Screen itself (connect.js), which asks an RDP sign-in of its own. There is one of each, shared by everybody on
 // it, people and agents: opening it joins what runs and shows what it shows
 // now. A Shell opens by itself; an SSH Jump Device nobody is signed in to asks for a sign-in,
 // whose password and key go sealed, are used once and are kept nowhere.

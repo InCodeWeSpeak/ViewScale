@@ -105,7 +105,8 @@ func methodTable() map[string]method {
 		"files.cancel": {priority: priorityPace, needs: needsNothing, channel: func(_ *Daemon, c *Channel, _ wire.ChannelMessage) { c.Files.Cancel() }},
 		// More pictures asked for, and the whole screen. Asked for whole, the next
 		// picture is the whole screen, and goes even with no ask open.
-		// A page sends every picture it has, so neither asks for anything there.
+		// A Jump Device's desktop sends every picture it has, so neither asks for
+		// anything there.
 		"screen.ask":  {priority: priorityPace, jumpDevice: true, needs: needsNothing, channel: On(func(d *Daemon, c *Channel, p wire.ScreenAskParams) { d.screen.Ask(c.seat, p.N) })},
 		"screen.full": {priority: priorityPace, jumpDevice: true, needs: needsNothing, channel: func(d *Daemon, c *Channel, _ wire.ChannelMessage) { d.screen.Full(c.seat) }},
 		// More of the sound asked for.
@@ -140,11 +141,11 @@ func methodTable() map[string]method {
 		"chat.read": {needs: needsNothing, ask: func(d *Daemon, c *Channel, _ json.RawMessage) (any, error) {
 			return map[string]any{"messages": d.talk.Read(c.party)}, nil
 		}},
-		"channel.people": {needs: needsNothing, ask: func(d *Daemon, _ *Channel, _ json.RawMessage) (any, error) {
+		"channel.people": {jumpDevice: true, needs: needsNothing, ask: func(d *Daemon, _ *Channel, _ json.RawMessage) (any, error) {
 			return wire.ChannelPeopleParams{People: d.people()}, nil
 		}},
 		// This computer's screen answers under the capture's lock, ahead of the
-		// first picture, so without waiting for room; a Jump Device's page
+		// first picture, so without waiting for room; a Jump Device's desktop
 		// answers once it has joined it.
 		"screen.start": {priority: priorityUse, jumpDevice: true, needs: need(wire.KindScreenView), channel: func(d *Daemon, c *Channel, m wire.ChannelMessage) {
 			var p wire.ScreenStartParams
@@ -159,12 +160,19 @@ func methodTable() map[string]method {
 			d.screen.Start(c.seat, p, reply)
 		}},
 		// An agent's look at the screen, and its driving of it: one picture each.
-		"screen.view": {needs: need(wire.KindScreenView), ask: func(d *Daemon, c *Channel, _ json.RawMessage) (any, error) {
+		// On an RDP Jump Device it is its desktop, once somebody signed in to it.
+		"screen.view": {jumpDevice: true, needs: need(wire.KindScreenView), ask: func(d *Daemon, c *Channel, _ json.RawMessage) (any, error) {
+			if c.JumpDevice != nil {
+				return d.lookJumpDevice(c, nil, 0)
+			}
 			return d.screen.Look(c.seat, nil, 0)
 		}},
-		"screen.use": {needs: actionsNeed, ask: onAsk(func(d *Daemon, c *Channel, a wire.ScreenUseAsk) (any, error) {
+		"screen.use": {jumpDevice: true, needs: actionsNeed, ask: onAsk(func(d *Daemon, c *Channel, a wire.ScreenUseAsk) (any, error) {
 			if len(a.Actions) == 0 {
 				return nil, wire.RefusedBy(wire.Required("nothing_to_do", "actions"))
+			}
+			if c.JumpDevice != nil {
+				return d.lookJumpDevice(c, a.Actions, a.SettleMS)
 			}
 			return d.screen.Look(c.seat, a.Actions, a.SettleMS)
 		})},
@@ -198,6 +206,9 @@ func methodTable() map[string]method {
 				return d.screen.ChannelClipboard(c.seat, p)
 			}),
 			ask: onAsk(func(d *Daemon, c *Channel, a wire.ClipboardAsk) (any, error) {
+				if c.JumpDevice != nil {
+					return d.jumpDeviceClipboard(c, a.Text)
+				}
 				return d.screen.AskClipboard(c.seat, a.Text)
 			})},
 		// The shared session: the Terminal, held to Commands on this Device and
@@ -208,12 +219,18 @@ func methodTable() map[string]method {
 		"session.leave": {priority: priorityUse, jumpDevice: true, needs: needsNothing, channel: func(_ *Daemon, c *Channel, _ wire.ChannelMessage) { c.line.Leave(nil) }},
 		"session.reset": {priority: priorityUse, jumpDevice: true, needs: needsNothing, channel: Call(func(_ *Daemon, c *Channel, _ struct{}) (any, error) { return c.line.Reset() })},
 		// The Terminal everybody on this Device shares, as an agent uses it: typed
-		// into, and read as a person reads the screen.
-		"session.type": {needs: need(wire.KindCommands), ask: onAsk(func(d *Daemon, c *Channel, p wire.SessionTypeParams) (any, error) {
-			return d.terminal.Type(c.logWho(), p)
+		// into, and read as a person reads the screen. On an SSH Jump Device it is
+		// its login, once somebody signed in to it.
+		"session.type": {jumpDevice: true, needs: need(wire.KindCommands), ask: onAsk(func(d *Daemon, c *Channel, p wire.SessionTypeParams) (any, error) {
+			return d.terminal.Type(c.logWho(), c.JumpDevice, p)
 		})},
-		"session.read": {needs: need(wire.KindCommands), ask: onAsk(func(d *Daemon, c *Channel, _ struct{}) (any, error) {
-			return d.terminal.Read()
+		"session.read": {jumpDevice: true, needs: need(wire.KindCommands), ask: onAsk(func(d *Daemon, c *Channel, _ struct{}) (any, error) {
+			return d.terminal.Read(c.JumpDevice)
+		})},
+		// An agent signing in to an SSH or RDP Jump Device nobody is signed in
+		// to, held to the Jump Device's own level there.
+		"jump_device.sign_in": {jumpDevice: true, needs: needsNothing, ask: onAsk(func(d *Daemon, c *Channel, p wire.JumpDeviceSignInParams) (any, error) {
+			return d.terminal.SignIn(c.logWho(), c.JumpDevice, c.Audience, p)
 		})},
 		// Elevating is held to the Policy where it is done (elevate).
 		"device.elevate": {priority: priorityUse, needs: needsNothing,

@@ -425,3 +425,124 @@ func TestWaysInAndIAPMigration(t *testing.T) {
 		db.Close()
 	}
 }
+
+// A database made while Web was a Jump Device protocol is brought forward:
+// each Web Jump Device is deleted with its activity and what pointed at it,
+// every other Device is kept as it was, and protocol takes ssh and rdp alone.
+func TestNoWebJumpDevicesMigration(t *testing.T) {
+	ctx := context.Background()
+	db, err := common.OpenStore(ctx, filepath.Join(t.TempDir(), "old.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`CREATE TABLE migrations(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE,
+		applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)`)
+	names, err := filepath.Glob(filepath.Join("..", "..", "src", "common", "migrations", "*.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range names {
+		name := filepath.Base(path)
+		if name >= "0031" {
+			break
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(body))
+		exec("INSERT INTO migrations (name) VALUES (?)", name)
+	}
+	// The devices table's columns, foreign keys and indexes, which only the
+	// CHECK on protocol may change.
+	shape := func() string {
+		t.Helper()
+		var all []string
+		for _, q := range []string{
+			"SELECT name||' '||type||' '||\"notnull\"||' '||COALESCE(dflt_value,'')||' '||pk FROM pragma_table_info('devices') ORDER BY cid",
+			"SELECT \"from\"||' '||\"table\"||' '||\"to\"||' '||on_delete FROM pragma_foreign_key_list('devices') ORDER BY \"from\"",
+			"SELECT name||' '||COALESCE(sql,'') FROM sqlite_master WHERE type='index' AND tbl_name='devices' ORDER BY name",
+		} {
+			rows, err := db.QueryContext(ctx, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for rows.Next() {
+				var s string
+				rows.Scan(&s)
+				all = append(all, s)
+			}
+			rows.Close()
+		}
+		return strings.Join(all, "\n")
+	}
+	before := shape()
+	exec(`INSERT INTO users (id,email,created_at,role) VALUES ('usr_a','a@example.com',1,'owner'),('usr_b','b@example.com',1,'limited')`)
+	exec(`INSERT INTO devices (id,name,hostname,arch,public_key,installed,created_at,os,desktop) VALUES ('mch_jump','rack','rack','amd64','k',1,1,'linux',1)`)
+	exec(`INSERT INTO devices (id,name,hostname,arch,public_key,created_at,os,jump_server_id,address,port,protocol) VALUES
+		('mch_web','switch','switch','','',1,'other','mch_jump','10.0.0.2',443,'web'),
+		('mch_ssh','router','router','','',1,'other','mch_jump','10.0.0.3',22,'ssh'),
+		('mch_rdp','desktop','desktop','','',1,'other','mch_jump','10.0.0.4',3389,'rdp')`)
+	exec(`INSERT INTO device_memberships (user_id,device_id,created_at) VALUES ('usr_b','mch_web',1),('usr_b','mch_ssh',1)`)
+	exec(`INSERT INTO audit (ts,method,path,status,device_id) VALUES (1,'GET','/x',200,'mch_web'),(1,'GET','/x',200,'mch_ssh')`)
+	exec(`INSERT INTO sessions (id,user_id,kind,token_hash,created_at,expires_at) VALUES ('ses_host','usr_a','person','h1',1,9999999999)`)
+	exec(`INSERT INTO device_invites (id,device_id,host_session_id,invited_by_id,name,token_hash,created_at) VALUES
+		('inv_web','mch_web','ses_host','usr_a','Guest','t1',1),('inv_ssh','mch_ssh','ses_host','usr_a','Guest','t2',1)`)
+	exec(`INSERT INTO sessions (id,kind,via,token_hash,created_at,expires_at,invite_id) VALUES
+		('ses_guest_web','guest','link','h2',1,9999999999,'inv_web'),('ses_guest_ssh','guest','link','h3',1,9999999999,'inv_ssh')`)
+	exec(`INSERT INTO mcp_sessions (id,session_id,held_device_id,held_channel_id,instructions_device_id,created_at,last_used_at) VALUES
+		('mcs_held','ses_host','mch_web','chn_1','mch_web',1,1),('mcs_guest','ses_guest_web',NULL,NULL,NULL,1,1),
+		('mcs_ssh','ses_host','mch_ssh','chn_2','mch_ssh',1,1)`)
+
+	done, err := common.Migrate(ctx, db)
+	if err != nil || len(done) < 1 || done[0] != "0031_no_web_jump_devices.sql" {
+		t.Fatalf("applied %v: %v", done, err)
+	}
+	if after := shape(); after != before {
+		t.Errorf("devices was\n%s\nand is\n%s", before, after)
+	}
+	count := func(q string) int {
+		t.Helper()
+		var n int
+		if err := db.QueryRowContext(ctx, q).Scan(&n); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+		return n
+	}
+	for q, want := range map[string]int{
+		"SELECT COUNT(*) FROM devices WHERE id IN ('mch_jump','mch_ssh','mch_rdp')":                                                                       3,
+		"SELECT COUNT(*) FROM devices WHERE id='mch_web' OR protocol='web'":                                                                               0,
+		"SELECT COUNT(*) FROM devices WHERE id='mch_jump' AND desktop=1 AND os='linux'":                                                                   1,
+		"SELECT COUNT(*) FROM devices WHERE id='mch_rdp' AND jump_server_id='mch_jump' AND port=3389":                                                     1,
+		"SELECT COUNT(*) FROM device_memberships WHERE device_id='mch_web'":                                                                               0,
+		"SELECT COUNT(*) FROM device_memberships WHERE device_id='mch_ssh'":                                                                               1,
+		"SELECT COUNT(*) FROM audit WHERE device_id='mch_web'":                                                                                            0,
+		"SELECT COUNT(*) FROM audit WHERE device_id='mch_ssh'":                                                                                            1,
+		"SELECT COUNT(*) FROM device_invites WHERE id='inv_web'":                                                                                          0,
+		"SELECT COUNT(*) FROM sessions WHERE id IN ('ses_host','ses_guest_ssh')":                                                                          2,
+		"SELECT COUNT(*) FROM sessions WHERE id='ses_guest_web'":                                                                                          0,
+		"SELECT COUNT(*) FROM mcp_sessions WHERE id='mcs_guest'":                                                                                          0,
+		"SELECT COUNT(*) FROM mcp_sessions WHERE id='mcs_held' AND held_device_id IS NULL AND held_channel_id IS NULL AND instructions_device_id IS NULL": 1,
+		"SELECT COUNT(*) FROM mcp_sessions WHERE id='mcs_ssh' AND held_device_id='mch_ssh' AND instructions_device_id='mch_ssh'":                          1,
+	} {
+		if got := count(q); got != want {
+			t.Errorf("%s: %d, want %d", q, got, want)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO devices (id,name,hostname,arch,public_key,created_at,os,jump_server_id,address,port,protocol) VALUES
+		('mch_web2','printer','printer','','',1,'other','mch_jump','10.0.0.5',443,'web')`); err == nil {
+		t.Error("a Web Jump Device went in")
+	}
+	// A Device deleted still takes what points at it.
+	exec("DELETE FROM devices WHERE id='mch_ssh'")
+	if n := count("SELECT COUNT(*) FROM device_memberships WHERE device_id='mch_ssh'"); n != 0 {
+		t.Errorf("%d memberships left", n)
+	}
+}

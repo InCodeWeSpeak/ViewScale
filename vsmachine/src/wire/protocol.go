@@ -91,9 +91,9 @@ type JumpDevice struct {
 }
 
 // OnScreen is whether a Jump Device's protocol is shown on the Screen, as
-// pictures driven by its pointer and keys: a Web page or an RDP desktop.
-// Anything else is a terminal.
-func OnScreen(protocol string) bool { return protocol == "web" || protocol == "rdp" }
+// pictures driven by its pointer and keys: an RDP desktop. Anything else is a
+// terminal.
+func OnScreen(protocol string) bool { return protocol == "rdp" }
 
 // jump_devices.set: every Device this one carries, on connect and at each change.
 type JumpDevicesSetParams struct {
@@ -107,7 +107,7 @@ type JumpDevicesStateParams struct {
 }
 
 // session.open: the channel joins the session everybody on it shares, the
-// Terminal on a Device or a Jump Device's page or login. Sealed, like
+// Terminal on a Device or an SSH Jump Device's login. Sealed, like
 // everything on a person's channel. The user, password and key sign in to an
 // SSH Jump Device not signed in yet, are used once and not kept.
 type SessionOpenParams struct {
@@ -135,6 +135,16 @@ type SessionTypeParams struct {
 	Text  string `json:"text"`
 	Key   string `json:"key,omitempty"`
 	Enter bool   `json:"enter"`
+}
+
+// jump_device.sign_in: an agent signing in to an SSH or RDP Jump Device nobody
+// is signed in to, as user with a password or a key. An agent holds no key to
+// seal it with, so it arrives through the app server in the clear, and is
+// used once and kept nowhere, as a person's is.
+type JumpDeviceSignInParams struct {
+	User     string `json:"user"`
+	Password string `json:"password,omitempty"`
+	Key      string `json:"key,omitempty"`
 }
 
 // session.read answered: what the Terminal shows, as text.
@@ -460,9 +470,8 @@ type ScreenControlParams struct {
 type ScreenStartParams struct {
 	FPS     int `json:"fps,omitempty"`
 	Quality int `json:"quality,omitempty"`
-	// A Web Jump Device's page and an RDP Jump Device's desktop are the size of
-	// the space they are shown in; a computer's desktop is the size it is, and
-	// ignores these.
+	// An RDP Jump Device's desktop is the size of the space it is shown in; a
+	// computer's desktop is the size it is, and ignores these.
 	Width  int `json:"width,omitempty"`
 	Height int `json:"height,omitempty"`
 	// Who an RDP Jump Device's desktop signs in as when none is open: a user,

@@ -23,11 +23,11 @@ import (
 // ---- a remote desktop ----
 //
 // A Windows host or an xrdp server reached over RDP, by a client compiled into
-// this binary. Like a Web Jump Device's page it is shown on the Screen: the
-// host's desktop is drawn here, rectangle by rectangle, and leaves as whole
-// pictures; the Screen's pointer and keys go back as RDP input. The host keeps
-// its own session, so when the last viewer leaves and the connection closes,
-// what was open there is still open for the next to sign in.
+// this binary. It is shown on the Screen: the host's desktop is drawn here,
+// rectangle by rectangle, and leaves as whole pictures; the Screen's pointer
+// and keys go back as RDP input. The host keeps its own session, so when the
+// connection closes, what was open there is still open for the next to sign
+// in.
 //
 // Known limits of the client: NLA is NTLM only, and the host's TLS
 // certificate is not checked, so it cannot be pinned the way an SSH host key
@@ -37,7 +37,7 @@ import (
 const (
 	// pictureEvery is the fastest pictures leave: about 15 a second.
 	pictureEvery = 66 * time.Millisecond
-	// pictureQuality is the JPEG quality, as a Web page's screencast uses.
+	// pictureQuality is the JPEG quality.
 	pictureQuality = 60
 	// resizeSettle is how long a new size must hold before the host is asked
 	// for it, since each change makes it redraw the whole desktop.
@@ -142,10 +142,19 @@ func SplitUser(typed string) (domain, user string) {
 	return "", typed
 }
 
-// rdpSize is a desktop's size from the space it is shown in: as a page's, and
-// an even width, which RDP asks for.
+// rdpSize is a desktop's size from the space it is shown in, with an even
+// width, which RDP asks for.
 func rdpSize(width, height int) (int, int) {
 	return clampPixels(width, 1280) &^ 1, clampPixels(height, 800)
+}
+
+// clampPixels is n when it is a size a desktop can be drawn at, fallback when
+// it is not.
+func clampPixels(n, fallback int) int {
+	if n < 200 || n > 4000 {
+		return fallback
+	}
+	return n
 }
 
 // paint sends the desktop as one picture whenever it has changed, never

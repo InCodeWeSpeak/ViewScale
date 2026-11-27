@@ -684,7 +684,7 @@ func (c *Connect) Holds(ctx context.Context, w *Window, deviceID, hash string) (
 // written.
 func (c *Connect) CloseHeld(w *Window) {
 	if w.HeldDevice.Valid && w.HeldChannel.Valid {
-		c.Hub.AgentClose(w.HeldDevice.String, w.HeldChannel.String, "")
+		c.Hub.AgentClose(w.HeldChannel.String, "")
 	}
 }
 
@@ -707,11 +707,6 @@ func (c *Connect) Agent(ctx context.Context, caller *common.Caller, w *Window, d
 	call.Unrecorded = true
 	if caller.Token == nil || caller.Token.ClientID == "" {
 		return nil, common.ErrSignIn
-	}
-	if jumpDevice, err := data.DeviceIsJumpDevice(ctx, c.DB, device); err != nil {
-		return nil, err
-	} else if jumpDevice {
-		return nil, common.Requires("This channel", "a person")
 	}
 	h := hold{status: http.StatusInternalServerError}
 	m, err := c.opened(ctx, caller, w, device, &h)
@@ -769,11 +764,18 @@ func (c *Connect) opened(ctx context.Context, caller *common.Caller, w *Window, 
 		who = "Somebody"
 	}
 	channel := common.UUID()
+	open := common.Open{
+		Channel: channel, Audience: "agent", Client: "agent", UserID: caller.UserID, Session: caller.Session.ID, Who: who, Email: call.ActorEmail,
+	}
+	// A Jump Device's channel is opened by the Device carrying it, as a
+	// person's is, and held to the Jump Device's own Policy there.
+	on := h.deviceID
+	if jumpServer, _ := m.String("jump_server_id"); jumpServer != "" {
+		on, open.JumpDevice = jumpServer, h.deviceID
+	}
 	// The app server is the agent's end of the channel: a refusal at the Device
 	// is this call's refusal.
-	if err := c.Hub.OpenAgent(ctx, h.deviceID, common.Open{
-		Channel: channel, Audience: "agent", Client: "agent", UserID: caller.UserID, Session: caller.Session.ID, Who: who, Email: call.ActorEmail,
-	}); err != nil {
+	if err := c.Hub.OpenAgent(ctx, on, open); err != nil {
 		return m, err
 	}
 	h.channel, h.status = channel, http.StatusSwitchingProtocols
