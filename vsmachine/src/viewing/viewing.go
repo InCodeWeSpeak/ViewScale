@@ -2,10 +2,10 @@
 // computer's screen and the one of its sound, which everybody watching
 // shares, and each channel's seat at them: whether it watches and listens,
 // whether it drives, and the pointer and keyboard made for it to drive with.
-// The Screen of an RDP Jump Device is its remote desktop, which a seat for one
-// shows and drives instead. A person's page, an agent's look and a Jump
-// Device's desktop take the same one path to start the screen, to drive it,
-// and to use the clipboard.
+// The Screen of a Web or RDP Jump Device is its page or remote desktop, which
+// a seat for one shows and drives instead. A person's page, an agent's look
+// and a Jump Device's page take the same one path to start the screen, to
+// drive it, and to use the clipboard.
 package viewing
 
 import (
@@ -39,17 +39,18 @@ func New(d desktop.Desktop, g *gate.Gate) *Viewing {
 	return &Viewing{desktop: d, gate: g, screens: screen.NewScreens(d), sound: sound.New(d.Sound)}
 }
 
-// Page is what an RDP Jump Device's desktop does for the Screen beyond
-// showing.
+// Page is what a Web Jump Device's page or an RDP Jump Device's desktop does
+// for the Screen beyond showing.
 type Page interface {
 	Pointer() input.Injector
 	Selected() (string, error)
 	Paste(text string)
 }
 
-// OnPage is a channel's place on an RDP Jump Device's desktop: opened as the
-// Screen starts, left as it stops, and the desktop itself while the channel is
-// on it and its Jump Device allows it, nil otherwise.
+// OnPage is a channel's place on a Web Jump Device's page or an RDP Jump
+// Device's desktop: opened as the Screen starts, left as it stops, and the
+// page itself while the channel is on it and its Jump Device allows it, nil
+// otherwise.
 type OnPage interface {
 	Open(p wire.ScreenStartParams, done func(error))
 	Leave()
@@ -62,8 +63,7 @@ type Seat struct {
 	audience wire.Audience
 	// sealed is a channel with somebody at the far end to hear the sound.
 	sealed bool
-	// page is the Jump Device's desktop this seat is for, nil for this
-	// computer.
+	// page is the Jump Device's page this seat is for, nil for this computer.
 	page     OnPage
 	view     *screen.Viewer
 	listener *sound.Listener
@@ -89,7 +89,7 @@ func (s *Seat) first(done *bool) bool {
 }
 
 // Seat is a channel's seat, watching nothing yet: at this computer's screen,
-// or, given a page, at a Jump Device's desktop.
+// or, given a page, at a Jump Device's page.
 func (v *Viewing) Seat(client wire.Client, audience wire.Audience, sealed bool, page OnPage) *Seat {
 	return &Seat{client: client, audience: audience, sealed: sealed, page: page,
 		view: screen.NewViewer(client), listener: sound.NewListener(client)}
@@ -114,8 +114,9 @@ func within(value, low, high, fallback int) int {
 // Start is a channel asking for the screen, or asking for it again with other
 // settings, once Screen View lets it. On this computer it drives the screen
 // from the start only where Screen Control stands allowed already; otherwise
-// Control is asked for when it is turned on (Control). On an RDP Jump Device
-// the channel joins its one desktop, sized to the space it is shown in, and Control comes with it: the Jump Device's own level is all
+// Control is asked for when it is turned on (Control). On a Web or RDP Jump
+// Device the channel joins its one page or desktop, sized to the space it is
+// shown in, and Control comes with it: the Jump Device's own level is all
 // there is. The reply goes ahead of the first picture.
 func (v *Viewing) Start(s *Seat, p wire.ScreenStartParams, reply wire.Reply) {
 	if s.page != nil {
@@ -163,7 +164,7 @@ func (v *Viewing) watch(s *Seat, quality, fps int, started func(width, height in
 }
 
 // Stop is the screen stopped by the channel: this computer's left to whoever
-// else watches it, or the Jump Device's desktop left.
+// else watches it, or the Jump Device's page left.
 func (v *Viewing) Stop(s *Seat) {
 	if s.page != nil {
 		s.page.Leave()
@@ -173,8 +174,8 @@ func (v *Viewing) Stop(s *Seat) {
 }
 
 // Ask is more pictures asked for, and Full the whole screen: the next picture
-// is all of it, and goes even with no ask open. A Jump Device's desktop sends
-// every picture it has, so neither asks for anything there.
+// is all of it, and goes even with no ask open. A page sends every picture it
+// has, so neither asks for anything there.
 func (v *Viewing) Ask(s *Seat, n int) {
 	if s.page == nil {
 		s.view.Ask(n)
@@ -276,8 +277,8 @@ func Events(raw json.RawMessage) ([]wire.InputEvent, error) {
 // Input is events from a channel done to the screen its seat is on. On this
 // computer that holds to what the Policy allows now, not what it allowed when
 // Control was given: input is taken only from a seat given Control, and only
-// while the Policy still has it. On a Jump Device's desktop it is taken while
-// the Jump Device allows it. What is refused is said on the channel.
+// while the Policy still has it. On a page it is taken while the Jump Device
+// allows it. What is refused is said on the channel.
 func (v *Viewing) Input(s *Seat, raw json.RawMessage) {
 	refused := func(why error) {
 		s.client.Say("channel.input.refused", wire.InputRefusedParams{Why: wire.WhyOf(why)})
@@ -327,7 +328,7 @@ const lookWait = 15 * time.Second
 // with it, and given settleMS to show. The agent joins the one capture
 // everybody watching shares, as one more viewer, and the first picture after
 // joining is always the whole screen. The Policy has been asked already. A
-// Jump Device's channel looks at its desktop instead (device).
+// Jump Device's channel looks at its page or desktop instead (device).
 func (v *Viewing) Look(s *Seat, actions json.RawMessage, settleMS int) (any, error) {
 	if actions != nil {
 		events, err := Events(actions)
@@ -397,8 +398,8 @@ func (v *Viewing) Screens(chosen *string) ([]wire.ScreenInfo, string, error) {
 // Clipboard is the clipboard of the screen a seat is on, which every caller
 // reaches: text put on it, or, with none, what is on it. This computer's
 // answers whether the text went on or was typed instead, as on a lock
-// screen. On an RDP Jump Device text is typed where the desktop has the
-// keyboard, and what is asked for is the last text the host copied.
+// screen. On a Web Jump Device text is pasted where the page has the keyboard,
+// so it is typed, and what is asked for is what is selected on the page.
 // Copying and pasting are driving the screen, which the Policy has been
 // asked about already.
 func (v *Viewing) Clipboard(s *Seat, text *string) (wire.ChannelClipboardParams, error) {
@@ -424,7 +425,7 @@ func (v *Viewing) Clipboard(s *Seat, text *string) (wire.ChannelClipboardParams,
 
 var errNotConnected = wire.RefusedBy(errNoPage)
 
-// errNoPage is a Jump Device's desktop the channel is not on, or that the
+// errNoPage is a Web Jump Device's page the channel is not on, or that the
 // Jump Device's own Policy no longer lets it use.
 var errNoPage = wire.InState("not_connected", "Session", "not open")
 

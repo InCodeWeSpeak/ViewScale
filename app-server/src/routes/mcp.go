@@ -867,7 +867,7 @@ var toolOrder = []*tool{
 			switch protocol {
 			case "":
 				return nil, common.InState("Device", "not a Jump Device")
-			case "rdp":
+			case "rdp", "web":
 				setting = "control"
 			}
 			if err := t.agentMay(m, setting); err != nil {

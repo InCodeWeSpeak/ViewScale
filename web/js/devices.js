@@ -32,9 +32,9 @@ const deviceCols=view=>[sortTh(view,'name','Name'),
 // What a Device is: its operating system, or a Jump Device and how it is
 // reached. Its line under the name is where it is, the same for either: the
 // hostname and address it reported, or a Jump Device's address and port.
-const PROTOCOL_NAME={ssh:'SSH',rdp:'RDP'};
+const PROTOCOL_NAME={ssh:'SSH',web:'Web',rdp:'RDP'};
 // The port each protocol answers on when none is given (common.Protocols).
-const PROTOCOL_PORT={ssh:22,rdp:3389};
+const PROTOCOL_PORT={ssh:22,web:443,rdp:3389};
 const typeName=n=>n.protocol?(PROTOCOL_NAME[n.protocol]||n.protocol)+' Jump Device':OS_NAME[n.os]||n.os;
 const whereLine=n=>n.protocol?`${esc(n.address)} · ${esc(String(n.port))}`:`${esc(n.host)} · ${esc(n.ip)}`;
 const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
@@ -207,7 +207,7 @@ F.devices=id=>{
     // A Jump Device is a power user's to add, from a link under the code.
     if(can.power()&&ADD_TYPE==='jump_device')return jumpDeviceAdd();
     // The link sits in the footer, apart from the code it is not about.
-    const more=can.power()?`<a class="link" href="#" onclick="event.preventDefault();addType('jump_device')">Or add an SSH or RDP device via a Jump Server</a>`:'';
+    const more=can.power()?`<a class="link" href="#" onclick="event.preventDefault();addType('jump_device')">Or add a Web, SSH, or RDP device via a Jump Server</a>`:'';
     const title=inSegment?`Add Device — ${esc(inSegment.name)}`:'Add Device';
     if(!LOADED.has('policies'))
       return modal({title,save:null,size:'medium',danger:more,body:pickRow('Policy',readingPick('Policy'))});

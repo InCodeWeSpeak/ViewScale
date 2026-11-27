@@ -192,8 +192,7 @@ func (d *Daemon) Prepare(c *Channel) *Channel {
 	c.Daemon = d
 	sealed := c.Keys != nil
 	c.line = d.terminal.Line(c, c.JumpDevice, c.Audience, sealed)
-	// A Jump Device's Screen is its desktop, which its place on the session
-	// holds.
+	// A Jump Device's Screen is its page, which its place on the session holds.
 	var page viewing.OnPage
 	if c.JumpDevice != nil {
 		page = onPage{c.line}
@@ -218,8 +217,7 @@ func (d *Daemon) Prepare(c *Channel) *Channel {
 	return c
 }
 
-// onPage is a channel's place on a Jump Device's desktop, as the Screen uses
-// it.
+// onPage is a channel's place on a Jump Device's page, as the Screen uses it.
 type onPage struct{ line *terminal.Line }
 
 func (p onPage) Open(start wire.ScreenStartParams, done func(error)) {

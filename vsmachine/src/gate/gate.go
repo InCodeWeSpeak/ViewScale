@@ -306,8 +306,8 @@ func JumpDevice(r *wire.JumpDevice, a wire.Audience, k wire.Kind) wire.Level {
 	return wire.LevelOff
 }
 
-// JumpDeviceKind is the setting a Jump Device's protocol is held to: a remote
-// desktop is the screen, driven; anything else is commands.
+// JumpDeviceKind is the setting a Jump Device's protocol is held to: a page or
+// a remote desktop is the screen, driven; anything else is commands.
 func JumpDeviceKind(protocol string) wire.Kind {
 	if wire.OnScreen(protocol) {
 		return wire.KindScreenControl

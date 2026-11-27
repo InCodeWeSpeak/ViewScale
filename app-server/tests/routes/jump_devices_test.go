@@ -36,7 +36,7 @@ func TestJumpDevice(t *testing.T) {
 		t.Errorf("Jump Servers: %v", rows)
 	}
 
-	w.want(400, "protocol must be one of ssh or rdp.", o, "POST", w.path("/devices"),
+	w.want(400, "protocol must be one of ssh, web or rdp.", o, "POST", w.path("/devices"),
 		map[string]any{"name": "x", "jump_server_id": jumpServer, "address": "10.0.0.5", "protocol": "gopher"})
 	id := w.want(201, "", o, "POST", w.path("/devices"), add("switch", "10.0.0.5"))["id"].(string)
 	w.want(409, "Device name already exists.", o, "POST", w.path("/devices"), add("switch", "10.0.0.6"))
@@ -91,7 +91,7 @@ func TestJumpDevice(t *testing.T) {
 
 	// The Policy named is the one it is on.
 	other := w.want(201, "", o, "POST", w.path("/policies"), map[string]any{"name": "jump-devices"})["id"].(string)
-	named := w.want(201, "", o, "POST", w.path("/devices"), map[string]any{"name": "printer", "jump_server_id": jumpServer, "address": "10.0.0.9", "protocol": "rdp", "policy_id": other})["id"].(string)
+	named := w.want(201, "", o, "POST", w.path("/devices"), map[string]any{"name": "printer", "jump_server_id": jumpServer, "address": "10.0.0.9", "protocol": "web", "policy_id": other})["id"].(string)
 	for _, x := range w.want(200, "", o, "GET", w.path("/devices"), nil)["devices"].([]any) {
 		if r := x.(map[string]any); r["id"] == named && r["policy_id"] != other {
 			t.Errorf("on Policy %v, not %v", r["policy_id"], other)

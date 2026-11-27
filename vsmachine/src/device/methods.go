@@ -105,8 +105,7 @@ func methodTable() map[string]method {
 		"files.cancel": {priority: priorityPace, needs: needsNothing, channel: func(_ *Daemon, c *Channel, _ wire.ChannelMessage) { c.Files.Cancel() }},
 		// More pictures asked for, and the whole screen. Asked for whole, the next
 		// picture is the whole screen, and goes even with no ask open.
-		// A Jump Device's desktop sends every picture it has, so neither asks for
-		// anything there.
+		// A page sends every picture it has, so neither asks for anything there.
 		"screen.ask":  {priority: priorityPace, jumpDevice: true, needs: needsNothing, channel: On(func(d *Daemon, c *Channel, p wire.ScreenAskParams) { d.screen.Ask(c.seat, p.N) })},
 		"screen.full": {priority: priorityPace, jumpDevice: true, needs: needsNothing, channel: func(d *Daemon, c *Channel, _ wire.ChannelMessage) { d.screen.Full(c.seat) }},
 		// More of the sound asked for.
@@ -145,7 +144,7 @@ func methodTable() map[string]method {
 			return wire.ChannelPeopleParams{People: d.people()}, nil
 		}},
 		// This computer's screen answers under the capture's lock, ahead of the
-		// first picture, so without waiting for room; a Jump Device's desktop
+		// first picture, so without waiting for room; a Jump Device's page
 		// answers once it has joined it.
 		"screen.start": {priority: priorityUse, jumpDevice: true, needs: need(wire.KindScreenView), channel: func(d *Daemon, c *Channel, m wire.ChannelMessage) {
 			var p wire.ScreenStartParams
@@ -160,7 +159,8 @@ func methodTable() map[string]method {
 			d.screen.Start(c.seat, p, reply)
 		}},
 		// An agent's look at the screen, and its driving of it: one picture each.
-		// On an RDP Jump Device it is its desktop, once somebody signed in to it.
+		// On a Web Jump Device it is its page; on an RDP one its desktop, once
+		// somebody signed in to it.
 		"screen.view": {jumpDevice: true, needs: need(wire.KindScreenView), ask: func(d *Daemon, c *Channel, _ json.RawMessage) (any, error) {
 			if c.JumpDevice != nil {
 				return d.lookJumpDevice(c, nil, 0)

@@ -7,9 +7,9 @@ import (
 )
 
 // Pointer is a pointer and keyboard that is not a platform's, given as what
-// it does: an RDP Jump Device's desktop. It takes the same events as a
-// desktop's, read and capped the same way, so the Screen, its Tools and an
-// agent drive it as they drive a computer.
+// it does: a Web Jump Device's page or an RDP Jump Device's desktop. It takes the same events as a desktop's,
+// read and capped the same way, so the Screen, its Tools and an agent drive a
+// page as they drive a computer.
 type Pointer struct {
 	Move   func(x, y float64)
 	Press  func(button string, down bool)

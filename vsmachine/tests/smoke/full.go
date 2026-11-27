@@ -741,15 +741,16 @@ func (x *target) jumpDevices() {
 	}
 	names := []string{
 		"SSH: the host key is pinned, and a changed key is refused",
+		"Web: a sign-in is kept between openings, and Reset clears it",
 		"a Jump Device's Policy is frozen with updates off",
 	}
 	if why != "" {
 		x.t.skipAll(group, why, names...)
 		return
 	}
-	// A jump-device-host in the lab file is not one yet: its SSH box container
-	// is still to be set up, and these checks with it.
-	x.t.skipAll(group, "lab: the jump-device-host's SSH box is not set up", names...)
+	// A jump-device-host in the lab file is not one yet: its SSH box and web UI
+	// containers are still to be set up, and these checks with them.
+	x.t.skipAll(group, "lab: the jump-device-host's SSH box and web UI are not set up", names...)
 }
 
 // ---- Network ----

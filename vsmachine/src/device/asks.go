@@ -48,11 +48,12 @@ func (d *Daemon) AgentAsk(p wire.AgentAskParams) (any, error) {
 	return method.ask(d, c, p.Params)
 }
 
-// lookJumpDevice is an agent's one picture of an RDP Jump Device's desktop,
-// taken after driving it when there are actions, given settleMS to show: the
-// last picture the desktop drew, the one whoever joins next is sent.
+// lookJumpDevice is an agent's one picture of a Web Jump Device's page or an
+// RDP Jump Device's desktop, taken after driving it when there are actions,
+// given settleMS to show: the last picture it drew, the one whoever joins
+// next is sent.
 func (d *Daemon) lookJumpDevice(c *Channel, actions json.RawMessage, settleMS int) (any, error) {
-	h, page, err := d.terminal.Desktop(c.JumpDevice)
+	h, page, err := c.line.Desktop()
 	if err != nil {
 		return nil, err
 	}
@@ -81,11 +82,11 @@ func (d *Daemon) lookJumpDevice(c *Channel, actions json.RawMessage, settleMS in
 	}
 }
 
-// jumpDeviceClipboard is an agent's clipboard on an RDP Jump Device's desktop,
-// as a person's is: text pasted by typing it, or with none, the last text the
-// host copied.
+// jumpDeviceClipboard is an agent's clipboard on a Web Jump Device's page or
+// an RDP Jump Device's desktop, as a person's is: text pasted by typing it, or
+// with none, what is selected on the page or the last text the host copied.
 func (d *Daemon) jumpDeviceClipboard(c *Channel, text *string) (any, error) {
-	_, page, err := d.terminal.Desktop(c.JumpDevice)
+	_, page, err := c.line.Desktop()
 	if err != nil {
 		return nil, err
 	}

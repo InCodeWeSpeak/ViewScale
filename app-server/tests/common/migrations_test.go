@@ -426,10 +426,10 @@ func TestWaysInAndIAPMigration(t *testing.T) {
 	}
 }
 
-// A database made while Web was a Jump Device protocol is brought forward:
-// each Web Jump Device is deleted with its activity and what pointed at it,
-// every other Device is kept as it was, and protocol takes ssh and rdp alone.
-func TestNoWebJumpDevicesMigration(t *testing.T) {
+// A database made before 0031 is brought forward: 0031 deletes each Web Jump
+// Device with its activity and what pointed at it, every other Device is kept
+// as it was, and 0032 lets protocol take web again.
+func TestWebJumpDevicesMigrations(t *testing.T) {
 	ctx := context.Background()
 	db, err := common.OpenStore(ctx, filepath.Join(t.TempDir(), "old.db"))
 	if err != nil {
@@ -502,7 +502,7 @@ func TestNoWebJumpDevicesMigration(t *testing.T) {
 		('mcs_ssh','ses_host','mch_ssh','chn_2','mch_ssh',1,1)`)
 
 	done, err := common.Migrate(ctx, db)
-	if err != nil || len(done) < 1 || done[0] != "0031_no_web_jump_devices.sql" {
+	if err != nil || len(done) < 2 || done[0] != "0031_no_web_jump_devices.sql" || done[1] != "0032_web_jump_devices_again.sql" {
 		t.Fatalf("applied %v: %v", done, err)
 	}
 	if after := shape(); after != before {
@@ -537,8 +537,12 @@ func TestNoWebJumpDevicesMigration(t *testing.T) {
 		}
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO devices (id,name,hostname,arch,public_key,created_at,os,jump_server_id,address,port,protocol) VALUES
-		('mch_web2','printer','printer','','',1,'other','mch_jump','10.0.0.5',443,'web')`); err == nil {
-		t.Error("a Web Jump Device went in")
+		('mch_web2','printer','printer','','',1,'other','mch_jump','10.0.0.5',443,'web')`); err != nil {
+		t.Errorf("a Web Jump Device was refused: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO devices (id,name,hostname,arch,public_key,created_at,os,jump_server_id,address,port,protocol) VALUES
+		('mch_ftp','ftp','ftp','','',1,'other','mch_jump','10.0.0.6',21,'ftp')`); err == nil {
+		t.Error("an ftp Jump Device went in")
 	}
 	// A Device deleted still takes what points at it.
 	exec("DELETE FROM devices WHERE id='mch_ssh'")

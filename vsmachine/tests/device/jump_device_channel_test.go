@@ -79,7 +79,7 @@ func TestRDPJumpDeviceOpensWithItsScreenLevels(t *testing.T) {
 	}
 }
 
-// An agent's asks on a Jump Device's channel, RDP or SSH, are held to the Jump
+// An agent's asks on a Jump Device's channel, Web, RDP or SSH, are held to the Jump
 // Device's own Policy and never reach the computer carrying it: nobody there
 // is asked. What its protocol does not have is unavailable; what it has needs
 // somebody signed in first, and names the tool that signs in.
@@ -89,6 +89,7 @@ func TestAgentAsksOnJumpDeviceNeverReachThisComputer(t *testing.T) {
 	own := wire.PolicyForDevice{AgentConnect: wire.LevelAllow, AgentScreenView: wire.LevelAllow, AgentScreenControl: wire.LevelAllow, AgentCommands: wire.LevelAllow}
 	d.JumpDevices().Set([]wire.JumpDevice{{ID: "mch_rdp", Protocol: "rdp", Name: "Proxmox", Policy: own},
 		{ID: "mch_ssh", Protocol: "ssh", Name: "Proxmox SSH", Policy: own},
+		{ID: "mch_web", Protocol: "web", Name: "Printer", Policy: own},
 		{ID: "mch_off", Protocol: "ssh", Name: "Locked", Policy: wire.PolicyForDevice{AgentConnect: wire.LevelAllow}}}, true)
 	asks := []struct{ jumpDevice, method, params, code string }{
 		{"mch_rdp", "screen.view", ``, "sign_in"},
@@ -102,6 +103,8 @@ func TestAgentAsksOnJumpDeviceNeverReachThisComputer(t *testing.T) {
 		{"mch_ssh", "screen.view", ``, "on_jump_device"},
 		{"mch_ssh", "jump_device.sign_in", `{"user":"root"}`, "no_secret"},
 		{"mch_ssh", "jump_device.sign_in", `{"password":"x"}`, "no_user"},
+		{"mch_web", "jump_device.sign_in", `{"user":"root","password":"x"}`, "no_sign_in"},
+		{"mch_web", "session.type", `{"text":"ls"}`, "on_jump_device"},
 		{"mch_off", "session.type", `{"text":"ls"}`, string(wire.CodeNotAllowed)},
 		{"mch_off", "jump_device.sign_in", `{"user":"root","password":"x"}`, string(wire.CodeNotAllowed)},
 	}

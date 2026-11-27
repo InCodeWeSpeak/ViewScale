@@ -188,16 +188,16 @@ function connectPanel(which){
 }
 
 // What the screen's place shows: the Screen, or the Shell everybody on this
-// Device shares. A Jump Device has the one it is: a remote desktop is a
-// Screen, watched and driven as a desktop is, and an SSH login a Shell.
+// Device shares. A Jump Device has the one it is: a page or a remote desktop
+// is a Screen, watched and driven as a desktop is, and an SSH login a Shell.
 let MODE='screen';
-// A Jump Device shown on the Screen: an RDP desktop.
-const shownOnScreen=n=>n.protocol==='rdp';
+// A Jump Device shown on the Screen: a Web page or an RDP desktop.
+const shownOnScreen=n=>n.protocol==='web'||n.protocol==='rdp';
 // A Device with no desktop is on the Shell whatever was last pressed.
 const modeOf=n=>n&&n.protocol?(shownOnScreen(n)?'screen':'terminal'):n&&!n.desktop?'terminal':MODE;
 const sessionShown=n=>!!n&&modeOf(n)==='terminal';
-// An RDP Jump Device's desktop: a Screen with no software behind it, the size
-// of the space it is shown in.
+// A Web Jump Device's page or an RDP Jump Device's desktop: a Screen with no
+// software behind it, the size of the space it is shown in.
 const pageShown=()=>Boolean(DEVICE)&&shownOnScreen(DEVICE);
 // An RDP desktop's sign-in (rdpBuild): the kept form, whether it is shown,
 // whether it waits on the person, whether the next start carries it, and why
@@ -498,7 +498,7 @@ function detailsBody(n,pol){
     ${fact('Status',n.status==='online'?'Online':n.status==='archived'?'Archived':'Offline')}
     ${fact('IP or Hostname',esc(n.address))}
     ${fact('Port',esc(String(n.port)))}
-    ${fact('Protocol',esc(n.protocol.toUpperCase()))}
+    ${fact('Protocol',esc(n.protocol==='web'?'Web':n.protocol.toUpperCase()))}
     ${GUEST?'':fact('Policy',esc(pol.name))}
     ${GUEST?'':fact('Group',grp?esc(grp.name):'<span class="m">—</span>')}
   </div>`;
@@ -546,7 +546,7 @@ function page(n){
   const pol=devicePolicy(n);
   const wall=declined(n);
   const online=n.status==='online';
-  // The Shell, or a Jump Device's terminal, is drawn in the screen's
+  // The Shell, or a Jump Device's page or terminal, is drawn in the screen's
   // place: sessionMount puts it in.
   const sessioned=sessionShown(n);
   const state=sessioned?sessionState():screenState();
@@ -648,9 +648,9 @@ function render(){
   pageSized();
 }
 
-// A Jump Device's desktop is the size of the space it is shown in, so it is
-// drawn one to one. Changed, it is said again, once it holds still: the
-// desktop is one size for everybody on it, whoever said so last.
+// A page is the size of the space it is shown in, so it is drawn one to one.
+// Changed, it is said again, once it holds still: the page is one size for
+// everybody on it, whoever said so last.
 let PAGE_SIZE='',PAGE_SIZING=null;
 const pageSpace=()=>{
   const box=document.querySelector('.accscreen');
@@ -1491,10 +1491,10 @@ function toolsPanel(n,pol){
       ${policyRef(pol)} allows this
       screen to be watched, not used. Keys and text are refused.</div>`;
   }
-  // The keys come first.
-  return `<h3>Keys</h3>
+  // The keys come first: a desktop's, which a page has no use for.
+  return (DEVICE&&DEVICE.protocol==='web'?'':`<h3>Keys</h3>
     <div class="keys">${HOTKEYS.map(([key,label])=>
-      `<button class="btn" type="button" onclick="${call('sendHotkey',key)}">${esc(label)}</button>`).join('')}</div>`
+      `<button class="btn" type="button" onclick="${call('sendHotkey',key)}">${esc(label)}</button>`).join('')}</div>`)
     +field('Type',
       `<textarea id="toolstext" rows="4" spellcheck="false"></textarea>`)
     +`<div class="row">
@@ -2598,12 +2598,12 @@ function screenSaid(method,q){
       if(CAN_CONTROL){CONTROL_NOTE='';takeControl()}
       // Asked as soon as the screen starts rather than when somebody presses the
       // button, because whether the button is there at all is the answer. A
-      // Jump Device's desktop is one screen.
+      // page is one screen.
       if(!pageShown())askScreens();
       // Signed in: the desktop takes the form's place.
       if(RDP.form){RDP.form=false;RDP.note=''}
-      // A remote desktop's Reset is in the top bar while it is open, and only
-      // a render draws the bar.
+      // A page's or remote desktop's Reset is in the top bar while it is
+      // open, and only a render draws the bar.
       if(pageShown())return render();
       paintStatus();
       return;

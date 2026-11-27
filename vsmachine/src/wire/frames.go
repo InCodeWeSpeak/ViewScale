@@ -23,8 +23,8 @@ const (
 	// The computer's sound: blocks of IMA ADPCM, each one whole on its own.
 	FrameAudio byte = 5
 	// The shared session's bytes: what is typed one way, and the other way a
-	// terminal's bytes. An RDP Jump Device's desktop sends FramePicture, as a
-	// computer's desktop does.
+	// terminal's bytes. A Web Jump Device's page and an RDP Jump Device's
+	// desktop send FramePicture, as a computer's desktop does.
 	FrameSession byte = 6
 )
 
