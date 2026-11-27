@@ -36,11 +36,6 @@ type Hub struct {
 	// Pictures is a page: what it shows is whole pictures, and a viewer joining
 	// needs only the last one. Otherwise it is a terminal's bytes.
 	Pictures bool
-	// Kept is a session that goes on with nobody on it: a shell or an SSH
-	// login stays signed in until somebody signs out, as a computer left
-	// unlocked does. A page that is not Kept is closed when the last viewer
-	// leaves.
-	Kept bool
 
 	starting sync.Mutex
 	mu       sync.Mutex
@@ -153,19 +148,13 @@ func (h *Hub) gone(made *Session) func(error) {
 	}
 }
 
-// Leave takes id off the session. The last viewer leaving closes a session
-// that is not Kept.
+// Leave takes id off the session, which goes on with nobody on it: a shell,
+// a login, a page or a desktop stays as it was left, signed in, until Reset
+// or the far end ends it, as a computer left unlocked does.
 func (h *Hub) Leave(id string) {
 	h.mu.Lock()
 	delete(h.viewers, id)
-	var closing Session
-	if len(h.viewers) == 0 && !h.Kept {
-		closing, h.session, h.replay = h.session, nil, nil
-	}
 	h.mu.Unlock()
-	if closing != nil {
-		closing.Close()
-	}
 }
 
 // Close ends the session for everybody on it, saying why.

@@ -25,9 +25,9 @@ import (
 // A Windows host or an xrdp server reached over RDP, by a client compiled into
 // this binary. Like a Web Jump Device's page it is shown on the Screen: the
 // host's desktop is drawn here, rectangle by rectangle, and leaves as whole
-// pictures; the Screen's pointer and keys go back as RDP input. The host keeps
-// its own session, so when the last viewer leaves and the connection closes,
-// what was open there is still open for the next to sign in.
+// pictures; the Screen's pointer and keys go back as RDP input. The connection
+// stays open with nobody on it; once Reset or the host closes it, the host
+// still keeps its own session, open for the next to sign in.
 //
 // Known limits of the client: NLA is NTLM only, and the host's TLS
 // certificate is not checked, so it cannot be pinned the way an SSH host key

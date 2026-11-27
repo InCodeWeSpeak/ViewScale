@@ -3,12 +3,10 @@
 // this Device keeps, shared by everybody on it, people and agents, as the
 // screen is. A channel for a Jump Device opens the Jump Device: its one SSH
 // login, its one page, or its one remote desktop. Whoever opens one joins
-// what runs, sees what it shows now and from then on, and types into it. A
-// shell and an SSH login go on with nobody on them, signed in, until somebody
-// signs out, as a computer left unlocked does; a page is closed when the last
-// viewer leaves, and opens again from the profile it keeps, its sign-ins with
-// it; a remote desktop's connection closes with the last viewer too, and the
-// next to open it signs in again to the session its host kept.
+// what runs, sees what it shows now and from then on, and types into it. Each
+// goes on with nobody on it, as it was left, until Reset or the far end ends
+// it, as a computer left unlocked does: a shell and an SSH login signed in, a
+// page where it was, with its sign-ins, and a remote desktop connected.
 package terminal
 
 import (
@@ -51,16 +49,15 @@ func New(jumpDevices JumpDevices, chat *chat.Log) *Terminal {
 const shellHub = ""
 
 // hub is the shared session for key: this Device's shell, or a Jump Device's.
-// Every session but a Web page's is kept with nobody on it, as a computer left
-// signed in is: the shell, an SSH login and an RDP desktop stay until Reset
-// or the far end ends them. A Web page's browser is let go with its last
-// viewer, and keeps its sign-ins for the next.
+// Every session is kept with nobody on it, as a computer left signed in is:
+// the shell, an SSH login, a Web page and an RDP desktop stay as they were
+// left, shared by whoever comes next, until Reset or the far end ends them.
 func (t *Terminal) hub(key string, protocol string) *Hub {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	h := t.hubs[key]
 	if h == nil {
-		h = &Hub{Pictures: wire.OnScreen(protocol), Kept: protocol != "web"}
+		h = &Hub{Pictures: wire.OnScreen(protocol)}
 		t.hubs[key] = h
 	}
 	return h
@@ -436,37 +433,28 @@ var ErrSignInFirst = wire.RefusedBy(wire.Required(wire.CodeSignIn, "jump_device_
 
 // Desktop is what an agent's channel looks at and drives on its Jump Device,
 // and the session whose last picture it is: an RDP desktop once somebody
-// signed in to it, or a Web page. A page needs no sign-in, so the channel
-// opens it when nobody has, and is on it until it closes: the browser is let
-// go with its last viewer, agent or person.
+// signed in to it, or a Web page, which needs no sign-in and is opened for
+// the agent when nobody has. Either stays open once the agent is done, as it
+// does for a person.
 func (l *Line) Desktop() (*Hub, Page, error) {
 	r := l.jumpDevice
 	if r == nil || !wire.OnScreen(r.Protocol) {
 		return nil, nil, wire.RefusedBy(wire.FeatureUnavailable("not_page", "Screen", "not a Web or RDP Jump Device"))
 	}
 	h := l.t.hub(r.ID, r.Protocol)
-	if r.Protocol == "web" && l.now() == nil {
+	if r.Protocol == "web" && !h.Live() {
 		target := jumpdevice.Target{ID: r.ID, Protocol: r.Protocol, Address: r.Address, Port: r.Port, Browser: l.t.jumpDevices.Browser(r.ID)}
-		start := func(out func([]byte), gone func(error)) (Session, error) {
+		err := h.Ensure(func(out func([]byte), gone func(error)) (Session, error) {
 			return jumpdevice.Open(target, l.t.jumpDevices, out, gone)
-		}
-		id := l.client.ID()
-		// An agent is sent nothing as the page draws: it reads the last picture.
-		if err := h.Join(id, func([]byte) error { return nil }, func(why error) { l.ended(h, why) }, start); err != nil {
+		})
+		if err != nil {
 			audit.System(r.Name + " not opened: " + l.client.Who() + " (" + err.Error() + ")")
 			return nil, nil, wire.RefusedBy(err)
 		}
-		if !l.opened(h) {
-			h.Leave(id)
-			return nil, nil, wire.RefusedBy(wire.ErrDisconnected)
-		}
-		audit.Line(l.client.Who(), "Connected to "+r.Name+".")
+		audit.Line(l.client.Who(), "Opened "+r.Name+".")
 	}
 	page, _ := h.Session().(Page)
 	if page == nil {
-		if r.Protocol == "web" {
-			return nil, nil, wire.RefusedBy(wire.ErrDisconnected)
-		}
 		return nil, nil, ErrSignInFirst
 	}
 	return h, page, nil
