@@ -241,9 +241,9 @@ func (x *target) policySwap(group string, names []string) {
 			if why := refusedAs(err, "Not allowed by Policy: person_screen_view is off."); why != nil {
 				return fmt.Errorf("screen.start %v", why)
 			}
-			_, err = c.request("channel.clipboard", map[string]any{}, 20*time.Second)
+			_, err = c.request("clipboard.read", map[string]any{}, 20*time.Second)
 			if why := refusedAs(err, "Not allowed by Policy: person_screen_control is off."); why != nil {
-				return fmt.Errorf("channel.clipboard %v", why)
+				return fmt.Errorf("clipboard.read %v", why)
 			}
 			_, err = c.request("files.list", map[string]any{"path": x.tempDir()}, 20*time.Second)
 			if why := refusedAs(err, "Not allowed by Policy: person_files is off."); why != nil {
@@ -305,8 +305,8 @@ func (x *target) policySwap(group string, names []string) {
 			if !x.v.Desktop {
 				return nil
 			}
-			if _, err := c.request("channel.clipboard", map[string]any{}, 20*time.Second); err != nil {
-				return fmt.Errorf("channel.clipboard: %v", err)
+			if _, err := c.request("clipboard.read", map[string]any{}, 20*time.Second); err != nil {
+				return fmt.Errorf("clipboard.read: %v", err)
 			}
 			_, _, err := c.screen(1, 20*time.Second)
 			return err

@@ -19,9 +19,9 @@ func TestJumpDeviceChannelReachesNothingHere(t *testing.T) {
 	c := &device.Channel{ChannelID: "c", Allow: lanes.NewAllowance(), Inbox: lanes.NewQueue[device.Inbound](),
 		JumpDevice: &wire.JumpDevice{ID: "mch_r", Protocol: "ssh"}}
 	for _, method := range []string{
-		"screen.control", "screen.view", "screen.use", "channel.screens",
-		"files.list", "files.get", "files.put", "files.delete", "chat.say",
-		"device.elevate", "audio.start",
+		"screen.control", "screen.read", "screen.use", "screens.list", "screens.update",
+		"files.list", "files.get", "files.put", "files.delete", "chat.create",
+		"elevation.create", "audio.start",
 	} {
 		frame, err := wire.Message(method, map[string]any{})
 		if err != nil {
@@ -36,7 +36,7 @@ func TestJumpDeviceChannelReachesNothingHere(t *testing.T) {
 	if _, ok := c.Inbox.Get(); ok {
 		t.Error("a file's bytes were taken")
 	}
-	for _, method := range []string{"session.open", "session.size", "session.leave", "session.reset", "screen.start", "screen.stop", "screen.ask", "screen.full", "channel.input", "channel.clipboard", "channel.heartbeat"} {
+	for _, method := range []string{"session.open", "session.size", "session.leave", "session.reset", "screen.start", "screen.stop", "screen.ask", "screen.full", "channel.input", "clipboard.read", "clipboard.update", "channel.heartbeat"} {
 		frame, _ := wire.Message(method, map[string]any{})
 		d.Heard(c, frame)
 		if in, ok := c.Inbox.Get(); !ok || in.M.Method != method {
@@ -92,21 +92,21 @@ func TestAgentAsksOnJumpDeviceNeverReachThisComputer(t *testing.T) {
 		{ID: "mch_web", Protocol: "web", Name: "Printer", Policy: own},
 		{ID: "mch_off", Protocol: "ssh", Name: "Locked", Policy: wire.PolicyForDevice{AgentConnect: wire.LevelAllow}}}, true)
 	asks := []struct{ jumpDevice, method, params, code string }{
-		{"mch_rdp", "screen.view", ``, "sign_in"},
+		{"mch_rdp", "screen.read", ``, "sign_in"},
 		{"mch_rdp", "screen.use", `{"actions":[{"type":"move","x":0.5,"y":0.5}]}`, "sign_in"},
-		{"mch_rdp", "channel.clipboard", `{}`, "sign_in"},
-		{"mch_rdp", "channel.screens", `{}`, "on_jump_device"},
-		{"mch_rdp", "session.type", `{"text":"ls"}`, "on_jump_device"},
-		{"mch_rdp", "chat.say", `{"text":"hi"}`, "on_jump_device"},
-		{"mch_ssh", "session.type", `{"text":"ls"}`, "sign_in"},
-		{"mch_ssh", "session.read", ``, "sign_in"},
-		{"mch_ssh", "screen.view", ``, "on_jump_device"},
-		{"mch_ssh", "jump_device.sign_in", `{"user":"root"}`, "no_secret"},
-		{"mch_ssh", "jump_device.sign_in", `{"password":"x"}`, "no_user"},
-		{"mch_web", "jump_device.sign_in", `{"user":"root","password":"x"}`, "no_sign_in"},
-		{"mch_web", "session.type", `{"text":"ls"}`, "on_jump_device"},
-		{"mch_off", "session.type", `{"text":"ls"}`, string(wire.CodeNotAllowed)},
-		{"mch_off", "jump_device.sign_in", `{"user":"root","password":"x"}`, string(wire.CodeNotAllowed)},
+		{"mch_rdp", "clipboard.read", `{}`, "sign_in"},
+		{"mch_rdp", "screens.list", `{}`, "on_jump_device"},
+		{"mch_rdp", "terminal.type", `{"text":"ls"}`, "on_jump_device"},
+		{"mch_rdp", "chat.create", `{"text":"hi"}`, "on_jump_device"},
+		{"mch_ssh", "terminal.type", `{"text":"ls"}`, "sign_in"},
+		{"mch_ssh", "terminal.read", ``, "sign_in"},
+		{"mch_ssh", "screen.read", ``, "on_jump_device"},
+		{"mch_ssh", "sign_in.create", `{"user":"root"}`, "no_secret"},
+		{"mch_ssh", "sign_in.create", `{"password":"x"}`, "no_user"},
+		{"mch_web", "sign_in.create", `{"user":"root","password":"x"}`, "no_sign_in"},
+		{"mch_web", "terminal.type", `{"text":"ls"}`, "on_jump_device"},
+		{"mch_off", "terminal.type", `{"text":"ls"}`, string(wire.CodeNotAllowed)},
+		{"mch_off", "sign_in.create", `{"user":"root","password":"x"}`, string(wire.CodeNotAllowed)},
 	}
 	opened := map[string]string{}
 	for _, ask := range asks {

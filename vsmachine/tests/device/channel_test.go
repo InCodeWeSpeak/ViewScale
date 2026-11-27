@@ -51,7 +51,7 @@ func TestChannelsCounted(t *testing.T) {
 func TestHeardQueuesByPriority(t *testing.T) {
 	d := device.New(device.Config{})
 	c := &device.Channel{ChannelID: "c", Allow: lanes.NewAllowance(), Inbox: lanes.NewQueue[device.Inbound]()}
-	for _, method := range []string{"files.list", "screen.start", "chat.say", "screen.ask", "no.such", "channel.ping", "audio.ask", "files.get"} {
+	for _, method := range []string{"files.list", "screen.start", "chat.create", "screen.ask", "no.such", "channel.ping", "audio.ask", "files.get"} {
 		frame, err := wire.Message(method, map[string]any{"n": 2})
 		if err != nil {
 			t.Fatal(err)
@@ -71,7 +71,7 @@ func TestHeardQueuesByPriority(t *testing.T) {
 			got = append(got, in.M.Method)
 		}
 	}
-	want := []string{"screen.ask", "audio.ask", "screen.start", "chat.say", "channel.ping", "files.list", "files.get", "file:chunk"}
+	want := []string{"screen.ask", "audio.ask", "screen.start", "chat.create", "channel.ping", "files.list", "files.get", "file:chunk"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("taken %q, not %q", got, want)
 	}
@@ -216,7 +216,7 @@ func TestCallWithBadParams(t *testing.T) {
 	c := &device.Channel{ChannelID: "c", Audience: wire.AudiencePerson}
 	sent := replyingChannel(t, d, c)
 	d.AddChannel(c)
-	m := call[struct{}](t, d, c, sent, 3, "chat.say", map[string]any{"text": 5})
+	m := call[struct{}](t, d, c, sent, 3, "chat.create", map[string]any{"text": 5})
 	if m.Error == nil || m.Error.Code != wire.CodeBadParams {
 		t.Fatalf("answered %+v", m)
 	}
@@ -244,9 +244,9 @@ func TestAgentAskRefusals(t *testing.T) {
 		ask  wire.AgentAskParams
 		want string
 	}{
-		{wire.AgentAskParams{ChannelID: "gone", Method: "chat.read"}, "Channel not found."},
+		{wire.AgentAskParams{ChannelID: "gone", Method: "chat.list"}, "Channel not found."},
 		{wire.AgentAskParams{ChannelID: "held", Method: "no.such"}, "Unknown method: no.such."},
-		{wire.AgentAskParams{ChannelID: "held", Method: "session.type", Params: json.RawMessage(`{"text":`)}, "Invalid params."},
+		{wire.AgentAskParams{ChannelID: "held", Method: "terminal.type", Params: json.RawMessage(`{"text":`)}, "Invalid params."},
 		{wire.AgentAskParams{ChannelID: "held", Method: "screen.use", Params: json.RawMessage(`{}`)}, "actions is required."},
 	} {
 		if _, err := d.AgentAsk(tc.ask); err == nil || err.Error() != tc.want {
@@ -741,7 +741,7 @@ func TestTerminalAskedOncePerAudience(t *testing.T) {
 		t.Fatal(err)
 	}
 	read := func() error {
-		_, err := d.AgentAsk(wire.AgentAskParams{ChannelID: "a1", Method: "session.read", Params: json.RawMessage(`{}`)})
+		_, err := d.AgentAsk(wire.AgentAskParams{ChannelID: "a1", Method: "terminal.read", Params: json.RawMessage(`{}`)})
 		return err
 	}
 	done := make(chan error, 1)
@@ -762,7 +762,7 @@ func TestTerminalAskedOncePerAudience(t *testing.T) {
 		t.Fatal(err)
 	}
 	go func() {
-		_, err := d.AgentAsk(wire.AgentAskParams{ChannelID: "a2", Method: "session.read", Params: json.RawMessage(`{}`)})
+		_, err := d.AgentAsk(wire.AgentAskParams{ChannelID: "a2", Method: "terminal.read", Params: json.RawMessage(`{}`)})
 		done <- err
 	}()
 	ui.next(t)

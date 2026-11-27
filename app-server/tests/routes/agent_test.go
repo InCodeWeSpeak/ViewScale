@@ -202,7 +202,7 @@ func TestToolsGoThroughTheRoutes(t *testing.T) {
 	}
 	_, listed := w.rpc(access, win, map[string]any{"id": 1, "method": "tools/list"})
 	tools := listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 44 {
+	if len(tools) != 47 {
 		t.Fatalf("%d tools", len(tools))
 	}
 	// Each is <resource>_<verb>, or connect; a _list and a _read are
@@ -350,7 +350,7 @@ func TestAnAgentOnADevice(t *testing.T) {
 		done <- said
 	}()
 	ask := d.next("agent.ask")
-	if ask.Params["method"] != "session.type" || ask.Params["channel_id"] != open.Params["channel_id"] {
+	if ask.Params["method"] != "terminal.type" || ask.Params["channel_id"] != open.Params["channel_id"] {
 		t.Fatalf("asked %v", ask.Params)
 	}
 	d.say(map[string]any{"jsonrpc": "2.0", "id": *ask.ID, "result": map[string]any{"typed": true}})
@@ -457,15 +457,15 @@ func TestAnAgentOnAJumpDevice(t *testing.T) {
 		t.Fatalf("connect: %v", said)
 	}
 
-	if said, failed := w.tool(access, win, "jump_device_sign_in_create", map[string]any{"device": "switch", "user": "admin"}); !failed || !strings.Contains(serverText(said["error"]), "password or key is required.") {
+	if said, failed := w.tool(access, win, "sign_in_create", map[string]any{"device": "switch", "user": "admin"}); !failed || !strings.Contains(serverText(said["error"]), "password or key is required.") {
 		t.Fatalf("no password: %v", said)
 	}
 	go func() {
-		said, _ := w.tool(access, win, "jump_device_sign_in_create", map[string]any{"device": "switch", "user": "admin", "password": "hunter2"})
+		said, _ := w.tool(access, win, "sign_in_create", map[string]any{"device": "switch", "user": "admin", "password": "hunter2"})
 		done <- said
 	}()
 	ask := d.next("agent.ask")
-	if p := ask.Params["params"].(map[string]any); ask.Params["method"] != "jump_device.sign_in" || ask.Params["channel_id"] != open.Params["channel_id"] || p["user"] != "admin" || p["password"] != "hunter2" {
+	if p := ask.Params["params"].(map[string]any); ask.Params["method"] != "sign_in.create" || ask.Params["channel_id"] != open.Params["channel_id"] || p["user"] != "admin" || p["password"] != "hunter2" {
 		t.Fatalf("asked %v", ask.Params)
 	}
 	d.say(map[string]any{"jsonrpc": "2.0", "id": *ask.ID, "result": map[string]any{"signed_in": true}})
@@ -483,7 +483,7 @@ func TestAnAgentOnAJumpDevice(t *testing.T) {
 		done <- said
 	}()
 	ask = d.next("agent.ask")
-	if ask.Params["method"] != "session.type" || ask.Params["channel_id"] != open.Params["channel_id"] {
+	if ask.Params["method"] != "terminal.type" || ask.Params["channel_id"] != open.Params["channel_id"] {
 		t.Fatalf("asked %v", ask.Params)
 	}
 	d.say(map[string]any{"jsonrpc": "2.0", "id": *ask.ID, "result": map[string]any{"typed": true}})
@@ -538,5 +538,34 @@ func TestAConnectOutlastsItsCaller(t *testing.T) {
 	form(w, "", "/api/mcp/oauth/revoke", url.Values{"token": {access}})
 	if c := d.next("channel.close"); c.Params["channel_id"] != open.Params["channel_id"] {
 		t.Fatalf("the Device was told %+v", c)
+	}
+}
+
+// devices_create, devices_install_create and members_sessions_delete are their
+// routes: what each answers is what the route answers, and each change is on
+// the trail.
+func TestToolsForTheirRoutes(t *testing.T) {
+	w := newWorld(t)
+	_, token := w.signIn("devices:read settings:manage")
+	access := token["access_token"].(string)
+	win := w.window(access)
+
+	if said, failed := w.tool(access, win, "devices_create", map[string]any{"name": "x", "jump_server_id": "mch_none", "address": "10.0.0.5", "protocol": "gopher"}); !failed || said["error"] != "protocol must be one of ssh, web or rdp." {
+		t.Fatalf("devices_create: %v", said)
+	}
+	if said, failed := w.tool(access, win, "devices_install_create", map[string]any{"device": "no-such-device"}); !failed || said["error"] != "Device not found." {
+		t.Fatalf("devices_install_create: %v", said)
+	}
+
+	// The member signed in from a browser is signed out of it.
+	w.want(200, "", w.member, "GET", "/api/me", nil)
+	if said, failed := w.tool(access, win, "members_sessions_delete", map[string]any{"id": w.member}); failed {
+		t.Fatalf("members_sessions_delete: %v", said)
+	}
+	w.want(401, "", w.member, "GET", "/api/me", nil)
+	var payload string
+	w.db.QueryRow("SELECT payload FROM audit WHERE path LIKE '%/api/mcp' ORDER BY id DESC LIMIT 1").Scan(&payload)
+	if !strings.Contains(payload, `"tool":"members_sessions_delete"`) {
+		t.Fatalf("the trail keeps %q", payload)
 	}
 }

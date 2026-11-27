@@ -102,7 +102,7 @@
         const why=ready();if(why)throw new Error(why);
         if(!String(text||'').trim())throw new Error('text is required.');
         // A refusal is the Device's reply, and the tool's error.
-        await linkCall('chat.say',{text:String(text)});
+        await linkCall('chat.create',{text:String(text)});
         return {said:true};
       },{},['text']);
 

@@ -723,7 +723,7 @@ async function chatSend(){
   const said=box?box.value.trim():'';
   if(!said||!linkOpen())return;
   box.value='';CHAT_DRAFT='';
-  linkCall('chat.say',{text:said}).catch(e=>{CHAT_NOTE=e.message;render()});
+  linkCall('chat.create',{text:said}).catch(e=>{CHAT_NOTE=e.message;render()});
   // Nothing is drawn here: the Device records it and hands it back, so what
   // is on screen is what was actually kept rather than what was hoped.
 }
@@ -1415,12 +1415,12 @@ let SCREENS=[],SCREEN_SHOWING='',SCREENS_NOTE='',SCREEN_PICKING=null;
 const screensReady=()=>linkOpen()&&SCREEN_ON;
 function askScreens(){
   if(!screensReady())return;
-  linkCall('channel.screens').then(tookScreens,e=>{SCREENS_NOTE=e.message;render()});
+  linkCall('screens.list').then(tookScreens,e=>{SCREENS_NOTE=e.message;render()});
 }
 function pickScreen(id){
   if(!screensReady())return;
   SCREENS_NOTE='';SCREEN_PICKING=id;
-  linkCall('channel.screens',{chosen:id}).then(tookScreens,e=>{SCREENS_NOTE=e.message;SCREEN_PICKING=null;render()});
+  linkCall('screens.update',{chosen:id}).then(tookScreens,e=>{SCREENS_NOTE=e.message;SCREEN_PICKING=null;render()});
   render();
 }
 // The Device answering.
@@ -1549,12 +1549,12 @@ function elevateSaid(text,colour){
 function elevateDevice(){
   if(!linkOpen())return elevateSaid(linkWord(),'var(--warn)');
   if(!elevateWithCredentials()){
-    linkCall('device.elevate',{mode:'prompt'}).then(elevated,e=>elevateSaid(e.message,'var(--bad)'));
+    linkCall('elevation.create',{mode:'prompt'}).then(elevated,e=>elevateSaid(e.message,'var(--bad)'));
     return elevateSaid('');
   }
   const u=document.getElementById('elevUser'),p=document.getElementById('elevPass');
   const user=u?u.value.trim():'',pass=p?p.value:'';
-  linkCall('device.elevate',{mode:'credentials',username:user,password:pass}).then(elevated,e=>elevateSaid(e.message,'var(--bad)'));
+  linkCall('elevation.create',{mode:'credentials',username:user,password:pass}).then(elevated,e=>elevateSaid(e.message,'var(--bad)'));
   if(p)p.value='';
   elevateSaid('Elevating…');
 }
@@ -1603,8 +1603,8 @@ function copyFromScreen(){
 // The clipboard asked about or written, its reply handled with the rest of
 // what the Device says about the screen.
 function clipboardCall(params){
-  linkCall('channel.clipboard',params).then(q=>screenSaid('channel.clipboard',q),
-    e=>screenSaid('channel.clipboard',{reason:e.message}));
+  linkCall(params.text!=null?'clipboard.update':'clipboard.read',params).then(q=>screenSaid('clipboard',q),
+    e=>screenSaid('clipboard',{reason:e.message}));
 }
 
 // What the Device copied, on its way into this browser's clipboard.
@@ -2240,7 +2240,7 @@ function linkHeard(link,plain){
   if(method.startsWith('chat.'))return chatSaid(method,q);
   if(method.startsWith('files.'))return filesSaid(method,q);
   if(method.startsWith('session.'))return sessionSaid(method,q);
-  if(method==='channel.people')return peopleSaid(q);
+  if(method==='people.list')return peopleSaid(q);
   if(method==='device.elevated')return elevated();
   if(method.startsWith('audio.'))return soundSaid(method,q);
   if(method==='ask.waiting')return askWaiting(q);
@@ -2645,7 +2645,7 @@ function screenSaid(method,q){
     case 'channel.status':
       if(q.note)toolsSaid(q.note,'var(--warn)');
       return;
-    case 'channel.clipboard':
+    case 'clipboard':
       if(q.written)return pasteLanded();
       // The lock screen takes no paste, so the Device typed it instead.
       if(q.typed){PASTING=false;return toolsSaid('Typed.');}

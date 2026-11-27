@@ -153,8 +153,8 @@ func (x *target) elevationLinux() {
 			if c.ch.Elevate != "off" {
 				return fmt.Errorf("the channel opened with Elevate %q, wanted off", c.ch.Elevate)
 			}
-			if _, err := c.request("device.elevate", map[string]any{"mode": "prompt"}, 20*time.Second); err == nil {
-				return errors.New("device.elevate was let in on Linux")
+			if _, err := c.request("elevation.create", map[string]any{"mode": "prompt"}, 20*time.Second); err == nil {
+				return errors.New("elevation.create was let in on Linux")
 			}
 			return nil
 		})

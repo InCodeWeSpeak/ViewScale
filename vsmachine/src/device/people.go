@@ -100,7 +100,7 @@ func (d *Daemon) peopleChanged() {
 	list := wire.ChannelPeopleParams{People: d.people()}
 	for _, c := range d.chatChannels() {
 		if c.Keys != nil {
-			d.sayNow(c, "channel.people", list)
+			d.sayNow(c, "people.list", list)
 		}
 	}
 }

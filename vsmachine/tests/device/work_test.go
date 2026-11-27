@@ -202,8 +202,8 @@ func TestAgentTypesAndReads(t *testing.T) {
 		}
 		return answer
 	}
-	ask("session.type", wire.SessionTypeParams{Text: "echo agent-typed", Enter: true})
+	ask("terminal.type", wire.SessionTypeParams{Text: "echo agent-typed", Enter: true})
 	waitUntil(t, 20*time.Second, func() bool {
-		return strings.Count(ask("session.read", struct{}{}).(wire.SessionReadResult).Text, "agent-typed") >= 2
+		return strings.Count(ask("terminal.read", struct{}{}).(wire.SessionReadResult).Text, "agent-typed") >= 2
 	})
 }

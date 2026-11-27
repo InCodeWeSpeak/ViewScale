@@ -27,7 +27,7 @@ type method struct {
 	// channel is the method said on a channel, nil for none; jumpDevice is that
 	// a channel for a Jump Device may say it too. Anything else would be said
 	// to this computer, by somebody who was let onto something else.
-	channel   func(d *Daemon, c *Channel, m wire.ChannelMessage)
+	channel    func(d *Daemon, c *Channel, m wire.ChannelMessage)
 	jumpDevice bool
 	// ask is the method asked by an agent on its held channel, nil for none.
 	ask askMethod
@@ -45,16 +45,21 @@ func need(k wire.Kind) func(json.RawMessage) wire.Kind {
 // is held to the Policy where it is used.
 func needsNothing(json.RawMessage) wire.Kind { return "" }
 
-// chosenNeeds is the list of screens, which is seeing the screen; choosing one
-// changes the picture under everybody watching, so it is driving it.
-func chosenNeeds(params json.RawMessage) wire.Kind {
-	var p struct {
-		Chosen *string `json:"chosen"`
+// screens is the screens and the one shown, chosen first when one is.
+func (d *Daemon) screens(chosen *string) (any, error) {
+	screens, current, err := d.screen.Screens(chosen)
+	if err != nil {
+		return nil, err
 	}
-	if json.Unmarshal(params, &p) == nil && p.Chosen != nil && *p.Chosen != "" {
-		return wire.KindScreenControl
+	return wire.ChannelScreensParams{Screens: screens, Chosen: current}, nil
+}
+
+// chooseScreen is screens.update: the screen shown, for everybody watching.
+func (d *Daemon) chooseScreen(p wire.ScreensUpdateParams) (any, error) {
+	if p.Chosen == "" {
+		return nil, wire.RefusedBy(wire.Required("no_chosen", "chosen"))
 	}
-	return wire.KindScreenView
+	return d.screens(&p.Chosen)
 }
 
 // actionsNeed is driving the screen, for an agent's use of it with actions to
@@ -121,7 +126,7 @@ func methodTable() map[string]method {
 		// Talking to whoever is at the computer needs nothing beyond reaching the
 		// Device. The line itself reaches whoever said it as chat.said, as it
 		// reaches everybody.
-		"chat.say": {priority: priorityUse, needs: needsNothing,
+		"chat.create": {priority: priorityUse, needs: needsNothing,
 			channel: Call(func(d *Daemon, c *Channel, p wire.ChatSayParams) (any, error) {
 				if _, why := d.talk.Say(c.party, p.Text); why != nil {
 					return nil, wire.RefusedBy(why)
@@ -137,10 +142,10 @@ func methodTable() map[string]method {
 			})},
 		// What has been said here since the last read, kept for an agent's channel
 		// from the moment it opened, then cleared.
-		"chat.read": {needs: needsNothing, ask: func(d *Daemon, c *Channel, _ json.RawMessage) (any, error) {
+		"chat.list": {needs: needsNothing, ask: func(d *Daemon, c *Channel, _ json.RawMessage) (any, error) {
 			return map[string]any{"messages": d.talk.Read(c.party)}, nil
 		}},
-		"channel.people": {jumpDevice: true, needs: needsNothing, ask: func(d *Daemon, _ *Channel, _ json.RawMessage) (any, error) {
+		"people.list": {jumpDevice: true, needs: needsNothing, ask: func(d *Daemon, _ *Channel, _ json.RawMessage) (any, error) {
 			return wire.ChannelPeopleParams{People: d.people()}, nil
 		}},
 		// This computer's screen answers under the capture's lock, ahead of the
@@ -161,7 +166,7 @@ func methodTable() map[string]method {
 		// An agent's look at the screen, and its driving of it: one picture each.
 		// On a Web Jump Device it is its page; on an RDP one its desktop, once
 		// somebody signed in to it.
-		"screen.view": {jumpDevice: true, needs: need(wire.KindScreenView), ask: func(d *Daemon, c *Channel, _ json.RawMessage) (any, error) {
+		"screen.read": {jumpDevice: true, needs: need(wire.KindScreenView), ask: func(d *Daemon, c *Channel, _ json.RawMessage) (any, error) {
 			if c.JumpDevice != nil {
 				return d.lookJumpDevice(c, nil, 0)
 			}
@@ -180,36 +185,41 @@ func methodTable() map[string]method {
 		"screen.stop":    {priority: priorityUse, jumpDevice: true, needs: needsNothing, channel: func(d *Daemon, c *Channel, _ wire.ChannelMessage) { d.screen.Stop(c.seat) }},
 		// Input is held to the Policy where it is done (viewing).
 		"channel.input": {priority: priorityUse, jumpDevice: true, needs: needsNothing, channel: On(func(d *Daemon, c *Channel, p wire.ChannelInputParams) { d.screen.Input(c.seat, p.Events) })},
-		"channel.screens": {priority: priorityUse, needs: chosenNeeds,
-			channel: Call(func(d *Daemon, c *Channel, p wire.ChannelScreensParams) (any, error) {
-				var chosen *string
-				if p.Chosen != "" {
-					chosen = &p.Chosen
-				}
-				screens, current, err := d.screen.Screens(chosen)
-				if err != nil {
-					return nil, err
-				}
-				return wire.ChannelScreensParams{Screens: screens, Chosen: current}, nil
-			}),
-			ask: onAsk(func(d *Daemon, c *Channel, a wire.ScreensAsk) (any, error) {
-				screens, current, err := d.screen.Screens(a.Chosen)
-				if err != nil {
-					return nil, err
-				}
-				return map[string]any{"screens": screens, "chosen": current}, nil
-			})},
+		// The list of screens is seeing the screen; choosing one changes the
+		// picture under everybody watching, so it is driving it.
+		"screens.list": {priority: priorityUse, needs: need(wire.KindScreenView),
+			channel: Call(func(d *Daemon, c *Channel, _ struct{}) (any, error) { return d.screens(nil) }),
+			ask:     func(d *Daemon, c *Channel, _ json.RawMessage) (any, error) { return d.screens(nil) }},
+		"screens.update": {priority: priorityUse, needs: need(wire.KindScreenControl),
+			channel: Call(func(d *Daemon, c *Channel, p wire.ScreensUpdateParams) (any, error) { return d.chooseScreen(p) }),
+			ask:     onAsk(func(d *Daemon, c *Channel, p wire.ScreensUpdateParams) (any, error) { return d.chooseScreen(p) })},
 		// Copying and pasting are driving the screen, as Ctrl+C and a paste are on
 		// the page.
-		"channel.clipboard": {priority: priorityUse, jumpDevice: true, needs: need(wire.KindScreenControl),
-			channel: Call(func(d *Daemon, c *Channel, p wire.ChannelClipboardParams) (any, error) {
-				return d.screen.ChannelClipboard(c.seat, p)
+		"clipboard.read": {priority: priorityUse, jumpDevice: true, needs: need(wire.KindScreenControl),
+			channel: Call(func(d *Daemon, c *Channel, _ struct{}) (any, error) {
+				return d.screen.ChannelClipboard(c.seat, wire.ChannelClipboardParams{})
 			}),
-			ask: onAsk(func(d *Daemon, c *Channel, a wire.ClipboardAsk) (any, error) {
+			ask: func(d *Daemon, c *Channel, _ json.RawMessage) (any, error) {
 				if c.JumpDevice != nil {
-					return d.jumpDeviceClipboard(c, a.Text)
+					return d.jumpDeviceClipboard(c, nil)
 				}
-				return d.screen.AskClipboard(c.seat, a.Text)
+				return d.screen.AskClipboard(c.seat, nil)
+			}},
+		"clipboard.update": {priority: priorityUse, jumpDevice: true, needs: need(wire.KindScreenControl),
+			channel: Call(func(d *Daemon, c *Channel, p wire.ClipboardUpdateParams) (any, error) {
+				if p.Text == "" {
+					return nil, wire.RefusedBy(wire.Required("no_text", "text"))
+				}
+				return d.screen.ChannelClipboard(c.seat, wire.ChannelClipboardParams{Text: p.Text})
+			}),
+			ask: onAsk(func(d *Daemon, c *Channel, p wire.ClipboardUpdateParams) (any, error) {
+				if p.Text == "" {
+					return nil, wire.RefusedBy(wire.Required("no_text", "text"))
+				}
+				if c.JumpDevice != nil {
+					return d.jumpDeviceClipboard(c, &p.Text)
+				}
+				return d.screen.AskClipboard(c.seat, &p.Text)
 			})},
 		// The shared session: the Terminal, held to Commands on this Device and
 		// asked once for each audience on Prompt; a Jump Device's own, held to its
@@ -221,19 +231,19 @@ func methodTable() map[string]method {
 		// The Terminal everybody on this Device shares, as an agent uses it: typed
 		// into, and read as a person reads the screen. On an SSH Jump Device it is
 		// its login, once somebody signed in to it.
-		"session.type": {jumpDevice: true, needs: need(wire.KindCommands), ask: onAsk(func(d *Daemon, c *Channel, p wire.SessionTypeParams) (any, error) {
+		"terminal.type": {jumpDevice: true, needs: need(wire.KindCommands), ask: onAsk(func(d *Daemon, c *Channel, p wire.SessionTypeParams) (any, error) {
 			return d.terminal.Type(c.logWho(), c.JumpDevice, p)
 		})},
-		"session.read": {jumpDevice: true, needs: need(wire.KindCommands), ask: onAsk(func(d *Daemon, c *Channel, _ struct{}) (any, error) {
+		"terminal.read": {jumpDevice: true, needs: need(wire.KindCommands), ask: onAsk(func(d *Daemon, c *Channel, _ struct{}) (any, error) {
 			return d.terminal.Read(c.JumpDevice)
 		})},
 		// An agent signing in to an SSH or RDP Jump Device nobody is signed in
 		// to, held to the Jump Device's own level there.
-		"jump_device.sign_in": {jumpDevice: true, needs: needsNothing, ask: onAsk(func(d *Daemon, c *Channel, p wire.JumpDeviceSignInParams) (any, error) {
+		"sign_in.create": {jumpDevice: true, needs: needsNothing, ask: onAsk(func(d *Daemon, c *Channel, p wire.JumpDeviceSignInParams) (any, error) {
 			return d.terminal.SignIn(c.logWho(), c.JumpDevice, c.Audience, p)
 		})},
 		// Elevating is held to the Policy where it is done (elevate).
-		"device.elevate": {priority: priorityUse, needs: needsNothing,
+		"elevation.create": {priority: priorityUse, needs: needsNothing,
 			channel: CallLater(func(d *Daemon, c *Channel, p wire.DeviceElevateParams, reply wire.Reply) {
 				d.elevate.Asked(c.elevateCaller(), p, reply)
 			}),
@@ -242,7 +252,7 @@ func methodTable() map[string]method {
 			})},
 		// The session ends a moment after the answer leaves, since it takes this
 		// process with it: ended at once, it closed the channel under the answer.
-		"device.unelevate": {priority: priorityUse, needs: needsNothing,
+		"elevation.delete": {priority: priorityUse, needs: needsNothing,
 			channel: Call(func(d *Daemon, c *Channel, _ struct{}) (any, error) {
 				return nil, d.elevate.End(c.elevateCaller(), time.Second)
 			}),

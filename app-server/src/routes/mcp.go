@@ -826,7 +826,7 @@ var toolOrder = []*tool{
 	// Working on the held Device: each is one ask on its channel.
 	{
 		name: "terminal_type",
-		desc: "session.type: text, then key, into the Device's one shared shell. Answers at once; terminal_read shows the result. key: ctrl+a to ctrl+z (ctrl+c interrupts, ctrl+d ends input), esc, tab, enter, backspace, delete, up, down, left, right, home, end, pageup, pagedown.",
+		desc: "terminal.type: text, then key, into the Device's one shared shell. Answers at once; terminal_read shows the result. key: ctrl+a to ctrl+z (ctrl+c interrupts, ctrl+d ends input), esc, tab, enter, backspace, delete, up, down, left, right, home, end, pageup, pagedown.",
 		args: []arg{deviceArg, s("text", "text, at most 8 KB."),
 			s("key", "A named key pressed after text."),
 			b("enter", "Return after text and key. Default true without key, false with it.")},
@@ -849,14 +849,14 @@ var toolOrder = []*tool{
 			if v, ok := a["enter"].(bool); ok {
 				enter = v
 			}
-			return t.ask(m, "session.type", map[string]any{"text": text, "key": key, "enter": enter})
+			return t.ask(m, "terminal.type", map[string]any{"text": text, "key": key, "enter": enter})
 		},
 	},
 	// A Jump Device's own sign-in, which an agent sends in the clear: it has no
 	// key to seal it with. Used once and kept nowhere, as a person's is.
 	{
-		name: "jump_device_sign_in_create",
-		desc: "jump_device.sign_in: signs in to an SSH or RDP Jump Device nobody is signed in to. The login is then shared, as a person's is, until session reset. user, then password or key. Not stored; it passes the app server unsealed.",
+		name: "sign_in_create",
+		desc: "sign_in.create: signs in to an SSH or RDP Jump Device nobody is signed in to. The login is then shared, as a person's is, until session reset. user, then password or key. Not stored; it passes the app server unsealed.",
 		args: []arg{deviceArg, must("user", "user, DOMAIN\\user or user@domain."),
 			s("password", "password."), s("key", "SSH private key, PEM. SSH only.")},
 		scope: "devices:run",
@@ -877,23 +877,23 @@ var toolOrder = []*tool{
 			if password == "" && key == "" {
 				return nil, common.Required("password or key")
 			}
-			return t.ask(m, "jump_device.sign_in", map[string]any{"user": user, "password": password, "key": key})
+			return t.ask(m, "sign_in.create", map[string]any{"user": user, "password": password, "key": key})
 		},
 	},
 	{
 		name:  "terminal_read",
-		desc:  "session.read: the Shell's screen as text.",
+		desc:  "terminal.read: the Shell's screen as text.",
 		args:  []arg{deviceArg},
 		held:  true,
 		reads: true,
-		run:   askHeld("commands", "session.read"),
+		run:   askHeld("commands", "terminal.read"),
 	},
 	{
 		name: "screen_read",
-		desc: "screen.view: the whole screen at its own size, image/jpeg.",
+		desc: "screen.read: the whole screen at its own size, image/jpeg.",
 		args: []arg{deviceArg},
 		held: true,
-		run:  askHeld("view", "screen.view"),
+		run:  askHeld("view", "screen.read"),
 	},
 	{
 		name: "screen_use",
@@ -921,15 +921,15 @@ var toolOrder = []*tool{
 	},
 	{
 		name:  "screens_list",
-		desc:  "channel.screens: the Device's screens and the one shown.",
+		desc:  "screens.list: the Device's screens and the one shown.",
 		args:  []arg{deviceArg},
 		scope: "devices:read",
 		held:  true,
-		run:   askHeld("view", "channel.screens"),
+		run:   askHeld("view", "screens.list"),
 	},
 	{
 		name: "screens_update",
-		desc: "channel.screens {chosen}: the screen shown, for everybody watching.",
+		desc: "screens.update: the screen shown, for everybody watching.",
 		args: []arg{deviceArg, must("chosen", "A screen id from screens_list; empty for every screen together.")},
 		// Choosing changes the picture under everybody watching, so it is
 		// driving the screen.
@@ -939,21 +939,21 @@ var toolOrder = []*tool{
 			if err := t.agentMay(m, "control"); err != nil {
 				return nil, err
 			}
-			return t.ask(m, "channel.screens", map[string]any{"chosen": a["chosen"]})
+			return t.ask(m, "screens.update", map[string]any{"chosen": a["chosen"]})
 		},
 	},
 	{
 		name: "clipboard_read",
-		desc: "channel.clipboard: the Device's clipboard text.",
+		desc: "clipboard.read: the Device's clipboard text.",
 		args: []arg{deviceArg},
 		// Copying and pasting are driving the screen, as they are on the page.
 		scope: "devices:run",
 		held:  true,
-		run:   askHeld("control", "channel.clipboard"),
+		run:   askHeld("control", "clipboard.read"),
 	},
 	{
 		name:  "clipboard_update",
-		desc:  "channel.clipboard {text}: text on the Device's clipboard.",
+		desc:  "clipboard.update: text on the Device's clipboard.",
 		args:  []arg{deviceArg, must("text", "text, at most 64 KiB.")},
 		scope: "devices:run",
 		held:  true,
@@ -964,22 +964,22 @@ var toolOrder = []*tool{
 			if common.Length(mcpText(a["text"])) > 64<<10 {
 				return nil, common.Exceeds("text", "64 KiB")
 			}
-			return t.ask(m, "channel.clipboard", map[string]any{"text": a["text"]})
+			return t.ask(m, "clipboard.update", map[string]any{"text": a["text"]})
 		},
 	},
 	{
 		name:  "chat_list",
-		desc:  "chat.read: the Device's chat since the last read.",
+		desc:  "chat.list: the Device's chat since the last read.",
 		args:  []arg{deviceArg},
 		held:  true,
 		reads: true,
 		run: func(t *turn, _ Args, m *common.Row) (any, error) {
-			return t.ask(m, "chat.read", map[string]any{})
+			return t.ask(m, "chat.list", map[string]any{})
 		},
 	},
 	{
 		name:   "chat_create",
-		desc:   "chat.say: a line in the Device's chat. Answers the message as the Device kept it.",
+		desc:   "chat.create: a line in the Device's chat. Answers the message as the Device kept it.",
 		args:   []arg{deviceArg, must("text", "text, at most 8 KB.")},
 		held:   true,
 		writes: true,
@@ -987,21 +987,21 @@ var toolOrder = []*tool{
 			if common.Length(mcpText(a["text"])) > lineMost {
 				return nil, common.Exceeds("text", "8 KB")
 			}
-			return t.ask(m, "chat.say", map[string]any{"text": a["text"]})
+			return t.ask(m, "chat.create", map[string]any{"text": a["text"]})
 		},
 	},
 	{
 		name: "people_list",
-		desc: "channel.people: the channels on the Device, each with its account and client.",
+		desc: "people.list: the channels on the Device, each with its account and client.",
 		args: []arg{deviceArg},
 		held: true,
 		run: func(t *turn, _ Args, m *common.Row) (any, error) {
-			return t.ask(m, "channel.people", map[string]any{})
+			return t.ask(m, "people.list", map[string]any{})
 		},
 	},
 	{
 		name: "elevation_create",
-		desc: "device.elevate: the Device as administrator for the session, by the Policy's agent_elevate. Answers elevated, or status while the prompt waits.",
+		desc: "elevation.create: the Device as administrator for the session, by the Policy's agent_elevate. Answers elevated, or status while the prompt waits.",
 		args: []arg{
 			deviceArg,
 			s("mode", "prompt (asked at the computer, agent_elevate prompt or allow) or credentials (agent_elevate allow). Default prompt."),
@@ -1014,7 +1014,7 @@ var toolOrder = []*tool{
 	},
 	{
 		name:  "elevation_delete",
-		desc:  "device.unelevate: ends the elevated session. The Device is archived and its service removed.",
+		desc:  "elevation.delete: ends the elevated session. The Device is archived and its service removed.",
 		args:  []arg{deviceArg},
 		scope: "devices:run",
 		held:  true,
@@ -1022,7 +1022,7 @@ var toolOrder = []*tool{
 			if err := t.agentMay(m, "elevate"); err != nil {
 				return nil, err
 			}
-			if _, err := t.ask(m, "device.unelevate", map[string]any{}); err != nil {
+			if _, err := t.ask(m, "elevation.delete", map[string]any{}); err != nil {
 				return nil, err
 			}
 			return map[string]any{"elevated": false}, nil
@@ -1032,6 +1032,10 @@ var toolOrder = []*tool{
 	withRows(listOf("devices_list", "/devices", "GET /api/devices: the Devices you reach, without person_notes, which are people's.", "",
 		s("id", "One Device."), b("installed", "installed."), s("segment_id", "segment_id."), s("policy_id", "policy_id."),
 		s("group_id", "group_id."), s("os", "os."), s("archived_at", "Empty: not archived.")), "devices", func(row Args) { delete(row, "person_notes") }),
+	createOf("devices_create", "/devices", "POST /api/devices: a Jump Device, reached through jump_server_id with nothing installed on it. Power User and up.", "settings:manage",
+		s("name", "name."), s("jump_server_id", "jump_server_id: an installed Device whose Policy's jump_server is not off."),
+		s("address", "address."), s("protocol", "ssh, web or rdp."), n("port", "port. Default 22, 443 or 3389 by protocol."),
+		s("policy_id", "policy_id; default the Policy of jump_server_id.")),
 	{
 		name: "devices_update",
 		desc: "PATCH /api/devices/:id. A personal Device stays out of every Segment; owner_id is never changed.",
@@ -1063,6 +1067,16 @@ var toolOrder = []*tool{
 			// The route asks for the name typed back; naming the Device is that
 			// here.
 			return t.via(http.MethodDelete, "/devices/"+seg(id), Args{"confirm": name})
+		},
+	},
+	{
+		name:  "devices_install_create",
+		desc:  "POST /api/devices/:id/install: a session installed, on segment_id and policy_id, each left out keeping the session's own, or personal true in place of segment_id.",
+		args:  []arg{deviceArg, s("segment_id", "segment_id."), s("policy_id", "policy_id; below Admin, one you are given."), b("personal", "true: your own Device, in no Segment.")},
+		scope: "settings:manage",
+		run: func(t *turn, a Args, m *common.Row) (any, error) {
+			id, _ := m.String("id")
+			return t.via(http.MethodPost, "/devices/"+seg(id)+"/install", mcpOnly(a, []string{"segment_id", "policy_id", "personal"}))
 		},
 	},
 	listOf("groups_list", "/groups", "GET /api/groups.", "", s("id", "One Group.")),
@@ -1103,6 +1117,15 @@ var toolOrder = []*tool{
 		run:   membersUpdate,
 	},
 	deleteOf("members_delete", "/members", "DELETE /api/members/:id: the account and everything it was given.", "settings:manage"),
+	{
+		name:  "members_sessions_delete",
+		desc:  "DELETE /api/members/:id/sessions: every browser and agent Session the member holds, not their API keys. Nobody but the owner signs the owner out.",
+		args:  []arg{idArg},
+		scope: "settings:manage",
+		run: func(t *turn, a Args, _ *common.Row) (any, error) {
+			return t.via(http.MethodDelete, "/members/"+seg(mcpText(a["id"]))+"/sessions", Args{})
+		},
+	},
 	updateOf("instructions_update", "/instructions", "PATCH /api/instructions/:id. id is settings or a Segment, Policy, Group or Device id; empty clears.", "settings:manage",
 		s("person_instruction", "person_instruction, at most 1000."), s("agent_instruction", "agent_instruction, at most 1000.")),
 	listOf("settings_list", "/settings", "GET /api/settings: { key, value } a panel.", "", s("key", "One key.")),
@@ -1180,10 +1203,11 @@ func init() {
 // changes a record through the web app's routes. Connecting is recorded by
 // the connect gate, as every channel opened is.
 func recordedTool(name string) bool {
-	resource, verb, _ := strings.Cut(name, "_")
-	if name == "join_codes_create" || name == "join_codes_delete" {
-		resource, verb = "join_codes", strings.TrimPrefix(name, "join_codes_")
+	resource, _, _ := strings.Cut(name, "_")
+	if strings.HasPrefix(name, "join_codes_") {
+		resource = "join_codes"
 	}
+	verb := name[strings.LastIndex(name, "_")+1:]
 	switch resource {
 	case "devices", "groups", "segments", "policies", "members", "instructions", "settings", "sessions", "join_codes":
 		return verb == "create" || verb == "update" || verb == "delete"
@@ -1290,7 +1314,7 @@ func connectTool(t *turn, a Args, _ *common.Row) (any, error) {
 	return map[string]any{"device_id": id, "name": name, "connected": true}, nil
 }
 
-// elevationCreate is device.elevate. Checked here first, in the Device's own
+// elevationCreate is elevation.create. Checked here first, in the Device's own
 // words, so a password is not sent to a Device that would refuse it. The
 // Device checks again.
 func elevationCreate(t *turn, a Args, m *common.Row) (any, error) {
@@ -1316,7 +1340,7 @@ func elevationCreate(t *turn, a Args, m *common.Row) (any, error) {
 		// argument names, and nothing here writes or answers it.
 		asked["username"], asked["password"] = user, pass
 	}
-	r, err := t.ask(m, "device.elevate", asked)
+	r, err := t.ask(m, "elevation.create", asked)
 	if err != nil {
 		return nil, err
 	}

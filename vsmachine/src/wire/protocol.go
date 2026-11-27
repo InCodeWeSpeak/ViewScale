@@ -127,7 +127,7 @@ type SessionClosedParams struct {
 	Why
 }
 
-// session.type, an agent's: what it types into the Terminal, a named key
+// terminal.type, an agent's: what it types into the Terminal, a named key
 // pressed after it (ctrl+c, esc, up and the rest the terminal package names),
 // and whether Return is pressed after both. A key is how a control character
 // arrives: a tool call cannot carry one in text.
@@ -137,7 +137,7 @@ type SessionTypeParams struct {
 	Enter bool   `json:"enter"`
 }
 
-// jump_device.sign_in: an agent signing in to an SSH or RDP Jump Device nobody
+// sign_in.create: an agent signing in to an SSH or RDP Jump Device nobody
 // is signed in to, as user with a password or a key. An agent holds no key to
 // seal it with, so it arrives through the app server in the clear, and is
 // used once and kept nowhere, as a person's is.
@@ -147,7 +147,7 @@ type JumpDeviceSignInParams struct {
 	Key      string `json:"key,omitempty"`
 }
 
-// session.read answered: what the Terminal shows, as text.
+// terminal.read answered: what the Terminal shows, as text.
 type SessionReadResult struct {
 	Text string `json:"text"`
 }
@@ -352,7 +352,7 @@ type PersonOn struct {
 	Client string `json:"client"`
 }
 
-// channel.people: everybody with a channel open here, one entry a channel.
+// people.list: everybody with a channel open here, one entry a channel.
 type ChannelPeopleParams struct {
 	People []PersonOn `json:"people"`
 }
@@ -384,7 +384,7 @@ type SoundStoppedParams struct {
 	Final bool `json:"final,omitempty"`
 }
 
-// device.elevate answered: administrator rights given. Also device.elevated,
+// elevation.create answered: administrator rights given. Also device.elevated,
 // pushed to a client that arrives at an elevated session, so it shows it and
 // offers to end it.
 type DeviceElevatedParams struct {
@@ -392,7 +392,7 @@ type DeviceElevatedParams struct {
 	Session bool `json:"session,omitempty"`
 }
 
-// device.elevate: a person or an agent asking to raise this Device to
+// elevation.create: a person or an agent asking to raise this Device to
 // administrator for the session. Mode is "prompt" (a UAC prompt at the
 // computer) or "credentials" (an administrator's own name and password, used
 // once). The name and password travel inside a person's sealed channel, or in
@@ -422,14 +422,14 @@ type SayAsk struct {
 	Text string `json:"text"`
 }
 
-// Asked with chosen, that screen is captured instead.
-type ScreensAsk struct {
-	Chosen *string `json:"chosen"`
+// screens.update: the screen shown.
+type ScreensUpdateParams struct {
+	Chosen string `json:"chosen"`
 }
 
-// Asked with text, it goes on the clipboard.
-type ClipboardAsk struct {
-	Text *string `json:"text"`
+// clipboard.update: text on the clipboard.
+type ClipboardUpdateParams struct {
+	Text string `json:"text"`
 }
 
 // What the client may use now, so it can show what is there: each setting's
@@ -609,7 +609,7 @@ type InputRefusedParams struct {
 	Why
 }
 
-// channel.screens: asked with chosen, that screen is captured; answered, which
+// screens.list and screens.update: with chosen, that screen is captured; answered, which
 // screens this Device has and which one is being sent.
 type ChannelScreensParams struct {
 	Screens []ScreenInfo `json:"screens,omitempty"`
@@ -623,7 +623,7 @@ type ChannelSizeParams struct {
 	Height int `json:"height"`
 }
 
-// channel.clipboard: asked with text, that goes on this computer's clipboard;
+// clipboard.read and clipboard.update: with text, that goes on this computer's clipboard;
 // asked without, it is answered with what is on it.
 type ChannelClipboardParams struct {
 	Text string `json:"text,omitempty"`
@@ -706,7 +706,7 @@ type CandidateParams struct {
 	Candidate string `json:"candidate"`
 }
 
-// ---- chat ---- chat.say is a line said; it comes back as chat.said, as it
+// ---- chat ---- chat.create is a line said; it comes back as chat.said, as it
 // reaches everybody.
 type ChatSayParams struct {
 	Text string `json:"text,omitempty"`

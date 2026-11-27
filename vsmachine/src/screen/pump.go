@@ -558,7 +558,7 @@ func (s *Screens) Pick(chosen string) error {
 	// Everybody watching, not only whoever asked: the picture just changed shape
 	// under all of them.
 	for _, v := range s.viewers() {
-		v.client.SayNow("channel.screens", wire.ChannelScreensParams{Screens: s.desktop.Screens(), Chosen: ChosenScreen()})
+		v.client.SayNow("screens.list", wire.ChannelScreensParams{Screens: s.desktop.Screens(), Chosen: ChosenScreen()})
 	}
 	return nil
 }

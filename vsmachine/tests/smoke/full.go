@@ -401,7 +401,7 @@ func (x *target) screen() {
 
 	x.check(group, "several monitors", []string{"device", "desktop"}, func() error {
 		return x.open(func(c *channel) error {
-			got, err := c.request("channel.screens", map[string]any{}, 15*time.Second)
+			got, err := c.request("screens.list", map[string]any{}, 15*time.Second)
 			if err != nil {
 				return err
 			}
@@ -425,7 +425,11 @@ func (x *target) clipboard() {
 		}
 		return x.open(func(c *channel) error {
 			ask := func(params map[string]any) (map[string]any, error) {
-				return c.request("channel.clipboard", params, 15*time.Second)
+				method := "clipboard.read"
+				if _, ok := params["text"]; ok {
+					method = "clipboard.update"
+				}
+				return c.request(method, params, 15*time.Second)
 			}
 			before, _ := ask(map[string]any{})
 			mark := "smoke clipboard " + lower(8)
@@ -472,17 +476,17 @@ func (x *target) elevation() {
 					return skip("an elevated session, not an install: ending it would archive the Device")
 				}
 			}
-			_, err := c.request("device.elevate", map[string]any{"mode": "prompt"}, 20*time.Second)
+			_, err := c.request("elevation.create", map[string]any{"mode": "prompt"}, 20*time.Second)
 			want := "Session is already elevated."
 			if level == "off" {
 				want = "Not allowed by Policy: person_elevate is off."
 			}
 			if err == nil || err.Error() != want {
-				return fmt.Errorf("device.elevate answered %v, wanted %q", err, want)
+				return fmt.Errorf("elevation.create answered %v, wanted %q", err, want)
 			}
-			_, err = c.request("device.unelevate", map[string]any{}, 20*time.Second)
+			_, err = c.request("elevation.delete", map[string]any{}, 20*time.Second)
 			if err == nil || err.Error() != "Session is not elevated." {
-				return fmt.Errorf("device.unelevate answered %v, wanted %q", err, "Session is not elevated.")
+				return fmt.Errorf("elevation.delete answered %v, wanted %q", err, "Session is not elevated.")
 			}
 			return nil
 		})

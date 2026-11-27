@@ -429,7 +429,7 @@ func (t *Terminal) terminalOf(r *wire.JumpDevice) (*Hub, error) {
 
 // ErrSignInFirst is an agent's call on a Jump Device nobody is signed in to:
 // it names the tool that signs in.
-var ErrSignInFirst = wire.RefusedBy(wire.Required(wire.CodeSignIn, "jump_device_sign_in_create"))
+var ErrSignInFirst = wire.RefusedBy(wire.Required(wire.CodeSignIn, "sign_in_create"))
 
 // Desktop is what an agent's channel looks at and drives on its Jump Device,
 // and the session whose last picture it is: an RDP desktop once somebody

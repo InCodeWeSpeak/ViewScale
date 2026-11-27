@@ -422,14 +422,14 @@ func (x *target) consoleStates() {
 					return fmt.Errorf("no picture of the UAC prompt: %v", err)
 				}
 				mark := "smoke" + lower(6)
-				got, err := c.request("channel.clipboard", map[string]any{"text": mark}, 20*time.Second)
+				got, err := c.request("clipboard.update", map[string]any{"text": mark}, 20*time.Second)
 				// Answered, the prompt is let go: Escape is No.
 				c.input(map[string]any{"type": "key", "key": "ctrl+a"}, map[string]any{"type": "key", "key": "backspace"}, map[string]any{"type": "key", "key": "escape"})
 				if err != nil {
-					return fmt.Errorf("channel.clipboard on the UAC prompt: %v", err)
+					return fmt.Errorf("clipboard.update on the UAC prompt: %v", err)
 				}
 				if got["typed"] != true {
-					return fmt.Errorf("channel.clipboard on the UAC prompt answered %v, wanted typed", got)
+					return fmt.Errorf("clipboard.update on the UAC prompt answered %v, wanted typed", got)
 				}
 				return nil
 			})
@@ -497,7 +497,7 @@ func (x *target) signOutAndIn(afterLogout, loginScreen, clipboard string) {
 				return waylandLimit(err)
 			}
 			mark := "smoke" + lower(6)
-			got, err := c.request("channel.clipboard", map[string]any{"text": mark}, 20*time.Second)
+			got, err := c.request("clipboard.update", map[string]any{"text": mark}, 20*time.Second)
 			if err != nil {
 				return fmt.Errorf("writing: %v", err)
 			}
@@ -509,7 +509,7 @@ func (x *target) signOutAndIn(afterLogout, loginScreen, clipboard string) {
 			if got["written"] != true {
 				return fmt.Errorf("writing answered %v", got)
 			}
-			read, err := c.request("channel.clipboard", map[string]any{}, 20*time.Second)
+			read, err := c.request("clipboard.read", map[string]any{}, 20*time.Second)
 			if err != nil {
 				return fmt.Errorf("reading back: %v", err)
 			}

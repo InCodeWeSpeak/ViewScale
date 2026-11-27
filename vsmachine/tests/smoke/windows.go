@@ -204,7 +204,7 @@ func (x *target) windowsScreens() {
 		// says it was.
 		var answered error
 		err = ts.open(func(c *channel) error {
-			got, err := c.request("device.elevate", map[string]any{"mode": "credentials", "username": a.Name, "password": secretOf(a.PasswordEnv)}, 90*time.Second)
+			got, err := c.request("elevation.create", map[string]any{"mode": "credentials", "username": a.Name, "password": secretOf(a.PasswordEnv)}, 90*time.Second)
 			if err != nil && strings.HasPrefix(err.Error(), "closed") {
 				answered = err
 				return nil
@@ -213,7 +213,7 @@ func (x *target) windowsScreens() {
 				return err
 			}
 			if got["active"] != true {
-				return fmt.Errorf("device.elevate answered %v", got)
+				return fmt.Errorf("elevation.create answered %v", got)
 			}
 			return nil
 		})
@@ -238,7 +238,7 @@ func (x *target) windowsScreens() {
 			return nil
 		})
 		if err == nil && answered != nil {
-			return note(fmt.Sprintf("elevated, but device.elevate's answer was lost: %v", answered))
+			return note(fmt.Sprintf("elevated, but elevation.create's answer was lost: %v", answered))
 		}
 		return err
 	})
@@ -278,7 +278,7 @@ func (x *target) windowsScreens() {
 			return skip("no elevated session")
 		}
 		if err := ts.open(func(c *channel) error {
-			_, err := c.request("device.unelevate", map[string]any{}, 20*time.Second)
+			_, err := c.request("elevation.delete", map[string]any{}, 20*time.Second)
 			return err
 		}); err != nil {
 			return err
@@ -291,7 +291,7 @@ func (x *target) windowsScreens() {
 				return nil
 			}
 			if time.Now().After(deadline) {
-				return fmt.Errorf("2m after device.unelevate: service %q, program folder %v, data %v", state, program, data)
+				return fmt.Errorf("2m after elevation.delete: service %q, program folder %v, data %v", state, program, data)
 			}
 		}
 	})
