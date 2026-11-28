@@ -4,7 +4,6 @@
 package routes
 
 import (
-	"context"
 	"database/sql"
 	"net/http"
 	"slices"
@@ -176,20 +175,14 @@ func (p *Policies) policies(w http.ResponseWriter, r *http.Request) error {
 		return common.Empty(w)
 
 	case http.MethodDelete:
-		for _, b := range []struct {
-			held func(context.Context, *sql.DB, string) (bool, error)
-			why  string
-		}{
-			{data.PoliciesAnyDevices, "Devices"},
-			{data.PoliciesNamedByJoinCodes, "join codes"},
-		} {
-			in, err := b.held(ctx, p.DB, id)
-			if err != nil {
-				return err
-			}
-			if in {
-				return common.InUse("Policy", b.why)
-			}
+		// Refused while any Device holds it. The join codes naming it go
+		// with it.
+		in, err := data.PoliciesAnyDevices(ctx, p.DB, id)
+		if err != nil {
+			return err
+		}
+		if in {
+			return common.InUse("Policy", "Devices")
 		}
 		if err := data.PoliciesDelete(ctx, p.DB, id); err != nil {
 			return err

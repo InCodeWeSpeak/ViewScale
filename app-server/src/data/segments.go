@@ -104,7 +104,3 @@ func SegmentsHoldDevices(ctx context.Context, db *sql.DB, id string) (bool, erro
 	return common.Exists(ctx, db, "SELECT 1 FROM devices WHERE segment_id=? LIMIT 1", id)
 }
 
-// SegmentsNamedByJoinCodes is whether any join code names the Segment.
-func SegmentsNamedByJoinCodes(ctx context.Context, db *sql.DB, id string) (bool, error) {
-	return common.Exists(ctx, db, "SELECT 1 FROM join_codes WHERE segment_id=? LIMIT 1", id)
-}

@@ -23,19 +23,12 @@ func (rt *Records) Register(handle common.Handle) {
 	segments := rt.named(named{
 		store: data.SegmentsTable, thing: "Segment", prefix: "seg",
 		write: common.Admin, narrow: true,
-		// Refused while any Device or code is in it: a Device has to belong
-		// to a Segment, because somebody has to be able to reach it.
+		// Refused while any Device is in it: a Device has to belong to a
+		// Segment, because somebody has to be able to reach it. The join codes
+		// seating Devices in it go with it.
 		blockDelete: func(ctx context.Context, c *common.Caller, id string) (string, error) {
-			for _, b := range []struct {
-				held func(context.Context, *sql.DB, string) (bool, error)
-				why  string
-			}{
-				{data.SegmentsHoldDevices, "Devices"},
-				{data.SegmentsNamedByJoinCodes, "join codes"},
-			} {
-				if in, err := b.held(ctx, rt.DB, id); err != nil || in {
-					return b.why, err
-				}
+			if in, err := data.SegmentsHoldDevices(ctx, rt.DB, id); err != nil || in {
+				return "Devices", err
 			}
 			return "", nil
 		},

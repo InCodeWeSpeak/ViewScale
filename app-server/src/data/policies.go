@@ -71,11 +71,6 @@ func PoliciesAnyDevices(ctx context.Context, db *sql.DB, id string) (bool, error
 	return common.Exists(ctx, db, "SELECT 1 FROM devices WHERE policy_id=? LIMIT 1", id)
 }
 
-// PoliciesNamedByJoinCodes is whether any join code names the Policy.
-func PoliciesNamedByJoinCodes(ctx context.Context, db *sql.DB, id string) (bool, error) {
-	return common.Exists(ctx, db, "SELECT 1 FROM join_codes WHERE policy_id=? LIMIT 1", id)
-}
-
 // PoliciesDelete deletes a Policy.
 func PoliciesDelete(ctx context.Context, db *sql.DB, id string) error {
 	_, err := db.ExecContext(ctx, "DELETE FROM policies WHERE id=?", id)

@@ -121,7 +121,7 @@ const DOCS=[
 <p class="perm">Every role but <b>Limited</b> can make, change and delete Groups. Only <b>Power Users</b> and above can write a Group's Instructions.</p>`],
   ['segments','Other Pages','Segments','segments',`
 <p>A Segment, with the Device's Policy, decides who can reach a Device. Every Device must be in a Segment. Members only see Devices whose Segment and Policy are both assigned to them on <a href="#docs/team"><b>Team</b></a>. A member with no Segments assigned sees no Device in one.</p>
-<p>A Segment has no Policy of its own: the join code names the Policy a Device gets, and moving a Device to another Segment keeps its Policy. A Segment cannot be deleted while it still holds a Device or a join code names it. The <b>Default Segment</b> made at first start is an ordinary Segment.</p>
+<p>A Segment has no Policy of its own: the join code names the Policy a Device gets, and moving a Device to another Segment keeps its Policy. A Segment cannot be deleted while it still holds a Device; the join codes naming it are deleted with it. The <b>Default Segment</b> made at first start is an ordinary Segment.</p>
 <p class="perm">Only <b>Owners</b> and <b>Admins</b> can make, change or delete Segments. <b>Owners</b> and <b>Admins</b> reach only the Segments assigned to them too, and can assign themselves any.</p>`],
   ['policy','Other Pages','Policy','policy',`
 <p>A Policy decides what can be done on a Device. Every Device has one Policy. It has separate rules for people and for agents, on the <b>People</b> and <b>Agents</b> tabs. A change reaches each online Device at once, and an offline one when it connects.</p>

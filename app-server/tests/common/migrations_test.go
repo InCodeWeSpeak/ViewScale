@@ -566,3 +566,65 @@ func TestWebJumpDevicesMigrations(t *testing.T) {
 		t.Errorf("%d Jump Devices left", n)
 	}
 }
+
+// 0034 keeps each join code and has it go with its Segment or its Policy:
+// deleting either deletes the codes naming it, and nothing else.
+func TestJoinCodesGoWithTheirSegmentAndPolicy(t *testing.T) {
+	ctx := context.Background()
+	db, err := common.OpenStore(ctx, filepath.Join(t.TempDir(), "codes.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`CREATE TABLE migrations(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE,
+		applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)`)
+	names, err := filepath.Glob(filepath.Join("..", "..", "src", "common", "migrations", "*.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range names {
+		name := filepath.Base(path)
+		if name >= "0034" {
+			break
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(body))
+		exec("INSERT INTO migrations (name) VALUES (?)", name)
+	}
+	exec(`INSERT INTO policies (id,name,updated_at) VALUES ('pol_a','A',1),('pol_b','B',1)`)
+	exec(`INSERT INTO segments (id,name,created_at,updated_at) VALUES ('seg_a','A',1,1),('seg_b','B',1,1)`)
+	exec(`INSERT INTO join_codes (code,label,segment_id,policy_id,kind,created_at,expires_at) VALUES
+		(100000001,'lab','seg_a','pol_a','permanent',1,1),(100000002,NULL,'seg_b','pol_b','permanent',1,1),
+		(100003,NULL,'seg_b','pol_a','temporary',1,9)`)
+	if done, err := common.Migrate(ctx, db); err != nil || len(done) == 0 || done[0] != "0034_join_codes_go_with_segment_and_policy.sql" {
+		t.Fatalf("applied %v: %v", done, err)
+	}
+	codes := func() string {
+		t.Helper()
+		var s string
+		if err := db.QueryRowContext(ctx, "SELECT COALESCE(GROUP_CONCAT(code||' '||COALESCE(label,'')||' '||segment_id||' '||policy_id||' '||kind||' '||expires_at, ','),'') FROM (SELECT * FROM join_codes ORDER BY code)").Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	if got := codes(); got != "100003  seg_b pol_a temporary 9,100000001 lab seg_a pol_a permanent 1,100000002  seg_b pol_b permanent 1" {
+		t.Fatalf("kept %q", got)
+	}
+	exec("DELETE FROM segments WHERE id='seg_a'")
+	if got := codes(); got != "100003  seg_b pol_a temporary 9,100000002  seg_b pol_b permanent 1" {
+		t.Fatalf("a Segment deleted left %q", got)
+	}
+	exec("DELETE FROM policies WHERE id='pol_a'")
+	if got := codes(); got != "100000002  seg_b pol_b permanent 1" {
+		t.Fatalf("a Policy deleted left %q", got)
+	}
+}
