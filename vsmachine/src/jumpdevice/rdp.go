@@ -26,7 +26,7 @@ import (
 // this binary. Like a Web Jump Device's page it is shown on the Screen: the
 // host's desktop is drawn here, rectangle by rectangle, and leaves as whole
 // pictures; the Screen's pointer and keys go back as RDP input. The connection
-// stays open with nobody on it; once Reset or the host closes it, the host
+// stays open with nobody on it; once Clear session or the host closes it, the host
 // still keeps its own session, open for the next to sign in.
 //
 // Known limits of the client: NLA is NTLM only, and the host's TLS

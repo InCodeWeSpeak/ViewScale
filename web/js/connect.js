@@ -542,6 +542,13 @@ const detailsTabs=()=>`<div class="tabs">${[['details','Details'],['metrics','Me
 // What a panel has beside its name.
 const panelHead=()=>CONNECT_OVERLAY==='files'?filesUpload():'';
 
+// Clear session is there while there is a session to clear: the Shell or an
+// SSH login once it shows, an RDP desktop once signed in to, and a page
+// whenever its Jump Device is reachable, so a page that will not draw can
+// still be cleared.
+const clearable=(n,slot,online,wall)=>online&&!wall&&n.status!=='archived'
+  &&(n.protocol==='web'||(n.protocol==='rdp'&&!RDP.form)||(slot&&SESSION.on));
+
 function page(n){
   const pol=devicePolicy(n);
   const wall=declined(n);
@@ -564,7 +571,7 @@ function page(n){
       ${GUEST?'':`<a class="btn icon" href="${consoleAt('devices')}" onclick="backToList(event)" aria-label="Back to Devices">${I.prev}</a>`}
       <div class="accname"><i class="dot ${online?'ok':''}"></i><b>${esc(n.name)}</b>${mode(n)}</div>
       <span id="screenstate" class="stat ${state}">${esc(sessioned?sessionLine():screenLine())}</span>
-      ${(slot&&SESSION.on)||(shownOnScreen(n)&&SCREEN_ON)?`<button class="btn" type="button" onclick="sessionReset()">Reset</button>`:''}
+      ${clearable(n,slot,online,wall)?`<button class="btn" type="button" onclick="sessionClear()">Clear session</button>`:''}
       ${slot&&sessionToggleShown()?`<button class="btn icon" type="button"
         aria-label="${SESSION.on||SESSION.asked?'Leave':'Join'}" onclick="sessionToggle()">${SESSION.on||SESSION.asked?I.pause:I.play}</button>`:''}
       ${!jumpDevice&&online&&pol.control!=='off'&&!wall?`<button id="ctrlbtn" type="button" class="btn ${CONTROL?'p':''}"
@@ -2602,8 +2609,8 @@ function screenSaid(method,q){
       if(!pageShown())askScreens();
       // Signed in: the desktop takes the form's place.
       if(RDP.form){RDP.form=false;RDP.note=''}
-      // A page's or remote desktop's Reset is in the top bar while it is
-      // open, and only a render draws the bar.
+      // A remote desktop's Clear session is in the top bar once signed in to,
+      // and only a render draws the bar.
       if(pageShown())return render();
       paintStatus();
       return;
@@ -2617,6 +2624,10 @@ function screenSaid(method,q){
       screenOff(false);SCREEN_PAUSED=true;
       const r=String(q.reason||'Stopped.');
       SCREEN_STOP=r.charAt(0).toUpperCase()+r.slice(1)+(/[.!?]$/.test(r)?'':'.');
+      // An RDP desktop that ended needs a sign-in to open again: the form,
+      // saying why. A page cleared opens again, new, as a browser does.
+      if(DEVICE&&DEVICE.protocol==='rdp')return rdpAsk(SCREEN_STOP);
+      if(DEVICE&&DEVICE.protocol==='web'&&q.code==='cleared'){SCREEN_PAUSED=false;SCREEN_STOP='';return screenStart()}
       render();
       return;
     }

@@ -540,8 +540,8 @@ func (s *webSession) Close() {
 	s.stop()
 }
 
-// stop ends the browser. Its profile stays, sign-ins and all, for the next
-// time the page is opened.
+// stop ends the browser. Its profile is deleted as the next browser starts,
+// or as vsmachine does.
 func (s *webSession) stop() {
 	s.once.Do(func() {
 		s.writing.Lock()

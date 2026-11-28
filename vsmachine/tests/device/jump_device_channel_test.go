@@ -36,7 +36,7 @@ func TestJumpDeviceChannelReachesNothingHere(t *testing.T) {
 	if _, ok := c.Inbox.Get(); ok {
 		t.Error("a file's bytes were taken")
 	}
-	for _, method := range []string{"session.open", "session.size", "session.leave", "session.reset", "screen.start", "screen.stop", "screen.ask", "screen.full", "channel.input", "clipboard.read", "clipboard.update", "channel.heartbeat"} {
+	for _, method := range []string{"session.open", "session.size", "session.leave", "session.clear", "screen.start", "screen.stop", "screen.ask", "screen.full", "channel.input", "clipboard.read", "clipboard.update", "channel.heartbeat"} {
 		frame, _ := wire.Message(method, map[string]any{})
 		d.Heard(c, frame)
 		if in, ok := c.Inbox.Get(); !ok || in.M.Method != method {

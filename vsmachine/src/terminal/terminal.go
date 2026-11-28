@@ -4,7 +4,7 @@
 // screen is. A channel for a Jump Device opens the Jump Device: its one SSH
 // login, its one page, or its one remote desktop. Whoever opens one joins
 // what runs, sees what it shows now and from then on, and types into it. Each
-// goes on with nobody on it, as it was left, until Reset or the far end ends
+// goes on with nobody on it, as it was left, until Clear session or the far end ends
 // it, as a computer left unlocked does: a shell and an SSH login signed in, a
 // page where it was, with its sign-ins, and a remote desktop connected.
 package terminal
@@ -51,7 +51,7 @@ const shellHub = ""
 // hub is the shared session for key: this Device's shell, or a Jump Device's.
 // Every session is kept with nobody on it, as a computer left signed in is:
 // the shell, an SSH login, a Web page and an RDP desktop stay as they were
-// left, shared by whoever comes next, until Reset or the far end ends them.
+// left, shared by whoever comes next, until Clear session or the far end ends them.
 func (t *Terminal) hub(key string, protocol string) *Hub {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -281,25 +281,30 @@ func (l *Line) Close() {
 	l.Leave(nil)
 }
 
-// Reset is Reset, from a channel on the session: it ends for everybody on it,
-// and what it kept goes with it. A shell starts over, an SSH login signs out,
-// a remote desktop's connection closes, and a page's profile -- its cookies,
-// storage and sign-ins -- is deleted, so the next to open it starts clean. A
-// remote desktop keeps nothing here; its host keeps its own session.
-func (l *Line) Reset() (any, error) {
+// ErrCleared is a session ended by Clear session.
+var ErrCleared = wire.InState(wire.CodeCleared, "Session", "cleared")
+
+// Clear is Clear session: the session ends for everybody on it, and what it
+// kept goes with it. A shell starts over, an SSH login signs out, a remote
+// desktop's connection closes, and a page's browser ends, its profile deleted
+// as the next one starts (openWeb), so the next to open it starts clean. The
+// Device's Shell is cleared from a channel on it; a Jump Device's from any
+// channel its Policy lets open it, so a page that will not draw can still be
+// cleared.
+func (l *Line) Clear() (any, error) {
 	h := l.now()
-	if h == nil {
+	r := l.jumpDevice
+	if h == nil && r != nil {
+		if k := gate.JumpDeviceKind(r.Protocol); gate.JumpDevice(r, l.audience, k) != wire.LevelAllow {
+			return nil, wire.RefusedBy(wire.Forbidden(l.audience, k, r.Policy.Level(l.audience, k)))
+		}
+		h = l.t.hub(r.ID, r.Protocol)
+	}
+	if h == nil || !h.Live() {
 		return nil, wire.RefusedBy(wire.InState("not_connected", "Session", "not open"))
 	}
-	what := "the Shell"
-	if l.jumpDevice != nil {
-		what = l.jumpDevice.Name
-	}
-	h.Close(wire.InState("reset", "Session", "reset"))
-	if r := l.jumpDevice; r != nil && r.Protocol == "web" {
-		os.RemoveAll(l.t.jumpDevices.Browser(r.ID))
-	}
-	audit.Line(l.client.Who(), "Reset "+what+".")
+	h.Close(ErrCleared)
+	audit.Line(l.client.Who(), onJumpDevice(r)+"Session cleared.")
 	return nil, nil
 }
 
@@ -462,7 +467,7 @@ func (l *Line) Desktop() (*Hub, Page, error) {
 
 // SignIn is an agent signing in to the SSH or RDP Jump Device r, which nobody
 // is signed in to, as a person does at the Connect page: the login it opens
-// is the one everybody on it shares, kept with nobody on it until Reset or
+// is the one everybody on it shares, kept with nobody on it until Clear session or
 // the far end ends it. The password or key is handed to the connection and
 // kept nowhere. The agent's channel is held to the Jump Device's own level.
 func (t *Terminal) SignIn(who string, r *wire.JumpDevice, audience wire.Audience, p wire.JumpDeviceSignInParams) (any, error) {

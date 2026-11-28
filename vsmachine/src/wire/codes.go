@@ -28,6 +28,7 @@ const (
 	CodeNoSuchChannel    Code = "no_such_channel"
 	CodeInstalling       Code = "installing"
 	CodeSignIn           Code = "sign_in"
+	CodeCleared          Code = "cleared"
 	// CodeFailed is an error nothing tells apart: one from the system, say.
 	CodeFailed Code = "failed"
 )

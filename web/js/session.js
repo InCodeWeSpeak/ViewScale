@@ -24,7 +24,7 @@ function sessionBuild(){
   host.innerHTML=`<form class="jumpform" onsubmit="event.preventDefault();sessionConnect()" hidden>
     ${pickRow('Username','<input id="rtUser" autocomplete="off" required>')
       +pickRow('Password','<input id="rtPass" type="password" autocomplete="off">')
-      +pickRow('Key','<textarea id="rtKey" rows="3" autocomplete="off" spellcheck="false"></textarea>')}
+      +pickRow('Private key','<textarea id="rtKey" rows="3" autocomplete="off" spellcheck="false"></textarea>')}
     <div class="row"><button class="btn p" type="submit">Connect</button></div>
   </form><div class="jumpterm" hidden></div>`;
   SESSION.host=host;
@@ -129,12 +129,12 @@ function sessionConnect(){
     .then(()=>sessionSaid('session.open'),e=>sessionSaid('session.refused',{reason:e.message,code:e.reason}));
 }
 
-// Reset ends the session for everybody on it and wipes what it kept: the
-// shell starts over, an SSH login signs out, a page on the Screen forgets its
-// cookies and sign-ins. It says so in the status line, under everybody.
-function sessionReset(){
-  if(!SESSION.on&&!SCREEN_ON)return;
-  linkCall('session.reset',{}).catch(e=>sessionNote(e.message));
+// Clear session ends the session for everybody on it and wipes what it kept:
+// the shell starts over, an SSH login signs out, an RDP desktop closes, a page
+// on the Screen opens again new. It says so in the status line, under
+// everybody.
+function sessionClear(){
+  linkCall('session.clear',{}).catch(e=>pageShown()?screenSaid('screen.stopped',{reason:e.message,final:true}):sessionNote(e.message));
 }
 
 function sessionLeave(){
@@ -173,9 +173,14 @@ function sessionSaid(method,q){
     SESSION.stopped=true;
     return sessionShut(why);
   }
-  // Ended under everybody -- somebody typed exit, the far end closed -- it
-  // waits for the play button rather than start another.
-  if(method==='session.closed'){SESSION.stopped=true;sessionShut(String(q.reason||'Disconnected'))}
+  // Ended under everybody -- cleared, somebody typed exit, the far end
+  // closed. An SSH login needs signing in to again, so the sign-in shows,
+  // saying why; the Shell waits for the play button rather than start another.
+  if(method==='session.closed'){
+    if(DEVICE&&DEVICE.protocol==='ssh'){SESSION.signIn=true;SESSION.stopped=false}
+    else SESSION.stopped=true;
+    sessionShut(String(q.reason||'Disconnected'));
+  }
 }
 
 function sessionBytes(body){

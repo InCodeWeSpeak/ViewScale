@@ -78,3 +78,21 @@ func TestOpenWhileOpeningIsRefusedEveryTime(t *testing.T) {
 		}
 	}
 }
+
+// Clear session on a Jump Device needs no seat on its session, only what
+// opening it needs: a channel its Policy lets open it clears a session it is
+// not on, and one it does not is refused. With none running there is nothing
+// to clear.
+func TestClearNeedsNoSeat(t *testing.T) {
+	term := terminal.New(jumpdevice.NewList(t.TempDir(), func() bool { return false }, func(wire.JumpDevicesStateParams) {}), chat.New())
+	line := func(level wire.Level) *terminal.Line {
+		return term.Line(client{done: make(chan struct{})}, &wire.JumpDevice{ID: "mch_ssh", Name: "switch", Protocol: "ssh",
+			Address: "127.0.0.1", Port: 1, Policy: wire.PolicyForDevice{PersonCommands: level}}, wire.AudiencePerson, true)
+	}
+	if _, err := line(wire.LevelOff).Clear(); !errors.Is(err, wire.Coded(wire.CodeNotAllowed, "")) {
+		t.Fatalf("Commands off: %v", err)
+	}
+	if _, err := line(wire.LevelAllow).Clear(); !errors.Is(err, wire.Coded("not_connected", "")) {
+		t.Fatalf("nothing running: %v", err)
+	}
+}

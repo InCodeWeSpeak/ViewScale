@@ -227,7 +227,7 @@ func methodTable() map[string]method {
 		"session.open":  {priority: priorityUse, jumpDevice: true, needs: need(wire.KindCommands), channel: CallLater(func(_ *Daemon, c *Channel, p wire.SessionOpenParams, reply wire.Reply) { c.line.Open(p, reply) })},
 		"session.size":  {priority: priorityUse, jumpDevice: true, needs: needsNothing, channel: On(func(_ *Daemon, c *Channel, p wire.SessionSizeParams) { c.line.Size(p) })},
 		"session.leave": {priority: priorityUse, jumpDevice: true, needs: needsNothing, channel: func(_ *Daemon, c *Channel, _ wire.ChannelMessage) { c.line.Leave(nil) }},
-		"session.reset": {priority: priorityUse, jumpDevice: true, needs: needsNothing, channel: Call(func(_ *Daemon, c *Channel, _ struct{}) (any, error) { return c.line.Reset() })},
+		"session.clear": {priority: priorityUse, jumpDevice: true, needs: needsNothing, channel: Call(func(_ *Daemon, c *Channel, _ struct{}) (any, error) { return c.line.Clear() })},
 		// The Terminal everybody on this Device shares, as an agent uses it: typed
 		// into, and read as a person reads the screen. On an SSH Jump Device it is
 		// its login, once somebody signed in to it.
