@@ -215,25 +215,17 @@ func (t *turn) tool(name string, a Args) (any, error) {
 	}
 
 	var m *common.Row
-	// Archiving and deleting are the two things done to a Device that may
-	// already be archived. Connecting is coming in, and the connect gate
-	// finds the Device for that itself.
-	record := name == "devices_delete" || (name == "devices_update" && a["archived"] == true)
+	// Connecting is coming in, and the connect gate finds the Device for that
+	// itself.
 	comingIn := name == "connect"
 	// instructions_list names a Device or lists every record.
 	if tl.named() && !comingIn && a.Has("device") {
 		var err error
-		if m, err = t.c.DeviceNamed(t.ctx, t.m.DB, mcpText(a["device"]), !record); err != nil {
+		if m, err = t.c.DeviceNamed(t.ctx, t.m.DB, mcpText(a["device"])); err != nil {
 			return nil, err
 		}
 	}
-	// An archived Device cannot be connected to, so deleting one needs no
-	// connection; a live one is connected to first, like anything else.
-	archived := any(nil)
-	if m != nil {
-		archived, _ = m.Get("archived_at")
-	}
-	if tl.held && m != nil && !(name == "devices_delete" && archived != nil) {
+	if tl.held && m != nil {
 		id, _ := m.String("id")
 		why, err := t.heldOn(tl, m, id)
 		if err != nil {
@@ -800,7 +792,6 @@ var deviceFields = []arg{
 	s("person_notes", "person_notes, replaced."),
 	s("agent_notes", "agent_notes, replaced."),
 	s("agent_notes_append", "Appended to agent_notes, dated."),
-	b("archived", "true archives it."),
 }
 
 var toolOrder = []*tool{
@@ -1014,7 +1005,7 @@ var toolOrder = []*tool{
 	},
 	{
 		name:  "elevation_delete",
-		desc:  "elevation.delete: ends the elevated session. The Device is archived and its service removed.",
+		desc:  "elevation.delete: ends the elevated session. The Device is deleted and its service removed.",
 		args:  []arg{deviceArg},
 		scope: "devices:run",
 		held:  true,
@@ -1031,7 +1022,7 @@ var toolOrder = []*tool{
 	// Managing the app server: each is one route.
 	withRows(listOf("devices_list", "/devices", "GET /api/devices: the Devices you reach, without person_notes, which are people's.", "",
 		s("id", "One Device."), b("installed", "installed."), s("segment_id", "segment_id."), s("policy_id", "policy_id."),
-		s("group_id", "group_id."), s("os", "os."), s("archived_at", "Empty: not archived.")), "devices", func(row Args) { delete(row, "person_notes") }),
+		s("group_id", "group_id."), s("os", "os.")), "devices", func(row Args) { delete(row, "person_notes") }),
 	createOf("devices_create", "/devices", "POST /api/devices: a Jump Device, reached through jump_server_id with nothing installed on it. Power User and up.", "settings:manage",
 		s("name", "name."), s("jump_server_id", "jump_server_id: an installed Device whose Policy's jump_server is not off."),
 		s("address", "address."), s("protocol", "ssh, web or rdp."), n("port", "port. Default 22, 443 or 3389 by protocol."),
@@ -1044,7 +1035,7 @@ var toolOrder = []*tool{
 		// it.
 		scopes: func(a Args) []string {
 			var out []string
-			if has(a, managed) || a["archived"] == true {
+			if has(a, managed) {
 				out = append(out, "settings:manage")
 			}
 			if a.Has("agent_notes") || a.Has("agent_notes_append") {
@@ -1057,16 +1048,13 @@ var toolOrder = []*tool{
 	},
 	{
 		name:  "devices_delete",
-		desc:  "DELETE /api/devices/:id, with its history. An archived Device is named by its id.",
+		desc:  "DELETE /api/devices/:id, with the Jump Devices it carries. Its activity stays in audit.",
 		args:  []arg{deviceArg},
 		scope: "settings:manage",
 		held:  true,
 		run: func(t *turn, _ Args, m *common.Row) (any, error) {
 			id, _ := m.String("id")
-			name, _ := m.String("name")
-			// The route asks for the name typed back; naming the Device is that
-			// here.
-			return t.via(http.MethodDelete, "/devices/"+seg(id), Args{"confirm": name})
+			return t.via(http.MethodDelete, "/devices/"+seg(id), Args{})
 		},
 	},
 	{
@@ -1131,9 +1119,9 @@ var toolOrder = []*tool{
 	listOf("settings_list", "/settings", "GET /api/settings: { key, value } a panel.", "", s("key", "One key.")),
 	{
 		name: "settings_update",
-		desc: "PATCH /api/settings/:key {value}, whole. Keys: personal_devices {enabled, limit 0-10000}, archive_inactive_days 0-3650, retention_days 0-3650. sign_in, two_factor and mail are not taken over MCP; nor is POST /api/settings/mail/test.",
+		desc: "PATCH /api/settings/:key {value}, whole. Keys: personal_devices {enabled, limit 0-10000}, delete_inactive_days 0-3650, retention_days 0-3650. sign_in, two_factor and mail are not taken over MCP; nor is POST /api/settings/mail/test.",
 		args: []arg{
-			must("key", "personal_devices, archive_inactive_days or retention_days."),
+			must("key", "personal_devices, delete_inactive_days or retention_days."),
 			{"value", "any", "The key's value.", true},
 		},
 		scope: "settings:manage",
@@ -1284,17 +1272,16 @@ func instructionsRead(t *turn, _ Args, m *common.Row) (any, error) {
 // opens the channel the app server holds for the agent, and writes the row.
 // An offline Device is held without a channel.
 func connectTool(t *turn, a Args, _ *common.Row) (any, error) {
-	seen, err := t.c.DeviceNamed(t.ctx, t.m.DB, mcpText(a["device"]), false)
+	seen, err := t.c.DeviceNamed(t.ctx, t.m.DB, mcpText(a["device"]))
 	if err != nil {
 		return nil, err
 	}
 	if err := t.agentMay(seen, "connect"); err != nil {
 		return nil, err
 	}
-	archived, _ := seen.Get("archived_at")
 	offline, _ := seen.Get("offline_since")
 	at, _ := offline.(int64)
-	if !Online(seen) && archived == nil && at > common.Now()-reconnectWindow {
+	if !Online(seen) && at > common.Now()-reconnectWindow {
 		// A socket can drop without a word and the daemon be back in about
 		// two seconds, so a Device that went offline just now is given
 		// one wait before it is held without a channel; the gate reads it
@@ -1358,13 +1345,12 @@ func elevationCreate(t *turn, a Args, m *common.Row) (any, error) {
 	return map[string]any{"elevated": false, "status": status}, nil
 }
 
-// devicesUpdate is PATCH /api/devices/:id, archiving last, since an archived
-// Device takes no other change. Answered with agent_notes as they stand.
+// devicesUpdate is PATCH /api/devices/:id, answered with agent_notes as they
+// stand.
 func devicesUpdate(t *turn, a Args, m *common.Row) (any, error) {
 	id, _ := m.String("id")
 	path := "/devices/" + seg(id)
 	body := mcpOnly(a, names(deviceFields))
-	delete(body, "archived")
 	if len(body) > 0 {
 		if _, err := t.via(http.MethodPatch, path, body); err != nil {
 			return nil, err
@@ -1379,11 +1365,6 @@ func devicesUpdate(t *turn, a Args, m *common.Row) (any, error) {
 		notes = nil
 		if row != nil {
 			notes, _ = row.Get("agent_notes")
-		}
-	}
-	if a["archived"] == true {
-		if _, err := t.via(http.MethodPatch, path, Args{"archived": true}); err != nil {
-			return nil, err
 		}
 	}
 	return map[string]any{"ok": true, "agent_notes": notes}, nil

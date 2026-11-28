@@ -226,14 +226,13 @@ func (a *account) signOut() {
 	}
 }
 
-// deleteDevice deletes a Device the run made, confirmed with its name as the
-// dialog does. One already gone is no error.
+// deleteDevice deletes a Device the run made. One already gone is no error.
 func (a *account) deleteDevice(id string) error {
 	rows, err := a.person.list("/api/devices?id="+id, "devices")
 	if err != nil || len(rows) == 0 {
 		return err
 	}
-	_, err = a.person.want(204, "DELETE", "/api/devices/"+id, map[string]any{"confirm": rows[0]["name"]})
+	_, err = a.person.want(204, "DELETE", "/api/devices/"+id, nil)
 	return err
 }
 

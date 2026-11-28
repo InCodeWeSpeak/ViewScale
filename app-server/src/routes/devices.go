@@ -67,7 +67,7 @@ func (m *Devices) list(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if err := sweep(ctx, m.DB, c.Settings, 1000); err != nil {
+	if err := sweep(ctx, m.DB, c.Settings); err != nil {
 		return err
 	}
 	// The code a Device joined with is answered to an admin and up: a
@@ -78,24 +78,13 @@ func (m *Devices) list(w http.ResponseWriter, r *http.Request) error {
 	return common.ListAnswer(ctx, w, r, m.DB, data.DeviceList(c, admin))
 }
 
-// sweep archives the installed Devices offline longer than the settings allow,
-// and takes away the archived Devices kept longer than they allow, or not
-// among the keep most recently archived.
-// An archived Device is kept as long as the activity trail is, retention_days.
-// A setting of 0 is never: nothing archived for being offline, nothing deleted
-// for its age.
-func sweep(ctx context.Context, db *sql.DB, s *common.Settings, keep int) error {
-	now := common.Now()
-	if s.ArchiveInactiveDays > 0 {
-		if err := data.DeviceArchiveInactive(ctx, db, now-s.ArchiveInactiveDays*86400, now); err != nil {
-			return err
-		}
+// sweep deletes the installed Devices offline longer than
+// delete_inactive_days allows; 0 deletes none.
+func sweep(ctx context.Context, db *sql.DB, s *common.Settings) error {
+	if s.DeleteInactiveDays <= 0 {
+		return nil
 	}
-	cutoff := int64(0)
-	if s.RetentionDays > 0 {
-		cutoff = now - s.RetentionDays*86400
-	}
-	return data.DeviceSweep(ctx, db, cutoff, keep)
+	return data.DeviceDeleteInactive(ctx, db, common.Now()-s.DeleteInactiveDays*86400)
 }
 
 // appended is notes for agents with a dated line added at the end. Past the
@@ -135,7 +124,7 @@ func (m *Devices) change(w http.ResponseWriter, r *http.Request) error {
 	}
 	// An invite lets somebody onto the computer, not into its record: a
 	// Device shared with the caller is not one they change.
-	row, err := c.Reached(ctx, m.DB, r.PathValue("device"), false, false)
+	row, err := c.Reached(ctx, m.DB, r.PathValue("device"), false)
 	if err != nil {
 		return err
 	}
@@ -144,26 +133,6 @@ func (m *Devices) change(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	id, _ := row.String("id")
-	archived, _ := row.Get("archived_at")
-	// The one field that may be set on a Device already archived: asking
-	// twice changes nothing. The Device is told it is gone at once, and
-	// removes itself.
-	if b["archived"] == true {
-		if archived == nil {
-			if err := data.DeviceArchive(ctx, m.DB, id, common.Now()); err != nil {
-				return err
-			}
-			// Nobody is let onto an archived Device: its invites end with it.
-			if err := common.EndDeviceInvites(ctx, m.DB, id); err != nil {
-				return err
-			}
-			m.Hub.Settle(ctx, id)
-		}
-		return common.Empty(w)
-	}
-	if archived != nil {
-		return common.InState("Device", "archived")
-	}
 
 	var p common.Patch
 	text := func(f string, max int, required bool) (any, error) {
@@ -302,26 +271,20 @@ func personalFull(have, most int64) error {
 	return common.LimitReached("personal_devices.limit", int64(have), int64(most))
 }
 
-// delete is deleting a Device for good, an admin's. Connected, it is told
-// it is gone at once, as an archived one is; a Jump Device's Jump Server
-// hears it is gone.
+// delete is Remove, or End on a temporary session: the Device is deleted, an
+// Operator's and up, as changing one is. Connected, it is told it is gone at
+// once, and removes itself; a Jump Device's Jump Server hears it is gone, and
+// a Jump Server's Jump Devices go with it. Its activity stays.
 func (m *Devices) delete(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	c, err := common.Require(ctx, m.DB, r, common.Admin)
+	c, err := common.Require(ctx, m.DB, r, common.Operator)
 	if err != nil {
 		return err
 	}
-	row, err := c.Reached(ctx, m.DB, r.PathValue("device"), false, true)
+	// An invite is onto the computer, not into its record.
+	row, err := c.Reached(ctx, m.DB, r.PathValue("device"), false)
 	if err != nil {
 		return err
-	}
-	b, err := common.ParseBody(common.From(ctx).Body)
-	if err != nil {
-		return err
-	}
-	name, _ := row.String("name")
-	if confirm, _ := b["confirm"].(string); confirm != name {
-		return common.DoesNotMatch("confirm", "the Device name")
 	}
 	id, _ := row.String("id")
 	if err := data.DeviceDelete(ctx, m.DB, id); err != nil {
@@ -353,7 +316,7 @@ func (m *Devices) install(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	// Install moves the Device into a list, which an invite does not reach.
-	row, err := c.Reached(ctx, m.DB, r.PathValue("device"), true, false)
+	row, err := c.Reached(ctx, m.DB, r.PathValue("device"), false)
 	if err != nil {
 		return err
 	}
@@ -482,7 +445,7 @@ func (c *Connect) channel(w http.ResponseWriter, r *http.Request) error {
 		client = "api"
 	}
 	// What: the Device the path names.
-	m, err := caller.Reached(ctx, c.DB, r.PathValue("device"), false, true)
+	m, err := caller.Reached(ctx, c.DB, r.PathValue("device"), true)
 	return c.open(w, r, m, err, client, viewerKey, func(open *common.Open) {
 		open.UserID, open.Session, open.Email, open.Who = caller.UserID, caller.Session.ID, call.ActorEmail, call.ActorName
 		if open.Who == "" {
@@ -511,14 +474,12 @@ func channelAsked(r *http.Request) (string, error) {
 }
 
 // open is the channel to Device m, read as err says, for a client who says
-// who is on it. An archived or offline Device is refused. The opening, or its
-// refusal, is written either way.
+// who is on it. An offline Device is refused. The opening, or its refusal, is
+// written either way.
 func (c *Connect) open(w http.ResponseWriter, r *http.Request, m *common.Row, err error, client, viewerKey string, who func(*common.Open)) error {
 	ctx := r.Context()
 	if err == nil {
-		if archived, _ := m.Get("archived_at"); archived != nil {
-			err = common.InState("Device", "archived")
-		} else if !Online(m) {
+		if !Online(m) {
 			err = common.ErrOffline
 		}
 	}
@@ -731,14 +692,11 @@ type hold struct {
 }
 
 func (c *Connect) opened(ctx context.Context, caller *common.Caller, w *Window, device string, h *hold) (*common.Row, error) {
-	m, err := caller.DeviceNamed(ctx, c.DB, device, false)
+	m, err := caller.DeviceNamed(ctx, c.DB, device)
 	if err != nil {
 		return nil, err
 	}
 	h.deviceID, _ = m.String("id")
-	if archived, _ := m.Get("archived_at"); archived != nil {
-		return m, common.InState("Device", "archived")
-	}
 	// A window holds one Device at a time: connecting to another lets the
 	// first go, and its channel with it, so two devices cannot blur together
 	// in one piece of work. It comes in only on this Device's instructions as
@@ -864,7 +822,7 @@ func inviteHost(ctx context.Context, db *sql.DB, r *http.Request, deviceID strin
 	if err != nil {
 		return nil, "", err
 	}
-	m, err := c.Reached(ctx, db, deviceID, true, true)
+	m, err := c.Reached(ctx, db, deviceID, true)
 	if err != nil {
 		return nil, "", err
 	}
@@ -890,7 +848,7 @@ func (i *Invites) listed(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	m, err := c.Reached(ctx, i.DB, r.PathValue("device"), false, true)
+	m, err := c.Reached(ctx, i.DB, r.PathValue("device"), true)
 	if err != nil {
 		return err
 	}
@@ -978,7 +936,7 @@ func (i *Invites) remove(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	m, err := c.Reached(ctx, i.DB, r.PathValue("device"), false, true)
+	m, err := c.Reached(ctx, i.DB, r.PathValue("device"), true)
 	if err != nil {
 		return err
 	}

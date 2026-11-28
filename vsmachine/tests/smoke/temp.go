@@ -164,7 +164,7 @@ curl.exe -fsSLk %s | Out-String | Invoke-Expression`, psQuote(code), psQuote(ser
 func (t *temp) found(code string, wait time.Duration) error {
 	x := t.x
 	for deadline := time.Now().Add(wait); ; time.Sleep(2 * time.Second) {
-		rows, err := x.acc.person.list("/api/devices?session=true&archived_at=&q="+url.QueryEscape(x.v.Hostname), "devices")
+		rows, err := x.acc.person.list("/api/devices?session=true&q="+url.QueryEscape(x.v.Hostname), "devices")
 		if err == nil {
 			for _, r := range rows {
 				// Told by the code it joined with: this computer's clock and the
@@ -266,24 +266,18 @@ func (t *temp) end() error {
 	x := t.x
 	var why []string
 	if t.id != "" {
-		if _, err := x.acc.person.want(204, "PATCH", "/api/devices/"+t.id, map[string]any{"archived": true}); err != nil {
+		if _, err := x.acc.person.want(204, "DELETE", "/api/devices/"+t.id, nil); err != nil {
 			why = append(why, err.Error())
 		}
 	}
 	if err := t.gone(60 * time.Second); err != nil {
 		why = append(why, err.Error())
 	}
-	// Ending archives the Device. An archived Device keeps its Policy, which
-	// the run could then not delete at the end, so it is deleted too.
+	// Ending deletes the Device.
 	if t.id != "" {
 		rows, err := x.acc.person.list("/api/devices?id="+t.id, "devices")
-		if err != nil || len(rows) != 1 {
-			why = append(why, fmt.Sprintf("%s does not read after it ended: %v", t.id, err))
-		} else if rows[0]["archived_at"] == nil {
-			why = append(why, t.id+" is not archived after it ended")
-		}
-		if err := x.acc.deleteDevice(t.id); err != nil {
-			why = append(why, err.Error())
+		if err != nil || len(rows) != 0 {
+			why = append(why, fmt.Sprintf("%s still reads after it ended: %v", t.id, err))
 		}
 	}
 	if t.task != "" {

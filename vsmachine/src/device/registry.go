@@ -218,7 +218,7 @@ func (d *Daemon) notAlone() {
 
 // aloneTooLong is the wait run out. A wait stopped since, or one somebody is
 // still waiting to be let in on, does not end the session. Ending it is
-// closing its window: the app server is told, and archives it. The window says why.
+// closing its window: the app server is told, and deletes it. The window says why.
 func (d *Daemon) aloneTooLong(turn uint64) {
 	r := &d.reg
 	r.mu.Lock()

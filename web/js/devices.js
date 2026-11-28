@@ -44,8 +44,7 @@ const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
       :`<span class="b bad" title="Out of compliance: this Device is not running the Policy it was assigned.">${I.warn}${esc(n.policyName)}</span>`}</td>
     <td>${n.groupName?b(esc(n.groupName)):'<span class="m">—</span>'}</td>
     <td><span title="${esc(typeName(n))}">${osIcon(n)}</span></td>
-    <td class="end pin">${n.status==='archived'?''
-      :`<a class="btn p" href="${connectUrl(n.id)}" onclick="event.stopPropagation()">Connect</a>`}</td></tr>`;
+    <td class="end pin"><a class="btn p" href="${connectUrl(n.id)}" onclick="event.stopPropagation()">Connect</a></td></tr>`;
 // The yellow table: what this person reaches for now rather than for good -- a
 // Device shared with them while its host is on, whatever Segment it is in, or
 // a temporary session in the Segment shown -- over the list, and gone when
@@ -62,7 +61,8 @@ const nowRow=n=>`<tr${n.session?` class="link" onclick="${open(n.id)}"`:''}>
       :btn('Decline','d',call('declineInvite',n.id))}
       <a class="btn p" href="${connectUrl(n.id)}">Connect</a></div></td></tr>`;
 function endNowSession(id){
-  archiveDevice(id,{installed:false,then:async()=>{invalidate('now');await refresh()}});
+  const n=N(id);if(!n)return;
+  deleteDevice(n,{then:async()=>{invalidate('now');await refresh()}});
 }
 // Decline is the invited member ending their own open invite on the Device.
 async function declineInvite(id){
@@ -163,21 +163,21 @@ function revokeCode(code){
 }
 
 // The Settings tab: whether members may install Devices of their own and how
-// many, and when an offline one is archived. An archived one is kept as long
-// as the Audit's Retention Days. 0 is none: no most, never archived.
+// many, and when an offline one is deleted. 0 is none: no most, never
+// deleted.
 S.devicesettings=()=>{
   const st=SETTINGS,off=!can.admin();
   return settingsPage('devicesettings',!off,namedPanel('Personal Devices',
       `<label class="check"><input type="checkbox" id="setPersonalDevices" ${st.personalDevices?'checked':''} ${off?'disabled':''}><span>Enabled</span></label>`,
       pickRow('Max Per Member',numberField('setPersonalLimit',st.personalLimit,0,10000,off)))
-    +namedPanel('Archiving',
-      pickRow('Archive After Days Offline',numberField('setArchiveDays',st.archiveDays,0,3650,off))),
+    +namedPanel('Inactive Devices',
+      pickRow('Delete After Days Offline',numberField('setDeleteDays',st.deleteDays,0,3650,off))),
     'saveDeviceSettings()');
 };
 function saveDeviceSettings(){
   saveSettings('devicesettings',{
     personal_devices:{enabled:document.getElementById('setPersonalDevices').checked,limit:Number(val('setPersonalLimit'))},
-    archive_inactive_days:Number(val('setArchiveDays'))});
+    delete_inactive_days:Number(val('setDeleteDays'))});
 }
 
 // A list of Policy ids as choices, each shown by its Policy's name.
@@ -306,10 +306,8 @@ F.devices=id=>{
     tabs:['Details','Network','Instructions','Notes','Audit'],body,
     readOnly:!can.edit()&&TAB<4,
     onsave:call('saveDevice',n.id),
-    danger:!can.edit()?'':n.status==='archived'
-      ?(can.admin()?btn('Delete','d',call('deleteDevice',n.id)):'')
-      :btn(n.installed||n.protocol?'Remove':'End','d',call('removeDevice',n.id)),
-    save:TAB<4&&TAB!==1&&n.status!=='archived'&&can.edit()?'Save':null});
+    danger:!can.edit()?'':btn(deletes(n),'d',call('removeDevice',n.id)),
+    save:TAB<4&&TAB!==1&&can.edit()?'Save':null});
 };
 // Which kind of Device the Add dialog is adding. Installed is a join code, as
 // it always was; a Jump Device is one reached through an Installed Device. The
@@ -336,7 +334,7 @@ function jumpServerSearch(value){
   if(!q){JUMP_SERVER_FOUND=null;render();return}
   JUMP_SERVER_TYPING=setTimeout(async()=>{
     let rows=[];
-    try{rows=(await api('/devices?'+qs({q,jump_server:true,archived_at:null,sort:'name',limit:20}))).devices}catch(e){}
+    try{rows=(await api('/devices?'+qs({q,jump_server:true,sort:'name',limit:20}))).devices}catch(e){}
     if(JUMP_DEVICE&&JUMP_DEVICE.jumpServerQ.trim()===q)JUMP_SERVER_FOUND={q,rows:rows.map(n=>({id:n.id,name:n.name,policy:n.policy_id}))};
     render();
   },250);
@@ -461,12 +459,5 @@ async function saveDevice(id){
 }
 function removeDevice(id){
   const n=N(id);if(!n)return;
-  archiveDevice(id,{installed:n.installed,then:async()=>{closed();await refresh()}});
-}
-
-// The name typed back: the app server will not take one without it.
-function deleteDevice(id){
-  const n=N(id);if(!n)return;
-  ask({title:'Delete '+n.name+'?',type:n.name,ok:'Delete',danger:true,
-    go:()=>mutate(`/devices/${id}`,{method:'DELETE',body:{confirm:n.name}})});
+  deleteDevice(n,{then:async()=>{closed();await refresh()}});
 }

@@ -431,7 +431,7 @@ func frameEnd(b common.Body, field string) (sql.NullInt64, error) {
 	return sql.NullInt64{Int64: i, Valid: true}, nil
 }
 
-// remove takes a member out. Their own Devices are archived with them, and
+// remove takes a member out. Their own Devices are deleted with them, and
 // the codes that would have seated more are cancelled: a Device nobody may
 // use any longer is one to stop holding a place for, and each online is told
 // it is gone at once. Their Sessions go with the membership, and the channels

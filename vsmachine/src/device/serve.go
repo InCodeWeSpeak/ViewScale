@@ -177,7 +177,7 @@ func RunDaemon(cfg Config) int {
 	d.aloneSince()
 	d.reg.mu.Unlock()
 	if d.uninstalling {
-		// The app server may be unreachable, or this Device already archived.
+		// The app server may be unreachable, or this Device already deleted.
 		go func() {
 			select {
 			case <-ctx.Done():

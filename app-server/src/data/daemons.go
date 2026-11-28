@@ -55,10 +55,10 @@ func DaemonIssuer(ctx context.Context, db *sql.DB, userID string) (common.Role, 
 	return role, f, err == nil, err
 }
 
-// DaemonNamesTaken are the names of the live Devices that start with hostname.
+// DaemonNamesTaken are the names of the Devices that start with hostname.
 func DaemonNamesTaken(ctx context.Context, db *sql.DB, hostname string) (map[string]bool, error) {
 	taken := map[string]bool{}
-	rows, err := common.Rows(ctx, db, "SELECT name FROM devices WHERE archived_at IS NULL AND substr(name,1,?)=?", len([]rune(hostname)), hostname)
+	rows, err := common.Rows(ctx, db, "SELECT name FROM devices WHERE substr(name,1,?)=?", len([]rune(hostname)), hostname)
 	if err != nil {
 		return nil, err
 	}
@@ -94,14 +94,13 @@ func DaemonDeviceCreate(ctx context.Context, db *sql.DB, m DaemonDeviceNew) erro
 type DaemonDevice struct {
 	ID, PublicKey string
 	PolicyID      sql.NullString
-	Archived      sql.NullInt64
 }
 
 // DaemonDeviceOf is the Device id, or nil.
 func DaemonDeviceOf(ctx context.Context, db *sql.DB, id string) (*DaemonDevice, error) {
 	var m DaemonDevice
-	err := db.QueryRowContext(ctx, "SELECT id,public_key,policy_id,archived_at FROM devices WHERE id=?", id).
-		Scan(&m.ID, &m.PublicKey, &m.PolicyID, &m.Archived)
+	err := db.QueryRowContext(ctx, "SELECT id,public_key,policy_id FROM devices WHERE id=?", id).
+		Scan(&m.ID, &m.PublicKey, &m.PolicyID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

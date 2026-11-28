@@ -100,7 +100,7 @@ if ($p.ExitCode -ne 0) { throw "install answered $($p.ExitCode): $said" }`, psQu
 		return "", fmt.Errorf("the join script: %v", err)
 	}
 	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(3 * time.Second) {
-		rows, err := x.acc.person.list("/api/devices?session=false&archived_at=&q="+url.QueryEscape(x.v.Hostname), "devices")
+		rows, err := x.acc.person.list("/api/devices?session=false&q="+url.QueryEscape(x.v.Hostname), "devices")
 		if err == nil {
 			for _, r := range rows {
 				if id := fmt.Sprint(r["id"]); id != x.id && strings.EqualFold(fmt.Sprint(r["hostname"]), x.v.Hostname) &&
@@ -268,9 +268,9 @@ func (x *target) lifecycleChanges() {
 		if beside == "" {
 			return skip("no second install")
 		}
-		// Remove, as the Device's dialog does: told it is archived, the Device
+		// Remove, as the Device's dialog does: told it is deleted, the Device
 		// takes itself off the computer.
-		if _, err := x.acc.person.want(204, "PATCH", "/api/devices/"+beside, map[string]any{"archived": true}); err != nil {
+		if _, err := x.acc.person.want(204, "DELETE", "/api/devices/"+beside, nil); err != nil {
 			return err
 		}
 		var state string

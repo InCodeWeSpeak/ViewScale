@@ -34,7 +34,7 @@ func daemonChecks(t *table, acc *account) {
 		"Connect off in its Policy refuses the next channel",
 		"a socket cut under it is dialled again",
 		"an RDP Jump Device through it is on 3389, asks for a user, and says what refused it",
-		"archived, it is told so, forgets its key, removes its service and ends",
+		"deleted, it is told so, forgets its key, removes its service and ends",
 	}
 	if acc == nil {
 		t.skipAll(group, "not signed in", names...)
@@ -108,7 +108,7 @@ func daemonChecks(t *table, acc *account) {
 	t.check(group, names[5], func() error { return rdpThrough(acc, d) })
 
 	t.check(group, names[6], func() error {
-		if _, err := acc.person.want(204, "PATCH", "/api/devices/"+d.id, map[string]any{"archived": true}); err != nil {
+		if _, err := acc.person.want(204, "DELETE", "/api/devices/"+d.id, nil); err != nil {
 			return err
 		}
 		select {
@@ -118,7 +118,7 @@ func daemonChecks(t *table, acc *account) {
 				return fmt.Errorf("ended %d", code)
 			}
 		case <-time.After(30 * time.Second):
-			return errors.New("still running 30s after it was archived")
+			return errors.New("still running 30s after it was deleted")
 		}
 		if d.keys.Installed() {
 			return errors.New("its key outlived it")
@@ -257,7 +257,7 @@ func (d *inProcess) remove() {
 	}
 	p := d.acc.person
 	if d.id != "" {
-		p.do("DELETE", "/api/devices/"+d.id, map[string]any{"confirm": "smoke-daemon"})
+		p.do("DELETE", "/api/devices/"+d.id, nil)
 	}
 	if d.code != "" {
 		p.do("DELETE", "/api/join-codes/"+d.code, nil)
@@ -438,8 +438,7 @@ func rdpThrough(acc *account, d *inProcess) error {
 	}
 	id := fmt.Sprint(made["id"])
 	defer func() {
-		p.do("PATCH", "/api/devices/"+id, map[string]any{"archived": true})
-		p.do("DELETE", "/api/devices/"+id, map[string]any{"confirm": name})
+		p.do("DELETE", "/api/devices/"+id, nil)
 	}()
 	row := func() (map[string]any, error) {
 		rows, err := p.list("/api/devices?q="+url.QueryEscape(name), "devices")

@@ -173,12 +173,12 @@ const LOADERS={
     // What is shared with the caller, and the sessions, are in the yellow
     // table, not here.
     return api(`/devices?`+qs({...narrowing('devices'),
-      ...(st.seg===1?{archived_at_from:1}:{archived_at:null}),segment_id:DEVICES_SEGMENT,session:false,shared_by:null,resolve:true}))},
+      segment_id:DEVICES_SEGMENT,session:false,shared_by:null,resolve:true}))},
     apply:r=>{devices=r.devices.map(asDevice);TOTALS.devices=r.total;
       devices.forEach(n=>{DEVICE_ONE[n.id]=n})}},
   // Every personal Device this person reaches, in any Segment.
   personal:{url:()=>`/devices?`+qs({...narrowing('personal'),
-      segment_id:null,archived_at:null,session:false,resolve:true}),
+      segment_id:null,session:false,resolve:true}),
     fallback:{devices:[],total:0},
     apply:r=>{PERSONAL=r.devices.map(asDevice);TOTALS.personal=r.total;
       PERSONAL.forEach(n=>{DEVICE_ONE[n.id]=n})}},
@@ -194,7 +194,7 @@ const LOADERS={
   now:{read:async()=>{
       await segmentsFirst();
       const any=f=>'&any='+encodeURIComponent(f);
-      return api(`/devices?`+qs({archived_at:null,sort:'name',resolve:true,limit:200})
+      return api(`/devices?`+qs({sort:'name',resolve:true,limit:200})
         +any('shared_by_from=')+any(`session=true,segment_id=${devicesSegment()||''},shared_by=`));
     },
     fallback:{devices:[]},
@@ -333,7 +333,7 @@ const SEARCHED=new Set(Object.keys(SERVED));
 // Each list's read in flight, with the ask it answers.
 const INFLIGHT=new Map();
 // How many times each list was let go of: a read started before the last is
-// for what was asked then, such as Archived before Active was pressed.
+// for what was asked then, such as Disabled before Active was pressed.
 const GEN={};
 
 async function pull(k){
@@ -489,8 +489,8 @@ const U=id=>users[id]||{name:'System',email:''};
 const initials=name=>(name||'').split(' ').filter(Boolean)
   .map(x=>x[0]).join('').slice(0,2).toUpperCase();
 const seen=n=>n.status==='online'?'Just Now':ago(n.seen);
-const statusWord=n=>n.status==='online'?'Online':n.status==='archived'?'Archived':'Offline';
-const statusB=n=>b(statusWord(n),{online:'ok',offline:'',archived:''}[n.status]);
+const statusWord=n=>n.status==='online'?'Online':'Offline';
+const statusB=n=>b(statusWord(n),n.status==='online'?'ok':'');
 
 // A picker whose choices have not arrived: the same control, empty and still.
 const readingPick=label=>`<select aria-label="${esc(label)}" disabled><option></option></select>`;
@@ -550,7 +550,6 @@ const sortTh=(view,key,label)=>{
 };
 
 const SEGS={
-  devices:['Active','Archived'],
   sessions:['Active','Closed'],
   members:['Active','Disabled'],
 };
@@ -1033,7 +1032,7 @@ function namedSection(o){
     // The Devices in it, asked for when that tab is opened.
     const key=noun+':'+g.id;
     const at=Math.min(TAB,1);
-    if(at===1)someDevices(key,{[noun+'_id']:g.id,archived_at:null});
+    if(at===1)someDevices(key,{[noun+'_id']:g.id});
     const body=[
       details(g),
       someTable(key,rows=>rows.length

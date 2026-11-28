@@ -5,7 +5,7 @@
 package service
 
 // ---- ending ---- Every way a running Device can end -- stopped,
-// uninstalled, archived, handed to the computer's service, an elevated session
+// uninstalled, deleted, handed to the computer's service, an elevated session
 // ending, a new build put in place -- is a Reason, and each Reason runs one
 // sequence in one order: its channels closed, the app server told, its key
 // forgotten, its service removed, its socket dropped. What ran is answered to
@@ -28,17 +28,17 @@ const (
 	Running Reason = iota
 	// Stopped is the service manager or an interrupt stopping it, or a
 	// temporary session's window closing: an install says nothing, and a
-	// session says its window closed, which archives it.
+	// session says its window closed, which deletes it.
 	Stopped
 	// Uninstalled is the uninstall command: the app server is told, where it
 	// can be reached, and the key goes.
 	Uninstalled
-	// Archived is the app server saying the Device is gone: the key goes first,
+	// Deleted is the app server saying the Device is gone: the key goes first,
 	// then the service, and nothing is said.
-	Archived
+	Deleted
 	// HandedOff is Elevate or Install handing the Device to the computer's
 	// service, which connects as the same Device: nothing is said, since a
-	// session saying its window closed would archive the Device it handed over.
+	// session saying its window closed would delete the Device it handed over.
 	HandedOff
 	// SessionEnded is an elevated session ending: said as a window closing, and
 	// what it put on the computer goes with it.
@@ -48,7 +48,7 @@ const (
 )
 
 func (r Reason) String() string {
-	return [...]string{"running", "stopped", "uninstalled", "archived", "handed off", "session ended", "updating"}[r]
+	return [...]string{"running", "stopped", "uninstalled", "deleted", "handed off", "session ended", "updating"}[r]
 }
 
 // Device is what an ending asks of the running Device.
@@ -71,7 +71,7 @@ type Lifecycle struct {
 	role     role.Role
 	// session is a temporary session, which says its window closed when it is
 	// stopped; installed is a Device installed for the computer, whose service
-	// goes when it is archived.
+	// goes when it is deleted.
 	session, installed bool
 
 	mu     sync.Mutex
@@ -130,10 +130,10 @@ func (l *Lifecycle) run(r Reason) int {
 		} else if told {
 			fmt.Println("Uninstalled.")
 		}
-	case Archived:
-		l.device.CloseChannels(wire.InState("removed", "Device", "archived"))
+	case Deleted:
+		l.device.CloseChannels(wire.InState("removed", "Device", "deleted"))
 		// The key goes first: a service stopping itself can end this process
-		// before the line after it, which once left an archived Device's
+		// before the line after it, which once left a deleted Device's
 		// config.json on the computer.
 		l.keys.Forget()
 		if l.installed {

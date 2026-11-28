@@ -64,7 +64,7 @@ func TestACodeNamesASegment(t *testing.T) {
 
 // A code names where its Devices go, never whose they are: an install joins
 // as nobody's, and a session as its issuer's. Lowering Max Per Member
-// archives nothing.
+// deletes nothing.
 func TestACodeMakesNobodysDevices(t *testing.T) {
 	w := newWorld(t)
 	code := w.want(201, "", w.owner, "POST", w.path("/join-codes"), map[string]any{"kind": "permanent", "segment_id": w.segment(), "policy_id": w.policy()})
@@ -77,10 +77,10 @@ func TestACodeMakesNobodysDevices(t *testing.T) {
 	}
 	w.want(204, "", w.owner, "PATCH", w.path("/devices/"+first), map[string]any{"owner_id": w.owner})
 	w.exec(`INSERT OR REPLACE INTO settings (key,value) VALUES ('personal_devices','{"enabled":true,"limit":0}')`)
-	var archived sql.NullInt64
-	w.db.QueryRow("SELECT archived_at FROM devices WHERE id=?", first).Scan(&archived)
-	if archived.Valid {
-		t.Fatal("lowering Max Per Member archived a Device")
+	var left int
+	w.db.QueryRow("SELECT COUNT(*) FROM devices WHERE id=?", first).Scan(&left)
+	if left != 1 {
+		t.Fatal("lowering Max Per Member deleted a Device")
 	}
 }
 
@@ -99,7 +99,7 @@ func TestNobodyChangesWhoseADeviceIs(t *testing.T) {
 
 // A personal Device is in no Segment and reached by its owner alone: not by an
 // Admin or the Owner for their role, and never moved into a Segment. Removing
-// the member archives it, since nobody else reaches it.
+// the member deletes it, since nobody else reaches it.
 func TestAPersonalDeviceIsReachedByItsOwnerAlone(t *testing.T) {
 	w := newWorld(t)
 	code := w.want(201, "", w.owner, "POST", w.path("/join-codes"), map[string]any{"kind": "permanent", "segment_id": w.segment(), "policy_id": w.policy()})
@@ -116,10 +116,10 @@ func TestAPersonalDeviceIsReachedByItsOwnerAlone(t *testing.T) {
 	w.want(403, "Cannot change segment_id on a personal Device.", w.member, "PATCH", w.path("/devices/"+id), map[string]any{"segment_id": w.segment()})
 
 	w.want(204, "", w.owner, "DELETE", w.path("/members/"+w.member), nil)
-	var archived sql.NullInt64
-	w.db.QueryRow("SELECT archived_at FROM devices WHERE id=?", id).Scan(&archived)
-	if !archived.Valid {
-		t.Fatal("a removed member's personal Device is still live")
+	var left int
+	w.db.QueryRow("SELECT COUNT(*) FROM devices WHERE id=?", id).Scan(&left)
+	if left != 0 {
+		t.Fatal("a removed member's personal Device is still there")
 	}
 }
 

@@ -70,14 +70,14 @@ var SettingKeys = []SettingKey{
 	{Key: "mail", Kind: SettingObject, Panel: true, Owner: true, Default: `{"host":"","port":587,"user":"","from":""}`},
 	// Whether a member may install a Device of their own, and how many
 	// installed ones each may have, 0 for no most: a session or a Jump Device
-	// counts toward nothing. Lowering either archives nothing; it stops new
+	// counts toward nothing. Lowering either deletes nothing; it stops new
 	// ones.
 	{Key: "personal_devices", Kind: SettingObject, Panel: true, Default: `{"enabled":true,"limit":5}`, Most: 10000, Field: "personal_devices.limit"},
-	// Days an installed Device may be offline before it is archived; 0
-	// archives none. A Jump Device and a session are never archived by it.
-	{Key: "archive_inactive_days", Kind: SettingNumber, Panel: true, Default: "0", Most: RetentionMost, Field: "archive_inactive_days"},
-	// Days the activity trail, signed-out Connections and archived Devices
-	// are kept; 0 keeps everything.
+	// Days an installed Device may be offline before it is deleted; 0
+	// deletes none. A Jump Device and a session are never deleted by it.
+	{Key: "delete_inactive_days", Kind: SettingNumber, Panel: true, Default: "0", Most: RetentionMost, Field: "delete_inactive_days"},
+	// Days the activity trail and signed-out Connections are kept; 0 keeps
+	// everything.
 	{Key: "retention_days", Kind: SettingNumber, Panel: true, Default: strconv.Itoa(RetentionFirst), Most: RetentionMost, Field: "retention_days"},
 	// The organization's standing instructions, before every Segment's,
 	// Policy's, Group's and Device's own.
@@ -321,7 +321,7 @@ func LoadSettings(ctx context.Context, q Querier) (*Settings, error) {
 	personal := settingObject[PersonalDevicesSetting]("personal_devices", kept["personal_devices"])
 	return &Settings{
 		PersonalDevices: personal.Enabled, PersonalLimit: personal.Limit,
-		RetentionDays: number("retention_days"), ArchiveInactiveDays: number("archive_inactive_days"),
+		RetentionDays: number("retention_days"), DeleteInactiveDays: number("delete_inactive_days"),
 		SignIn: signIn.Ways(), TwoFactor: twoFactor.Required(),
 		SSOIssuer: none(signIn.SSO.Issuer), SSOClientID: none(signIn.SSO.ClientID),
 		SignInSetting: signIn, TwoFactorSetting: twoFactor, Mail: mail,
@@ -349,7 +349,7 @@ func (s *Settings) Answered() []map[string]any {
 		"mail": map[string]any{"host": none(s.Mail.Host), "port": s.Mail.Port, "user": none(s.Mail.User),
 			"password_set": s.Mail.Password != "", "from": none(s.Mail.From)},
 		"personal_devices":      PersonalDevicesSetting{Enabled: s.PersonalDevices, Limit: s.PersonalLimit},
-		"archive_inactive_days": s.ArchiveInactiveDays,
+		"delete_inactive_days": s.DeleteInactiveDays,
 		"retention_days":        s.RetentionDays,
 	}
 	var out []map[string]any

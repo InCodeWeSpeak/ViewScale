@@ -48,40 +48,14 @@ func DeviceList(c *common.Caller, admin bool) common.ListOf {
 	}
 }
 
-// DeviceSweep takes away the archived Devices for either reason enough on
-// its own: archived before cutoff, or not among the keep most recently
-// archived, with their activity.
-func DeviceSweep(ctx context.Context, db *sql.DB, cutoff int64, keep int) error {
-	doomed := `SELECT id FROM devices WHERE archived_at IS NOT NULL
-		AND (archived_at<?1 OR id NOT IN (
-		  SELECT id FROM devices WHERE archived_at IS NOT NULL ORDER BY archived_at DESC LIMIT ?2))
-		ORDER BY archived_at LIMIT 1000`
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	for _, q := range []string{"DELETE FROM audit WHERE device_id IN (" + doomed + ")", "DELETE FROM devices WHERE id IN (" + doomed + ")"} {
-		if _, err := tx.ExecContext(ctx, q, cutoff, keep); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
-}
-
-// DeviceArchiveInactive archives, at now, every installed Device that is
-// offline and has been since before cutoff, or was never online and was made
-// before it. A Jump Device and a session are left alone.
-func DeviceArchiveInactive(ctx context.Context, db *sql.DB, cutoff, now int64) error {
-	_, err := db.ExecContext(ctx, `UPDATE devices SET archived_at=?,public_ip=NULL,local_ips=NULL
-		WHERE archived_at IS NULL AND installed=1 AND protocol IS NULL
-		AND COALESCE(offline_since,created_at)<? AND (online_since IS NULL OR online_since<COALESCE(offline_since,0))`, now, cutoff)
-	return err
-}
-
-// DeviceArchive marks the Device archived at now and clears its addresses.
-func DeviceArchive(ctx context.Context, db *sql.DB, id string, now int64) error {
-	_, err := db.ExecContext(ctx, "UPDATE devices SET archived_at=?,public_ip=NULL,local_ips=NULL WHERE id=?", now, id)
+// DeviceDeleteInactive deletes every installed Device that is offline and
+// has been since before cutoff, or was never online and was made before it,
+// as Delete does: its activity stays. A Jump Device and a session are left
+// alone.
+func DeviceDeleteInactive(ctx context.Context, db *sql.DB, cutoff int64) error {
+	_, err := db.ExecContext(ctx, `DELETE FROM devices
+		WHERE installed=1 AND protocol IS NULL
+		AND COALESCE(offline_since,created_at)<? AND (online_since IS NULL OR online_since<COALESCE(offline_since,0))`, cutoff)
 	return err
 }
 
@@ -91,25 +65,18 @@ func DeviceUpdate(ctx context.Context, db *sql.DB, id string, p common.Patch) er
 	return err
 }
 
-// DeviceDelete deletes the Device and its activity together.
+// DeviceDelete deletes the Device, with what points at it and the Jump
+// Devices it carries. Its activity stays: each audit row names its Device
+// itself.
 func DeviceDelete(ctx context.Context, db *sql.DB, id string) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	for _, q := range []string{"DELETE FROM audit WHERE device_id=?", "DELETE FROM devices WHERE id=?"} {
-		if _, err := tx.ExecContext(ctx, q, id); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
+	_, err := db.ExecContext(ctx, "DELETE FROM devices WHERE id=?", id)
+	return err
 }
 
 // DevicePersonalCount is how many live installed Devices userID owns: a
 // session or a Jump Device is not installed, and counts toward nothing.
 func DevicePersonalCount(ctx context.Context, db *sql.DB, userID string) (int64, error) {
-	return common.Count(ctx, db, "SELECT COUNT(*) FROM devices WHERE owner_id=? AND archived_at IS NULL AND installed=1", userID)
+	return common.Count(ctx, db, "SELECT COUNT(*) FROM devices WHERE owner_id=? AND installed=1", userID)
 }
 
 // ConnectOpened writes a client's channel opening in one transaction: its

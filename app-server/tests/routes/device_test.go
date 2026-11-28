@@ -266,20 +266,17 @@ func TestADeviceFromJoinToGone(t *testing.T) {
 		t.Fatalf("offered %v", edited.Params)
 	}
 
-	// Archived, it is told it is gone at once, by 4410, and so is a connect
-	// after; deleted, a connect is 410.
-	w.want(204, "", w.owner, "PATCH", w.path("/devices/"+id), map[string]any{"archived": true})
+	// Deleted, it is told it is gone at once, by 4410, and a connect after is
+	// 410; its activity stays.
+	w.want(204, "", w.owner, "DELETE", w.path("/devices/"+id), nil)
 	if code := d.closed(); code != 4410 {
 		t.Fatalf("closed with %v", code)
 	}
-	again, _, err := connectDaemon(t, srv, id, key)
-	if err != nil {
-		t.Fatal(err)
+	var kept int
+	w.db.QueryRow("SELECT COUNT(*) FROM audit WHERE device_id=?", id).Scan(&kept)
+	if kept == 0 {
+		t.Fatal("its activity went with it")
 	}
-	if code := again.closed(); code != 4410 {
-		t.Fatalf("an archived Device connecting was closed with %v", code)
-	}
-	w.want(204, "", w.owner, "DELETE", w.path("/devices/"+id), map[string]any{"confirm": "renamed"})
 	if _, res, err := connectDaemon(t, srv, id, key); err == nil || res.StatusCode != 410 {
 		t.Fatalf("a deleted Device connecting: %v %v", res, err)
 	}

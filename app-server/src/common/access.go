@@ -43,9 +43,9 @@ type Settings struct {
 	TwoFactor       string
 	SSOIssuer       sql.NullString
 	SSOClientID     sql.NullString
-	// How long an installed Device may be offline before it is archived;
+	// How long an installed Device may be offline before it is deleted;
 	// never when 0.
-	ArchiveInactiveDays int64
+	DeleteInactiveDays int64
 	// sign_in and two_factor as kept, the sealed secret in the first.
 	SignInSetting    SignInSetting
 	TwoFactorSetting TwoFactorSetting
@@ -467,7 +467,7 @@ func (c *Caller) Reachable(table string, invites bool) Expr {
 const DeviceFrom = "(SELECT devices.*, COALESCE(devices.policy_hash = policies.hash, 0) AS compliant, (devices.installed = 0 AND devices.protocol IS NULL) AS session, (devices.installed = 1 AND devices.protocol IS NULL AND COALESCE(policies.jump_server, 'off') <> 'off') AS jump_server FROM devices LEFT JOIN policies ON policies.id = devices.policy_id) AS devices"
 
 // DeviceCols are a Device's columns as its routes answer them.
-const DeviceCols = "id,name,hostname,jump_server_id,address,port,protocol,os,os_version,arch,desktop,vsmachine_version,public_key,installed,run_as,policy_id,compliant,owner_id,segment_id,group_id,person_notes,agent_notes,public_ip,local_ips,online_since,offline_since,last_accessed_at,created_at,archived_at"
+const DeviceCols = "id,name,hostname,jump_server_id,address,port,protocol,os,os_version,arch,desktop,vsmachine_version,public_key,installed,run_as,policy_id,compliant,owner_id,segment_id,group_id,person_notes,agent_notes,public_ip,local_ips,online_since,offline_since,last_accessed_at,created_at"
 
 // NamedCols are a Group's or a Segment's columns.
 const NamedCols = "id,name,description,created_at,updated_at"
@@ -530,9 +530,9 @@ func (c *Caller) MayName(ctx context.Context, db Querier, policyID string) error
 }
 
 // Reached is the Device c reaches by id, as its routes answer it, or 404.
-// live refuses an archived one; invites false leaves out the Devices shared
-// with c by an open invite. The trail records the call as about it.
-func (c *Caller) Reached(ctx context.Context, db Querier, deviceID string, live, invites bool) (*Row, error) {
+// invites false leaves out the Devices shared with c by an open invite. The
+// trail records the call as about it.
+func (c *Caller) Reached(ctx context.Context, db Querier, deviceID string, invites bool) (*Row, error) {
 	r := c.Reachable("devices", invites)
 	m, err := One(ctx, db, "SELECT "+prefixed("devices", DeviceCols)+" FROM "+DeviceFrom+" WHERE devices.id=?"+r.SQL,
 		append([]any{deviceID}, r.Args...)...)
@@ -542,9 +542,6 @@ func (c *Caller) Reached(ctx context.Context, db Querier, deviceID string, live,
 	if m == nil {
 		return nil, NotFound("Device")
 	}
-	if archived, _ := m.Get("archived_at"); live && archived != nil {
-		return nil, InState("Device", "archived")
-	}
 	if call := From(ctx); call != nil {
 		call.Trailed = true
 		call.DeviceID = deviceID
@@ -553,14 +550,13 @@ func (c *Caller) Reached(ctx context.Context, db Querier, deviceID string, live,
 }
 
 // DeviceNamed is a Device as an agent names it: by name or by id,
-// everywhere device appears. An archived Device has no name to be found by,
-// and by id is refused where live is asked.
-func (c *Caller) DeviceNamed(ctx context.Context, db Querier, what string, live bool) (*Row, error) {
+// everywhere device appears.
+func (c *Caller) DeviceNamed(ctx context.Context, db Querier, what string) (*Row, error) {
 	if strings.HasPrefix(what, "mch_") {
-		return c.Reached(ctx, db, what, live, true)
+		return c.Reached(ctx, db, what, true)
 	}
 	r := c.Reachable("devices", true)
-	hit, err := One(ctx, db, "SELECT devices.id FROM devices WHERE devices.archived_at IS NULL AND devices.name=?"+r.SQL,
+	hit, err := One(ctx, db, "SELECT devices.id FROM devices WHERE devices.name=?"+r.SQL,
 		append([]any{what}, r.Args...)...)
 	if err != nil {
 		return nil, err
@@ -569,14 +565,14 @@ func (c *Caller) DeviceNamed(ctx context.Context, db Querier, what string, live 
 		return nil, NotFound("Device")
 	}
 	id, _ := hit.String("id")
-	return c.Reached(ctx, db, id, false, true)
+	return c.Reached(ctx, db, id, true)
 }
 
 // Standing is which of these Sessions may still hold a channel on a Device:
 // the connect gate's answer given again, without the request. The Session is
 // live and not revoked, and a way in still taken; its member is there, enabled
 // and inside their time frame; and what they were given, or an open invite,
-// reaches the Device, which is not archived. A guest's Connection
+// reaches the Device. A guest's Connection
 // stands on its invite alone, while that is open and for this Device. The
 // hub asks for every channel open on a Device after every write that could
 // end or narrow access, and when StandsUntil comes, and closes the channels
@@ -593,7 +589,7 @@ func Standing(ctx context.Context, db *sql.DB, deviceID string, sessionIDs []str
 	args = append(args, string(list), now)
 	args = append(args, reach.Args...)
 	members, err := Rows(ctx, db, `SELECT sessions.id,sessions.via,`+SettingSQL("sign_in")+` AS sign_in FROM sessions
-		JOIN devices ON devices.id=? AND devices.archived_at IS NULL
+		JOIN devices ON devices.id=?
 		JOIN users ON users.id=sessions.user_id AND users.disabled_at IS NULL AND `+inside.SQL+`
 		WHERE sessions.id IN (SELECT value FROM json_each(?)) AND sessions.revoked_at IS NULL AND sessions.expires_at>? AND `+reach.SQL, args...)
 	if err != nil {
@@ -612,7 +608,7 @@ func Standing(ctx context.Context, db *sql.DB, deviceID string, sessionIDs []str
 	// membership, no sign-in, and no other Device.
 	guests, err := Rows(ctx, db, `SELECT sessions.id FROM sessions
 		JOIN device_invites ON device_invites.id=sessions.invite_id AND device_invites.device_id=? AND device_invites.ended_at IS NULL
-		JOIN devices ON devices.id=device_invites.device_id AND devices.archived_at IS NULL
+		JOIN devices ON devices.id=device_invites.device_id
 		WHERE sessions.id IN (SELECT value FROM json_each(?)) AND sessions.kind='guest' AND sessions.revoked_at IS NULL AND sessions.expires_at>?`,
 		deviceID, string(list), now)
 	if err != nil {

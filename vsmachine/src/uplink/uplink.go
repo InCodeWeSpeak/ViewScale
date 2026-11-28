@@ -32,17 +32,17 @@ type Device interface {
 	Frame(payload []byte)
 	// Dropped is the socket gone: every channel closes with it.
 	Dropped()
-	// Removed is the Device archived: it removes itself.
+	// Removed is the Device deleted: it removes itself.
 	Removed()
 	// Watch is looked at every two seconds while the socket is up.
 	Watch()
 }
 
 // errRemoved is a close with 4410 on the socket already held: the Device was
-// archived while connected, and removes itself at once.
-var errRemoved = errors.New("this Device has been archived")
+// deleted while connected, and removes itself at once.
+var errRemoved = errors.New("this Device has been deleted")
 
-// errGone is a 410 on the upgrade: the app server has no such Device, archived
+// errGone is a 410 on the upgrade: the app server has no such Device, deleted
 // or deleted alike. It is counted rather than obeyed, since a database
 // restored to an older snapshot says the same: only goneBeforeRemoving of
 // nothing but 410s removes the Device.

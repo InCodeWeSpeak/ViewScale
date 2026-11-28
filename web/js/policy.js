@@ -66,7 +66,7 @@ F.policy=id=>{
   }
   const p=forming(P(id)); if(!p)return'';
   // Asked for on the tab that shows them, narrowed to this Policy.
-  if(TAB===3)someDevices('policy:'+p.id,{policy_id:p.id,archived_at:null});
+  if(TAB===3)someDevices('policy:'+p.id,{policy_id:p.id});
   const body=[
     policyDetails(p),
     controlTab(p),

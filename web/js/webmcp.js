@@ -48,7 +48,7 @@
     tool('list_devices','The Devices: id, name, hostname, OS, whether it is online, and whether it is installed or a temporary session. Narrowed by a search when one is given.',
       {search:{type:'string',description:'Words in the name, hostname or Group.'}},
       async({search})=>{
-        const r=await readAll(`/devices`,'devices',{archived_at:null,...(search?{q:search}:{})});
+        const r=await readAll(`/devices`,'devices',{...(search?{q:search}:{})});
         return (r.devices||[]).map(asDevice).map(m=>({id:m.id,name:m.name,hostname:m.host,os:m.osn,
           status:m.status,mode:m.installed?'installed':'session',version:m.ver}));
       },read);
@@ -163,7 +163,7 @@
         return {asked:true};
       },acts);
 
-    tool('end_session','End this Device\'s session, or remove an installed Device: it is archived and takes itself off the computer. The person at this page is asked first.',
+    tool('end_session','End this Device\'s session, or remove an installed Device: it is deleted and takes itself off the computer. The person at this page is asked first.',
       {},
       ()=>{removeHere();return {asked:true}},acts);
   }

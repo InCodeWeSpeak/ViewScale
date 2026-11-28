@@ -26,12 +26,12 @@ const DOCS=[
   ['devices','Devices','Devices','devices',`
 <p>The <b>Devices</b> page lists every Device, one <b>Segment</b> at a time. Click a Device's row to open its dialog and change the settings below. The page opens on the Segment you last looked at in this browser, or else the first one. <b>Add</b> makes a temporary code for the Segment shown, on the <b>Policy</b> you choose; it starts on the one you last chose in this browser, and choosing another makes a new code. The computer that joins with it is a temporary session, listed in the yellow table until it is installed. Search also matches a personal Device's owner, by name or email.</p>
 <p>The yellow table above the list holds what you reach for now: Devices shared with you from any Segment while whoever invited you is connected, and the temporary sessions in the Segment shown. <b>Decline</b> on an invite ends it for you; <b>End</b> on a session ends it. See <a href="#docs/connect-page">Inviting</a>.</p>
-<p>The <b>Personal</b> tab lists your own personal Devices. Archived ones are not on it.</p>
+<p>The <b>Personal</b> tab lists your own personal Devices.</p>
 <h3 id="docs-devices-settings">Settings</h3>
 <p>The <b>Settings</b> tab holds these, for every Device:</p>
 <div class="tw"><table><thead><tr><th>Setting</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Personal Devices</td><td><b>Enabled</b> lets members install Devices of their own. <b>Max Per Member</b> is how many each may have; 0 is no limit.</td></tr>
-  <tr><td>Archive After Days Offline</td><td>An installed Device offline longer than this is archived. 0 never archives one. Temporary sessions and <b>Jump Devices</b> are never archived this way.</td></tr>
+  <tr><td>Delete After Days Offline</td><td>An installed Device offline longer than this is deleted; its activity stays on the <b>Audit</b>. 0 never deletes one. Temporary sessions and <b>Jump Devices</b> are never deleted this way.</td></tr>
 </tbody></table></div>
 <p>Both happen the next time the Devices are listed.</p>
 <p class="perm">Only <b>Owners</b> and <b>Admins</b> can see this tab.</p>
@@ -42,8 +42,8 @@ const DOCS=[
 <p>The <b>Segment</b> and the <b>Policy</b> decide who can reach the Device. Members see a Device only when both its Segment and its Policy are assigned to them on <a href="#docs/team"><b>Team</b></a>, or when the Device itself is assigned to them. An agent signs in as a person, so it reaches the same Devices that person does.</p>
 <p class="perm">Every role but <b>Limited</b> can change a Device's <b>Segment</b>. However, <b>Power Users</b> and <b>Operators</b> can only move it to Segments they are assigned.</p>
 <h3 id="docs-devices-personal">Personal</h3>
-<p>A personal Device is yours alone: it is in no Segment, and only you and the people you invite reach it, whatever their role. A Device becomes personal only when you install it as <b>Personal</b>, from its Connect page, and it stays personal. <b>Max Per Member</b> on the <b>Settings</b> tab is how many each member may have; lowering it archives nothing.</p>
-<p>A member who is removed from the team has their personal Devices archived.</p>
+<p>A personal Device is yours alone: it is in no Segment, and only you and the people you invite reach it, whatever their role. A Device becomes personal only when you install it as <b>Personal</b>, from its Connect page, and it stays personal. <b>Max Per Member</b> on the <b>Settings</b> tab is how many each member may have; lowering it deletes nothing.</p>
+<p>A member who is removed from the team has their personal Devices deleted.</p>
 <h3 id="docs-devices-group">Group</h3>
 <p>A <b>Group</b> is a label to help you find Devices. It does not change who can reach the Device or what they can do.</p>
 <p class="perm">Every role but <b>Limited</b> can change a Device's <b>Group</b>.</p>
@@ -75,9 +75,8 @@ const DOCS=[
 <h3 id="docs-devices-ending">Ending a Device</h3>
 <p>Open the Device's dialog and use one of these buttons:</p>
 <div class="tw"><table><thead><tr><th>Button</th><th>What Happens</th></tr></thead><tbody>
-  <tr><td>End</td><td>Ends a temporary session at once. The Device record moves to <b>Archived</b>.</td></tr>
-  <tr><td>Remove</td><td>Ends a permanent session. The ViewScale Machine software uninstalls itself at once, or when it next connects: the program and its service go, and its audit log stays on the computer. The Device record moves to <b>Archived</b>.</td></tr>
-  <tr><td>Delete</td><td>Permanently deletes an archived Device and its history. Only <b>Owners</b> and <b>Admins</b> can do this.</td></tr>
+  <tr><td>End</td><td>Ends a temporary session at once and deletes its Device. Its activity stays on the <b>Audit</b>.</td></tr>
+  <tr><td>Remove</td><td>Ends a permanent session. The ViewScale Machine software uninstalls itself at once, or when it next connects: the program and its service go, and its audit log stays on the computer. The Device is deleted, and its activity stays on the <b>Audit</b>. On a <b>Jump Server</b>, its Jump Devices are deleted with it; a Jump Device's own <b>Remove</b> deletes it alone.</td></tr>
 </tbody></table></div>`],
   ['connect-page','Devices','Connect Page','',`
 <p>Press <b>Connect</b> on a Device's row to open it. What you can use depends on the Device's <a href="#docs/policy"><b>Policy</b></a>. Everything on this page is encrypted end to end.</p>
@@ -152,7 +151,7 @@ const DOCS=[
   ['team','Other Pages','Team','members',`
 <p>The <b>Team</b> page lists the members and their roles. Press <b>Add</b> to add someone with an email, a first and last name and, where people sign in with a password, a password. Nothing is sent, so tell them the password. <b>Password</b> starts as a random one, which can be typed over. Its <b>Segments</b>, <b>Policies</b> and <b>Devices</b> tabs give them what they reach from the start; open a member later to change any of it. Every role follows the same rule: a member reaches a Device when both its Segment and its Policy are ticked on their <b>Segments</b> and <b>Policies</b> tabs, or when the Device is ticked on their <b>Devices</b> tab. A Device ticked there is reached whatever its Segment and Policy, and nothing else from them comes with it. Nothing ticked is nothing reached.</p>
 <p><b>Automatically Assign New Segments</b> and <b>Automatically Assign New Policies</b> give the member every Segment or Policy made later. A new member starts with both and with everything there is, except a <b>Limited</b> member, who starts with nothing. A <b>Power User</b> also sets only the Policies ticked on their <b>Policies</b> tab.</p>
-<p><b>Disable</b> takes away a member's access but keeps them on the team. Once disabled, <b>Delete</b> takes them off the team and archives their personal Devices and temporary sessions. Codes they made are cancelled.</p>
+<p><b>Disable</b> takes away a member's access but keeps them on the team. Once disabled, <b>Delete</b> takes them off the team and deletes their personal Devices and temporary sessions. Codes they made are cancelled.</p>
 <p>An Admin's <b>Sign-in</b> tab on a member sets a new password, typed twice, with <b>Set Password</b>, and ends their sessions; there is no password reset by email. <b>Reset</b> beside <b>2FA</b> there clears their authenticator, so their next sign-in sets it up again.</p>
 <p>The <b>Settings</b> tab of <b>Team</b> has a panel for each way people sign in: <b>Password</b>, <b>Single Sign-On</b> and <b>Identity-Aware Proxy</b>. Tick <b>Enabled</b> on any of them; at least one stays on. The way you signed in with is ticked and cannot be turned off from your own session. A panel shows its fields only while Enabled is ticked, and keeps them while it is off. Turning a way off signs out everyone who signed in with it. Agents and API keys are not affected.</p>
 <p>With <b>Password</b>, <b>Enforce 2FA</b> is the same for everybody: <b>Off</b>, <b>Authenticator App</b> or <b>Email Code</b>. With an authenticator app, somebody who has none set up sets one up at their next sign-in. <b>Single Sign-On</b> takes the provider's <b>Issuer</b>, <b>Client ID</b> and <b>Client Secret</b>; register the <b>Redirect URI</b> shown with the provider. The provider handles passwords and 2FA, and changing the provider signs out everyone who signed in through it.</p>
@@ -167,7 +166,7 @@ const DOCS=[
   <tbody>
     <tr><td>Reach Devices</td><td colspan="5">Assigned Segments and Policies, and Assigned Devices</td></tr>
     <tr><td>Connect to Devices</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
-    <tr><td>Rename, archive Devices</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
+    <tr><td>Rename, remove Devices</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
     <tr><td>Install a session</td><td>Yes</td><td>Yes</td><td>Into Assigned Segments</td><td>Into Assigned Segments</td><td class="no">No</td></tr>
     <tr><td>Set a Device's Policy</td><td>Yes</td><td>Yes</td><td>Only Assigned Policies</td><td class="no">No</td><td class="no">No</td></tr>
     <tr><td>Temporary join codes and Groups</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
@@ -185,7 +184,7 @@ const DOCS=[
 <p class="perm">Only <b>Owners</b> and <b>Admins</b> can see this tab. <b>Admins</b> cannot revoke the <b>Owner</b>'s connections.</p>`],
   ['audit','Other Pages','Audit','audit',`
 <p>The <b>Audit</b> page lists every request made: who made it, when, and on which Device. Press <b>Export</b> to download the audit records.</p>
-<p>A Device's own requests are also on the <b>Audit</b> tab of its dialog. Requests, signed-out Connections and archived Devices are kept for the number of <b>Retention Days</b> on the <b>Settings</b> tab; 0 keeps them all.</p>
+<p>A Device's own requests are also on the <b>Audit</b> tab of its dialog. Requests and signed-out Connections are kept for the number of <b>Retention Days</b> on the <b>Settings</b> tab; 0 keeps them all.</p>
 <p class="perm">Only <b>Owners</b> and <b>Admins</b> can see this page. Other roles see a Device's <b>Audit</b> tab, without IP addresses.</p>`],
   ['agents','Other Pages','Agents','agents',`
 <p>The <b>Agents</b> page shows how to add ViewScale to an AI app. <b>MCP</b> lists the apps that connect to ViewScale's MCP server. <b>WebMCP</b> is for an agent working in a browser, its own or one with an agent extension: signed in to this console, it reads what each page can do from the page itself, with nothing to add.</p>

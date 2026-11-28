@@ -428,7 +428,9 @@ func TestWaysInAndIAPMigration(t *testing.T) {
 
 // A database made before 0031 is brought forward: 0031 deletes each Web Jump
 // Device with its activity and what pointed at it, every other Device is kept
-// as it was, and 0032 lets protocol take web again.
+// as it was, 0032 lets protocol take web again, and 0033 deletes each
+// archived Device, with the Jump Devices it carries and what points at them,
+// keeping their activity, and drops archived_at.
 func TestWebJumpDevicesMigrations(t *testing.T) {
 	ctx := context.Background()
 	db, err := common.OpenStore(ctx, filepath.Join(t.TempDir(), "old.db"))
@@ -460,8 +462,7 @@ func TestWebJumpDevicesMigrations(t *testing.T) {
 		exec(string(body))
 		exec("INSERT INTO migrations (name) VALUES (?)", name)
 	}
-	// The devices table's columns, foreign keys and indexes, which only the
-	// CHECK on protocol may change.
+	// The devices table's columns, foreign keys and indexes.
 	shape := func() string {
 		t.Helper()
 		var all []string
@@ -483,7 +484,6 @@ func TestWebJumpDevicesMigrations(t *testing.T) {
 		}
 		return strings.Join(all, "\n")
 	}
-	before := shape()
 	exec(`INSERT INTO users (id,email,created_at,role) VALUES ('usr_a','a@example.com',1,'owner'),('usr_b','b@example.com',1,'limited')`)
 	exec(`INSERT INTO devices (id,name,hostname,arch,public_key,installed,created_at,os,desktop) VALUES ('mch_jump','rack','rack','amd64','k',1,1,'linux',1)`)
 	exec(`INSERT INTO devices (id,name,hostname,arch,public_key,created_at,os,jump_server_id,address,port,protocol) VALUES
@@ -492,6 +492,13 @@ func TestWebJumpDevicesMigrations(t *testing.T) {
 		('mch_rdp','desktop','desktop','','',1,'other','mch_jump','10.0.0.4',3389,'rdp')`)
 	exec(`INSERT INTO device_memberships (user_id,device_id,created_at) VALUES ('usr_b','mch_web',1),('usr_b','mch_ssh',1)`)
 	exec(`INSERT INTO audit (ts,method,path,status,device_id) VALUES (1,'GET','/x',200,'mch_web'),(1,'GET','/x',200,'mch_ssh')`)
+	// An archived Jump Server, and the Jump Device it carries.
+	exec(`INSERT INTO devices (id,name,hostname,arch,public_key,installed,created_at,os,archived_at) VALUES ('mch_old','old','old','amd64','k',1,1,'linux',5)`)
+	exec(`INSERT INTO devices (id,name,hostname,arch,public_key,created_at,os,jump_server_id,address,port,protocol) VALUES
+		('mch_old_ssh','old-router','old-router','','',1,'other','mch_old','10.0.0.9',22,'ssh')`)
+	exec(`INSERT INTO device_memberships (user_id,device_id,created_at) VALUES ('usr_b','mch_old_ssh',1)`)
+	exec(`INSERT INTO audit (ts,method,path,status,device_id) VALUES (1,'GET','/x',200,'mch_old')`)
+	exec(`INSERT INTO settings (key,value) VALUES ('archive_inactive_days','30')`)
 	exec(`INSERT INTO sessions (id,user_id,kind,token_hash,created_at,expires_at) VALUES ('ses_host','usr_a','person','h1',1,9999999999)`)
 	exec(`INSERT INTO device_invites (id,device_id,host_session_id,invited_by_id,name,token_hash,created_at) VALUES
 		('inv_web','mch_web','ses_host','usr_a','Guest','t1',1),('inv_ssh','mch_ssh','ses_host','usr_a','Guest','t2',1)`)
@@ -502,11 +509,11 @@ func TestWebJumpDevicesMigrations(t *testing.T) {
 		('mcs_ssh','ses_host','mch_ssh','chn_2','mch_ssh',1,1)`)
 
 	done, err := common.Migrate(ctx, db)
-	if err != nil || len(done) < 2 || done[0] != "0031_no_web_jump_devices.sql" || done[1] != "0032_web_jump_devices_again.sql" {
+	if err != nil || len(done) < 3 || done[0] != "0031_no_web_jump_devices.sql" || done[1] != "0032_web_jump_devices_again.sql" || done[2] != "0033_no_archived_devices.sql" {
 		t.Fatalf("applied %v: %v", done, err)
 	}
-	if after := shape(); after != before {
-		t.Errorf("devices was\n%s\nand is\n%s", before, after)
+	if after := shape(); strings.Contains(after, "archived_at") || !strings.Contains(after, "jump_server_id devices id CASCADE") {
+		t.Errorf("devices is\n%s", after)
 	}
 	count := func(q string) int {
 		t.Helper()
@@ -531,6 +538,10 @@ func TestWebJumpDevicesMigrations(t *testing.T) {
 		"SELECT COUNT(*) FROM mcp_sessions WHERE id='mcs_guest'":                                                                                          0,
 		"SELECT COUNT(*) FROM mcp_sessions WHERE id='mcs_held' AND held_device_id IS NULL AND held_channel_id IS NULL AND instructions_device_id IS NULL": 1,
 		"SELECT COUNT(*) FROM mcp_sessions WHERE id='mcs_ssh' AND held_device_id='mch_ssh' AND instructions_device_id='mch_ssh'":                          1,
+		"SELECT COUNT(*) FROM devices WHERE id IN ('mch_old','mch_old_ssh')":                                                                              0,
+		"SELECT COUNT(*) FROM device_memberships WHERE device_id='mch_old_ssh'":                                                                           0,
+		"SELECT COUNT(*) FROM audit WHERE device_id='mch_old'":                                                                                            1,
+		"SELECT COUNT(*) FROM settings WHERE key='delete_inactive_days' AND value='30'":                                                                   1,
 	} {
 		if got := count(q); got != want {
 			t.Errorf("%s: %d, want %d", q, got, want)
@@ -544,9 +555,14 @@ func TestWebJumpDevicesMigrations(t *testing.T) {
 		('mch_ftp','ftp','ftp','','',1,'other','mch_jump','10.0.0.6',21,'ftp')`); err == nil {
 		t.Error("an ftp Jump Device went in")
 	}
-	// A Device deleted still takes what points at it.
+	// A Device deleted still takes what points at it, and a Jump Server the
+	// Jump Devices it carries.
 	exec("DELETE FROM devices WHERE id='mch_ssh'")
 	if n := count("SELECT COUNT(*) FROM device_memberships WHERE device_id='mch_ssh'"); n != 0 {
 		t.Errorf("%d memberships left", n)
+	}
+	exec("DELETE FROM devices WHERE id='mch_jump'")
+	if n := count("SELECT COUNT(*) FROM devices WHERE jump_server_id='mch_jump'"); n != 0 {
+		t.Errorf("%d Jump Devices left", n)
 	}
 }

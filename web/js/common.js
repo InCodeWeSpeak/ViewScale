@@ -235,7 +235,7 @@ const isOnline=n=>{
   const on=n.online_since||0;
   return on>0&&on>=(n.offline_since||0);
 };
-const deviceStatus=n=>n.archived_at?'archived':isOnline(n)?'online':'offline';
+const deviceStatus=n=>isOnline(n)?'online':'offline';
 // Read with resolve=true, a row carries the records its ids name, and their
 // names are shown from there.
 const asDevice=n=>({id:n.id,policy:n.policy_id,segment:n.segment_id||'',
@@ -247,7 +247,7 @@ const asDevice=n=>({id:n.id,policy:n.policy_id,segment:n.segment_id||'',
   os:n.os,osn:n.os_version||n.os,
   // False where an installed Device said it has no desktop: the Shell alone.
   desktop:n.desktop!==0,ver:n.vsmachine_version||'?',installed:n.installed,
-  runAs:n.run_as,status:deviceStatus(n),archived:n.archived_at,
+  runAs:n.run_as,status:deviceStatus(n),
   agentNotes:n.agent_notes||'',
   seen:n.offline_since||n.online_since||0,accessed:n.last_accessed_at||0,ip:n.public_ip||'—',
   localIps:(n.local_ips||'').split(',').filter(Boolean),
@@ -284,7 +284,7 @@ const asSettings=r=>{
   const sign=v.sign_in||{},pw=sign.password||{},sso=sign.sso||{},iap=sign.iap||{},
     two=v.two_factor||{},own=v.personal_devices||{},mail=v.mail||{};
   return {personalDevices:!!own.enabled,personalLimit:own.limit,retention:v.retention_days,
-    archiveDays:v.archive_inactive_days,
+    deleteDays:v.delete_inactive_days,
     passwordOn:!!pw.enabled,twoFactor:two.method||'off',
     ssoOn:!!sso.enabled,ssoIssuer:sso.issuer||'',ssoClient:sso.client_id||'',
     iapOn:!!iap.enabled,iapHeader:iap.header||'',iapKeys:iap.keys_url||'',iapIssuer:iap.issuer||'',
@@ -542,15 +542,18 @@ function askGo(){
 // set as the Audit dialog sets a payload.
 const fail=e=>ask({title:'Error',code:e.message});
 
-// Archiving a Device takes it off the computer too: a temporary session ends,
-// an install uninstalls. The Device dialog, the Connect page and WebMCP all
-// come here, so each asks first and fails the same way. then runs once it is
-// archived.
-function archiveDevice(id,{installed,then}={}){
-  ask({title:installed?'Remove This Device?':'End This Session?',
-    body:installed?'ViewScale will be uninstalled from this computer.':'',
-    ok:installed?'Remove':'End',danger:true,go:async()=>{
-      try{await api(`/devices/${id}`,{method:'PATCH',body:{archived:true}})}
+// Deleting a Device takes it off the computer too: a temporary session ends,
+// an install uninstalls, a Jump Device is no longer carried. Its activity
+// stays on the Audit. The Device dialog, the Connect page and WebMCP all come
+// here, so each asks first and fails the same way. then runs once it is
+// deleted.
+const deletes=n=>n&&(n.installed||n.protocol)?'Remove':'End';
+function deleteDevice(n,{then}={}){
+  const remove=deletes(n)==='Remove';
+  ask({title:remove?'Remove This Device?':'End This Session?',
+    body:n.installed?'ViewScale will be uninstalled from this computer.':'',
+    ok:deletes(n),danger:true,go:async()=>{
+      try{await api(`/devices/${n.id}`,{method:'DELETE'})}
       catch(e){return fail(e)}
       if(then)await then();
     }});

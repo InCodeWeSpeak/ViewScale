@@ -161,8 +161,8 @@ func (e *Elevate) elevate(c Caller, mode string, p wire.DeviceElevateParams, sai
 	said(nil)
 	// The service now holds this Device; this process hands it over and ends,
 	// as an install does -- telling the app server nothing. A session's ending says
-	// its window closed, the app server archives on that, and the service, told its
-	// Device is archived, would uninstall itself.
+	// its window closed, the app server deletes it on that, and the service, told its
+	// Device is deleted, would uninstall itself.
 	e.cfg.End(service.HandedOff)
 }
 
@@ -188,7 +188,7 @@ func (e *Elevate) promote(mode, user, pass, by string) error {
 }
 
 // End ends an elevated session after a while, as closing its window does:
-// the Device is archived, and the service, copy, key and Policy it put here
+// the Device is deleted, and the service, copy, key and Policy it put here
 // go.
 func (e *Elevate) End(c Caller, after time.Duration) error {
 	if why := e.endMay(c); why != nil {

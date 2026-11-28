@@ -61,7 +61,7 @@ func (i *Instructions) read(w http.ResponseWriter, r *http.Request) error {
 	}
 	var rows []*common.Row
 	if id := r.URL.Query().Get("device_id"); id != "" {
-		m, err := c.Reached(ctx, i.DB, id, false, true)
+		m, err := c.Reached(ctx, i.DB, id, true)
 		if err != nil {
 			return err
 		}
@@ -149,7 +149,7 @@ func (i *Instructions) write(w http.ResponseWriter, r *http.Request) error {
 // are read on a Device they cannot see.
 func (i *Instructions) reached(ctx context.Context, c *common.Caller, at *instructed, id string) error {
 	if at.table == "devices" {
-		_, err := c.Reached(ctx, i.DB, id, true, false)
+		_, err := c.Reached(ctx, i.DB, id, false)
 		return err
 	}
 	if err := common.Held(ctx, i.DB, at.table, id, at.thing); err != nil {

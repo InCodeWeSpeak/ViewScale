@@ -74,7 +74,7 @@ func GuestSessionCreate(ctx context.Context, db *sql.DB, s GuestSessionNew) erro
 // GuestDevice is what a guest's page reads of the Device, or nil. policy_id
 // is the last column.
 func GuestDevice(ctx context.Context, db *sql.DB, deviceID string) (*common.Row, error) {
-	return common.One(ctx, db, `SELECT id,name,hostname,os,os_version,arch,installed,run_as,online_since,offline_since,archived_at,policy_id
+	return common.One(ctx, db, `SELECT id,name,hostname,os,os_version,arch,installed,run_as,online_since,offline_since,policy_id
 		FROM devices WHERE id=?`, deviceID)
 }
 

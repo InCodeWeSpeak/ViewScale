@@ -66,13 +66,7 @@ func PoliciesUpdate(ctx context.Context, db *sql.DB, id string, f common.Patch, 
 	})
 }
 
-// PoliciesLiveDevices is whether any Device not archived is on the Policy.
-func PoliciesLiveDevices(ctx context.Context, db *sql.DB, id string) (bool, error) {
-	return common.Exists(ctx, db, "SELECT 1 FROM devices WHERE policy_id=? AND archived_at IS NULL LIMIT 1", id)
-}
-
-// PoliciesAnyDevices is whether any Device, archived or not, is on the
-// Policy.
+// PoliciesAnyDevices is whether any Device is on the Policy.
 func PoliciesAnyDevices(ctx context.Context, db *sql.DB, id string) (bool, error) {
 	return common.Exists(ctx, db, "SELECT 1 FROM devices WHERE policy_id=? LIMIT 1", id)
 }

@@ -86,20 +86,20 @@ func TestEachEndingInItsOrder(t *testing.T) {
 		// An install stopped by its service manager says nothing and keeps its key.
 		{"install stopped", service.Stopped, role.Service, false, true,
 			[]string{"drop", "end"}, 0},
-		// A session stopped says its window closed, which archives it.
+		// A session stopped says its window closed, which deletes it.
 		{"session closed", service.Stopped, role.Session, true, false,
 			[]string{"say: window-closed", "key gone", "drop", "end"}, 0},
 		{"uninstalled", service.Uninstalled, role.CLI, false, true,
 			[]string{"say: uninstalled", "key gone", "drop", "end"}, 0},
-		// Archived, the service's key goes before the service, after its copies.
-		{"service archived", service.Archived, role.Service, false, true,
+		// Deleted, the service's key goes before the service, after its copies.
+		{"service deleted", service.Deleted, role.Service, false, true,
 			[]string{"close: removed", "key gone", "children stop", "uninstall self", "drop", "end"}, 0},
-		{"install run by hand archived", service.Archived, role.CLI, false, true,
+		{"install run by hand deleted", service.Deleted, role.CLI, false, true,
 			[]string{"close: removed", "key gone", "uninstall", "drop", "end"}, 0},
-		{"session archived", service.Archived, role.Session, true, false,
+		{"session deleted", service.Deleted, role.Session, true, false,
 			[]string{"close: removed", "key gone", "drop", "end"}, 0},
 		// Handed to the service, a session says nothing: the service is the same
-		// Device, and a session ending would archive it.
+		// Device, and a session ending would delete it.
 		{"session handed off", service.HandedOff, role.Session, true, false,
 			[]string{"key gone", "drop", "end"}, 0},
 		{"elevated session ended", service.SessionEnded, role.Service, false, true,

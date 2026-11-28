@@ -10,8 +10,8 @@ S.audit=()=>{
     rows:audit.map(a=>auditRow(a,true))});
 };
 
-// The Settings tab: how many days requests, signed-out Connections and
-// archived Devices are kept.
+// The Settings tab: how many days requests and signed-out Connections are
+// kept.
 S.auditsettings=()=>settingsPage('auditsettings',true,
   namedPanel('Data Retention',pickRow('Retention Days',numberField('setRetention',SETTINGS.retention,0,3650,false))),
   'saveAuditSettings()');

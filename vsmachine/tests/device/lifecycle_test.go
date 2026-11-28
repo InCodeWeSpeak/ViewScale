@@ -61,10 +61,10 @@ func TestReconnects(t *testing.T) {
 	}
 }
 
-// Archived while connected, the Device is closed with 4410: its key goes
+// Deleted while connected, the Device is closed with 4410: its key goes
 // first, then its service, and it ends without telling the app server
 // anything more.
-func TestArchivedRemovesItselfKeyFirst(t *testing.T) {
+func TestDeletedRemovesItselfKeyFirst(t *testing.T) {
 	a := newAppServer(t)
 	r := runDaemon(t, a, device.Installed)
 	c := a.connection(t)
@@ -85,7 +85,7 @@ func TestArchivedRemovesItselfKeyFirst(t *testing.T) {
 		t.Fatal("the key outlived the Device")
 	}
 	if slices.Contains(a.methods(), "device.ending") {
-		t.Fatal("an archived Device said it was ending")
+		t.Fatal("a deleted Device said it was ending")
 	}
 }
 
@@ -182,7 +182,7 @@ func TestSameVersionAsksNothing(t *testing.T) {
 // Install from the Connect page hands a temporary session to the computer's
 // service: the identity goes to the elevated copy, and the session ends
 // telling the app server nothing, since the service now holds the same
-// Device. A session that said its window closed here had the Device archived,
+// Device. A session that said its window closed here had the Device deleted,
 // and the new service then removed itself.
 func TestInstallHandsOffWithoutEnding(t *testing.T) {
 	a := newAppServer(t)
@@ -205,7 +205,7 @@ func TestInstallHandsOffWithoutEnding(t *testing.T) {
 }
 
 // A session that ends as sessions end -- its window closed -- says so, and the
-// app server archives it.
+// app server deletes it.
 func TestSessionEndingSaysWindowClosed(t *testing.T) {
 	a := newAppServer(t)
 	r := runDaemon(t, a, device.Temporary)

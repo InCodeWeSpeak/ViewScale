@@ -1259,55 +1259,47 @@ func TestJoinCodesAndKeys(t *testing.T) {
 	w.want(404, "Device not found.", m, "GET", w.path("/audit?device_id=mch_none"), nil)
 }
 
-// An installed Device offline past Archive After Days Offline is archived, and an archived
-// one past Retention Days is deleted, when the Devices are next listed. One
-// online, a session and one offline for less are left.
-func TestDeviceArchiveAndDelete(t *testing.T) {
+// An installed Device offline past delete_inactive_days is deleted when the
+// Devices are next listed, its activity kept. One online, a session and one
+// offline for less are left.
+func TestDeviceDeleteInactive(t *testing.T) {
 	w := newWorld(t)
 	o := w.owner
 	path := func(key string) string { return w.path("/settings/" + key) }
-	w.want(400, "archive_inactive_days must be between 0 and 3650.", o, "PATCH", path("archive_inactive_days"), map[string]any{"value": -1})
-	w.want(204, "", o, "PATCH", path("archive_inactive_days"), map[string]any{"value": 7})
-	w.want(204, "", o, "PATCH", path("retention_days"), map[string]any{"value": 30})
-	if days, _ := w.setting(o, "archive_inactive_days"); days != float64(7) {
-		t.Fatalf("archive_inactive_days reads %v", days)
-	}
-	if days, _ := w.setting(o, "retention_days"); days != float64(30) {
-		t.Fatalf("retention_days reads %v", days)
+	w.want(400, "delete_inactive_days must be between 0 and 3650.", o, "PATCH", path("delete_inactive_days"), map[string]any{"value": -1})
+	w.want(204, "", o, "PATCH", path("delete_inactive_days"), map[string]any{"value": 7})
+	if days, _ := w.setting(o, "delete_inactive_days"); days != float64(7) {
+		t.Fatalf("delete_inactive_days reads %v", days)
 	}
 	day := int64(86400)
 	now := time.Now().Unix()
 	var seg string
 	w.db.QueryRow("SELECT id FROM segments LIMIT 1").Scan(&seg)
-	w.exec(`INSERT INTO devices (id,name,hostname,arch,public_key,installed,segment_id,created_at,os,online_since,offline_since,archived_at) VALUES
-		('mch_gone','gone','h','x','k1',1,?1,?,'linux',?,?,NULL),
-		('mch_on','on','h','x','k2',1,?1,?,'linux',?,?,NULL),
-		('mch_recent','recent','h','x','k3',1,?1,?,'linux',?,?,NULL),
-		('mch_session','session','h','x','k4',0,?1,?,'linux',?,?,NULL),
-		('mch_old','old','h','x','k5',1,?1,?,'linux',NULL,NULL,?)`,
+	w.exec(`INSERT INTO devices (id,name,hostname,arch,public_key,installed,segment_id,created_at,os,online_since,offline_since) VALUES
+		('mch_gone','gone','h','x','k1',1,?1,?,'linux',?,?),
+		('mch_on','on','h','x','k2',1,?1,?,'linux',?,?),
+		('mch_recent','recent','h','x','k3',1,?1,?,'linux',?,?),
+		('mch_session','session','h','x','k4',0,?1,?,'linux',?,?)`,
 		seg, now-40*day, now-20*day, now-10*day,
 		now-40*day, now-1*day, now-20*day,
 		now-40*day, now-20*day, now-2*day,
-		now-40*day, now-20*day, now-10*day,
-		now-40*day, now-31*day)
+		now-40*day, now-20*day, now-10*day)
+	w.exec("INSERT INTO audit (ts,method,path,status,device_id) VALUES (?,'GET','/x',200,'mch_gone')", now)
 	w.want(200, "", o, "GET", w.path("/devices"), nil)
-	state := func(id string) string {
-		var archived sql.NullInt64
-		if err := w.db.QueryRow("SELECT archived_at FROM devices WHERE id=?", id).Scan(&archived); err != nil {
-			return "deleted"
-		}
-		if archived.Valid {
-			return "archived"
-		}
-		return "live"
-	}
-	for id, want := range map[string]string{"mch_gone": "archived", "mch_on": "live", "mch_recent": "live", "mch_session": "live", "mch_old": "deleted"} {
-		if got := state(id); got != want {
-			t.Errorf("%s is %s, want %s", id, got, want)
+	for id, want := range map[string]int{"mch_gone": 0, "mch_on": 1, "mch_recent": 1, "mch_session": 1} {
+		var n int
+		w.db.QueryRow("SELECT COUNT(*) FROM devices WHERE id=?", id).Scan(&n)
+		if n != want {
+			t.Errorf("%s: %d rows, want %d", id, n, want)
 		}
 	}
-	w.want(204, "", o, "PATCH", path("archive_inactive_days"), map[string]any{"value": 0})
-	if days, _ := w.setting(o, "archive_inactive_days"); days != float64(0) {
-		t.Fatalf("archive_inactive_days reads %v", days)
+	var kept int
+	w.db.QueryRow("SELECT COUNT(*) FROM audit WHERE device_id='mch_gone'").Scan(&kept)
+	if kept != 1 {
+		t.Errorf("its activity: %d rows", kept)
+	}
+	w.want(204, "", o, "PATCH", path("delete_inactive_days"), map[string]any{"value": 0})
+	if days, _ := w.setting(o, "delete_inactive_days"); days != float64(0) {
+		t.Fatalf("delete_inactive_days reads %v", days)
 	}
 }

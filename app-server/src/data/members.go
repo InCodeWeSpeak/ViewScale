@@ -238,8 +238,8 @@ func MembersTransfer(ctx context.Context, db *sql.DB, from, to string) error {
 }
 
 // MembersRemove takes a member out in one write: the temporary sessions
-// their codes started archived (nobody else reaches them), their personal
-// Devices archived and their other installed ones made nobody's (each stays
+// their codes started deleted (nobody else reaches them), their personal
+// Devices deleted and their other installed ones made nobody's (each stays
 // in its Segment), and their account deleted, which takes with it their
 // Sessions, identities, codes, what they were given and the invites they
 // were sent.
@@ -253,10 +253,10 @@ func MembersRemove(ctx context.Context, db *sql.DB, userID string) error {
 		sql  string
 		args []any
 	}{
-		{"UPDATE devices SET archived_at=? WHERE owner_id=? AND installed=0 AND protocol IS NULL AND archived_at IS NULL", []any{common.Now(), userID}},
+		{"DELETE FROM devices WHERE owner_id=? AND installed=0 AND protocol IS NULL", []any{userID}},
 		// Their personal Devices are reached by nobody else, so they go: each
 		// is told so once this commits, and takes itself off its computer.
-		{"UPDATE devices SET archived_at=? WHERE owner_id=? AND segment_id IS NULL AND archived_at IS NULL", []any{common.Now(), userID}},
+		{"DELETE FROM devices WHERE owner_id=? AND segment_id IS NULL", []any{userID}},
 		{"UPDATE devices SET owner_id=NULL WHERE owner_id=? AND segment_id IS NOT NULL", []any{userID}},
 		{"DELETE FROM users WHERE id=?", []any{userID}},
 	} {

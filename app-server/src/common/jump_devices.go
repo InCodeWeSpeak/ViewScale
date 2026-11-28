@@ -26,7 +26,7 @@ type jumpDevice struct {
 // jumpDevicesOf is every live Jump Device this Device carries.
 func (h *Hub) jumpDevicesOf(ctx context.Context, deviceID string) ([]jumpDevice, error) {
 	rows, err := Rows(ctx, h.db, `SELECT devices.id,devices.name,devices.address,devices.port,devices.protocol,devices.policy_id
-		FROM devices WHERE devices.jump_server_id=? AND devices.archived_at IS NULL ORDER BY devices.id`, deviceID)
+		FROM devices WHERE devices.jump_server_id=? ORDER BY devices.id`, deviceID)
 	if err != nil {
 		return nil, err
 	}
@@ -80,8 +80,8 @@ func (h *Hub) sendJumpDevices(ctx context.Context, d *daemon, deviceID string, a
 func (m *Device) jumpDevicesState(ctx context.Context, p map[string]any) error {
 	now := Now()
 	for key, q := range map[string]string{
-		"online":  "UPDATE devices SET online_since=? WHERE id=? AND jump_server_id=? AND archived_at IS NULL AND (online_since IS NULL OR online_since<COALESCE(offline_since,0))",
-		"offline": "UPDATE devices SET offline_since=? WHERE id=? AND jump_server_id=? AND archived_at IS NULL AND online_since>=COALESCE(offline_since,0)",
+		"online":  "UPDATE devices SET online_since=? WHERE id=? AND jump_server_id=? AND (online_since IS NULL OR online_since<COALESCE(offline_since,0))",
+		"offline": "UPDATE devices SET offline_since=? WHERE id=? AND jump_server_id=? AND online_since>=COALESCE(offline_since,0)",
 	} {
 		ids, _ := p[key].([]any)
 		for _, id := range ids {
@@ -100,7 +100,7 @@ func (m *Device) jumpDevicesHeld(ctx context.Context, p map[string]any) error {
 	held, _ := p["jump_devices"].(map[string]any)
 	for id, v := range held {
 		hash, _ := v.(string)
-		if _, err := m.hub.db.ExecContext(ctx, "UPDATE devices SET policy_hash=? WHERE id=? AND jump_server_id=? AND archived_at IS NULL AND policy_hash IS NOT ?",
+		if _, err := m.hub.db.ExecContext(ctx, "UPDATE devices SET policy_hash=? WHERE id=? AND jump_server_id=? AND policy_hash IS NOT ?",
 			orNil(hash), id, m.id, orNil(hash)); err != nil {
 			return err
 		}

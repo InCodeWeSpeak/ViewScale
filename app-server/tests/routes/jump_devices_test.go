@@ -104,7 +104,7 @@ func TestJumpDevice(t *testing.T) {
 }
 
 // What a Jump Server carries reaches it as it is written: added, its
-// Policy edited, archived. Each is the whole list.
+// Policy edited, deleted. Each is the whole list.
 func TestJumpDevicePushed(t *testing.T) {
 	w := newWorld(t)
 	o := w.owner
@@ -138,9 +138,9 @@ func TestJumpDevicePushed(t *testing.T) {
 	if list := carried(); len(list) != 1 || list[0].(map[string]any)["policy"].(map[string]any)["person_commands"] != "off" {
 		t.Fatalf("carries %v once its Policy changed", list)
 	}
-	w.want(204, "", o, "PATCH", w.path("/devices/"+id), map[string]any{"archived": true})
+	w.want(204, "", o, "DELETE", w.path("/devices/"+id), nil)
 	if n := len(carried()); n != 0 {
-		t.Fatalf("carries %d once archived", n)
+		t.Fatalf("carries %d once deleted", n)
 	}
 }
 

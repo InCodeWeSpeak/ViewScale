@@ -1,7 +1,7 @@
 // Messages: every refusal the app server answers is made here, from one
 // table of templates, so its wording cannot drift from one route to the
 // next. A message is technical and names a field by its API name
-// (archive_inactive_days, sign_in.sso.issuer), never a label of the web
+// (delete_inactive_days, sign_in.sso.issuer), never a label of the web
 // app's, and the same text reaches the web app, the API and MCP. A route
 // never writes its own wording: it calls one of these.
 

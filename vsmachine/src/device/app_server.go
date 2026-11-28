@@ -393,16 +393,16 @@ func (d *Daemon) reportPolicy() {
 // ---- ending ----
 
 // removeSelf: an installed Device uninstalls its service, a session discards
-// its key, and both stop (service.Archived). Its folder and log stay, as
+// its key, and both stop (service.Deleted). Its folder and log stay, as
 // every Device's do.
-func (d *Daemon) removeSelf() { d.life.End(service.Archived) }
+func (d *Daemon) removeSelf() { d.life.End(service.Deleted) }
 
 // isSession is this Device being an elevated session: a temporary session
 // running as SYSTEM.
 func (d *Daemon) isSession() bool { return d.elevatedSession.Load() }
 
 // endElevatedSession ends an elevated session the way a temporary session
-// ends -- the app server is told, and archives it -- and takes what it put on this
+// ends -- the app server is told, and deletes it -- and takes what it put on this
 // computer with it: the service, its copy, its key and its Policy. Its folder
 // and log stay, so the person at the computer can read what happened in it.
 func (d *Daemon) endElevatedSession() {

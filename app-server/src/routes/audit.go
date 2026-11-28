@@ -44,7 +44,7 @@ func (a *Audit) audit(w http.ResponseWriter, r *http.Request) error {
 		if deviceID == "" {
 			return common.ErrNotYours
 		}
-		if _, err := c.Reached(ctx, a.DB, deviceID, false, true); err != nil {
+		if _, err := c.Reached(ctx, a.DB, deviceID, true); err != nil {
 			return err
 		}
 		only = deviceID

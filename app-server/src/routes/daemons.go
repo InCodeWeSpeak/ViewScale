@@ -222,8 +222,7 @@ func (d *Daemon) socket(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	// Deleted is answered before the signature, as an id never issued is, so
-	// nothing tells the two apart. Archived is told only once the signature
-	// holds: its socket is taken and closed with 4410.
+	// nothing tells the two apart.
 	if m == nil {
 		return common.NotFoundAs(http.StatusGone, "Device")
 	}
@@ -252,7 +251,7 @@ func (d *Daemon) socket(w http.ResponseWriter, r *http.Request) error {
 	if d.ServerPublicKey != "" {
 		w.Header().Set("X-ViewScale-Server-Public-Key", d.ServerPublicKey)
 	}
-	return d.Hub.ConnectDaemon(w, r, common.Connect{DeviceID: m.ID, IP: common.From(ctx).IP, Facts: facts, Archived: m.Archived.Valid})
+	return d.Hub.ConnectDaemon(w, r, common.Connect{DeviceID: m.ID, IP: common.From(ctx).IP, Facts: facts})
 }
 
 // signedBy is whether the Device's enrolled key signed message.

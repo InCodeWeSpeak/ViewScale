@@ -63,7 +63,7 @@ func jumpTargetFrom(b common.Body, had jumpTarget) (jumpTarget, error) {
 // holds the same level and checks it again as each channel opens, Prompt asking
 // the person at it.
 func (m *Devices) checkJumpServer(ctx context.Context, c *common.Caller, t jumpTarget) (*common.Row, error) {
-	jumpServer, err := c.Reached(ctx, m.DB, t.jumpServer, true, false)
+	jumpServer, err := c.Reached(ctx, m.DB, t.jumpServer, false)
 	if err != nil {
 		return nil, err
 	}

@@ -344,10 +344,9 @@ async function pipToggle(){
 // A Limited member changes no Device's record, so ends and removes nothing.
 // Nor does a guest, nor anybody on a Device only because it was shared with
 // them: an invite is onto the computer, not into its record.
-const mayArchive=()=>!GUEST&&myRole()!=='limited'&&!(DEVICE&&DEVICE.sharedBy);
-const endable=n=>!!n&&!n.installed&&n.status!=='archived'&&mayArchive();
-const endButton=cls=>`<button type="button" class="${cls}" onclick="endHere()">${I.x}<span>End</span></button>`;
-const endHere=()=>mayArchive()&&archiveDevice(DEVICE_ID,{then:reread});
+const mayDelete=()=>!GUEST&&myRole()!=='limited'&&!(DEVICE&&DEVICE.sharedBy);
+const endable=n=>!!n&&!n.installed&&!n.protocol&&mayDelete();
+const endButton=cls=>`<button type="button" class="${cls}" onclick="removeHere()">${I.x}<span>End</span></button>`;
 
 // ---- Install ----
 
@@ -495,7 +494,7 @@ function metricsBody(){
 function detailsBody(n,pol){
   const grp=R(n.group);
   if(n.protocol)return `<div class="rows">
-    ${fact('Status',n.status==='online'?'Online':n.status==='archived'?'Archived':'Offline')}
+    ${fact('Status',n.status==='online'?'Online':'Offline')}
     ${fact('IP or Hostname',esc(n.address))}
     ${fact('Port',esc(String(n.port)))}
     ${fact('Protocol',esc(n.protocol==='web'?'Web':n.protocol.toUpperCase()))}
@@ -503,7 +502,7 @@ function detailsBody(n,pol){
     ${GUEST?'':fact('Group',grp?esc(grp.name):'<span class="m">—</span>')}
   </div>`;
   return `<div class="rows">
-    ${fact('Status',n.status==='online'?'Online':n.status==='archived'?'Archived':'Offline')}
+    ${fact('Status',n.status==='online'?'Online':'Offline')}
     ${fact('OS',osi(n))}
     ${fact('Hostname',esc(n.host||'—'))}
     ${fact('Public IP',esc(n.ip))}
@@ -514,12 +513,13 @@ function detailsBody(n,pol){
     ${GUEST?'':fact('Group',grp?esc(grp.name):'<span class="m">—</span>')}
     ${GUEST?'':fact('ViewScale Machine',esc(n.ver))}
   </div>
-  ${n.status==='archived'||!mayArchive()?'':`<div class="row">${btn(n.installed?'Remove':'End','d','removeHere()')}</div>`}`;
+  ${!mayDelete()?'':`<div class="row">${btn(deletes(n),'d','removeHere()')}</div>`}`;
 }
 
-// The Devices dialog's Remove, from here: archived, the Device is told so
-// and takes itself off the computer -- a session ends, an install uninstalls.
-const removeHere=()=>mayArchive()&&archiveDevice(DEVICE_ID,{installed:!!(DEVICE&&DEVICE.installed),then:reread});
+// The Devices dialog's Remove or End, from here: deleted, the Device is told
+// so and takes itself off the computer -- a session ends, an install
+// uninstalls -- and the page goes back to the Devices.
+const removeHere=()=>mayDelete()&&DEVICE&&deleteDevice(DEVICE,{then:()=>{location.href=consoleAt('devices')}});
 
 function panelBody(n,pol){
   switch(CONNECT_OVERLAY){
@@ -546,7 +546,7 @@ const panelHead=()=>CONNECT_OVERLAY==='files'?filesUpload():'';
 // SSH login once it shows, an RDP desktop once signed in to, and a page
 // whenever its Jump Device is reachable, so a page that will not draw can
 // still be cleared.
-const clearable=(n,slot,online,wall)=>online&&!wall&&n.status!=='archived'
+const clearable=(n,slot,online,wall)=>online&&!wall
   &&(n.protocol==='web'||(n.protocol==='rdp'&&!RDP.form)||(slot&&SESSION.on));
 
 function page(n){
@@ -558,10 +558,9 @@ function page(n){
   const sessioned=sessionShown(n);
   const state=sessioned?sessionState():screenState();
   const termOff=sessioned&&!n.protocol&&pol.commands==='off';
-  const slot=sessioned&&!termOff&&online&&!wall&&n.status!=='archived';
+  const slot=sessioned&&!termOff&&online&&!wall;
   const screen=wall
     ?`<div class="accempty">${ackWall(...wall)}</div>`
-    :n.status==='archived'?`<div class="accempty"><div class="empty"><b>Archived.</b></div></div>`
     :!online?`<div class="accempty"><div class="empty"><b><span class="spin"></span> <span id="retryin">${retryWords()}</span></b></div></div>`
     :termOff?`<div class="accempty">${offLink(pol,'does not allow the Shell.')}</div>`
     :sessioned?'':consolePanel(n,pol);

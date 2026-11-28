@@ -291,7 +291,7 @@ func (x *target) lifecycle() {
 // id, or by hostname, the newest live install when a reinstall left several:
 // a temporary session started on the VM is never it.
 func (x *target) find() error {
-	path := "/api/devices?archived_at=&session=false&limit=50&q=" + url.QueryEscape(x.v.Hostname)
+	path := "/api/devices?session=false&limit=50&q=" + url.QueryEscape(x.v.Hostname)
 	if x.v.DeviceID != "" {
 		path = "/api/devices?id=" + url.QueryEscape(x.v.DeviceID)
 	} else if x.v.Hostname == "" {
@@ -466,14 +466,14 @@ func (x *target) elevation() {
 		}
 		return x.open(func(c *channel) error {
 			// An elevated session says so as the channel opens; ending one
-			// archives the Device, so it is never asked to here.
+			// deletes the Device, so it is never asked to here.
 			for deadline := time.Now().Add(1500 * time.Millisecond); time.Now().Before(deadline); {
 				f, err := c.read(time.Until(deadline))
 				if err != nil {
 					break
 				}
 				if f.method == "device.elevated" && f.params["session"] == true {
-					return skip("an elevated session, not an install: ending it would archive the Device")
+					return skip("an elevated session, not an install: ending it would delete the Device")
 				}
 			}
 			_, err := c.request("elevation.create", map[string]any{"mode": "prompt"}, 20*time.Second)

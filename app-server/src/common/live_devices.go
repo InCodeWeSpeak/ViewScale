@@ -358,7 +358,7 @@ func (m *Device) installed(refused string) {
 	}
 }
 
-// endDeviceInvites ends every open invite to a Device archived or gone,
+// endDeviceInvites ends every open invite to a Device gone,
 // and revokes the guests' Connections they gave: nobody is let onto a
 // Device that is no longer there.
 func endDeviceInvites(ctx context.Context, q Querier, deviceID string) error {
@@ -369,11 +369,6 @@ func endDeviceInvites(ctx context.Context, q Querier, deviceID string) error {
 	}
 	_, err := q.ExecContext(ctx, "UPDATE device_invites SET ended_at=? WHERE device_id=? AND ended_at IS NULL", at, deviceID)
 	return err
-}
-
-// EndDeviceInvites is endDeviceInvites, for the app server's archive.
-func EndDeviceInvites(ctx context.Context, db *sql.DB, deviceID string) error {
-	return endDeviceInvites(ctx, db, deviceID)
 }
 
 // A client, a person's Connect page or a script with an API key, holds one
@@ -844,7 +839,7 @@ func (m *Device) settleSoon() {
 }
 
 // settle is everything the Device must know, sent where it differs from what
-// was last sent on this socket: archived or deleted, it is closed with 4410;
+// was last sent on this socket: deleted, it is closed with 4410;
 // its Policy is offered; its Jump Devices are sent; and everybody on it is
 // checked again.
 func (m *Device) settle(ctx context.Context) {
@@ -852,7 +847,7 @@ func (m *Device) settle(ctx context.Context) {
 	if d == nil {
 		return
 	}
-	here, err := Exists(ctx, m.hub.db, "SELECT 1 FROM devices WHERE id=? AND archived_at IS NULL", m.id)
+	here, err := Exists(ctx, m.hub.db, "SELECT 1 FROM devices WHERE id=?", m.id)
 	if err != nil {
 		m.hub.log.Error("device not settled", "device", m.id, "err", err)
 		return
@@ -1127,23 +1122,14 @@ type Connect struct {
 	IP       string
 	// Facts are what the computer says it is, which ride the upgrade.
 	Facts map[string]any
-	// Archived is a Device archived, whose signature held.
-	Archived bool
 }
 
 // ConnectDaemon takes the Device's socket. What the computer says it is is
-// recorded first. An archived Device writes nothing: its socket is taken and
-// closed with 4410, and it removes itself; one deleted is 410. The socket
+// recorded first; one deleted is 410 before it gets here. The socket
 // replaces any before it: one Device, one connection. It returns once the
 // socket has closed.
 func (h *Hub) ConnectDaemon(w http.ResponseWriter, r *http.Request, c Connect) error {
 	ctx := context.WithoutCancel(r.Context())
-	if c.Archived {
-		if conn, err := websocket.Accept(w, r, nil); err == nil {
-			conn.Close(4410, "gone")
-		}
-		return nil
-	}
 	m := h.device(c.DeviceID)
 	p := c.Facts
 	m.mu.Lock()
@@ -1187,7 +1173,7 @@ func (h *Hub) ConnectDaemon(w http.ResponseWriter, r *http.Request, c Connect) e
 	res, err := h.db.ExecContext(ctx, `UPDATE devices SET installed=COALESCE(?,installed),run_as=COALESCE(?,run_as),
 		vsmachine_version=COALESCE(?,vsmachine_version),os_version=COALESCE(?,os_version),
 		hostname=COALESCE(?,hostname),os=COALESCE(?,os),arch=COALESCE(?,arch),desktop=COALESCE(?,desktop),
-		online_since=?,public_ip=COALESCE(?,public_ip),local_ips=COALESCE(?,local_ips) WHERE id=? AND archived_at IS NULL`,
+		online_since=?,public_ip=COALESCE(?,public_ip),local_ips=COALESCE(?,local_ips) WHERE id=?`,
 		installed, runAs, devicesCut(str(p["version"]), 40), devicesCut(str(p["os_version"]), 120), devicesCut(str(p["hostname"]), 120), orNil(osName),
 		devicesCut(str(p["arch"]), 40), desktop, time.Now().Unix(), orNil(c.IP), devicesCut(strings.Join(locals, ","), 400), c.DeviceID)
 	if err != nil {
@@ -1205,7 +1191,7 @@ func (h *Hub) ConnectDaemon(w http.ResponseWriter, r *http.Request, c Connect) e
 		to = nil
 	}
 	if to != nil {
-		if _, err := h.db.ExecContext(ctx, "UPDATE devices SET owner_id=?,segment_id=?,policy_id=? WHERE id=? AND archived_at IS NULL",
+		if _, err := h.db.ExecContext(ctx, "UPDATE devices SET owner_id=?,segment_id=?,policy_id=? WHERE id=?",
 			nullable(to.OwnerID), nullable(to.SegmentID), to.PolicyID, c.DeviceID); err != nil {
 			return err
 		}
@@ -1316,13 +1302,10 @@ func (m *Device) heard(ctx context.Context, d *daemon, msg *msg) error {
 		}
 	case msg.Method == "device.ending":
 		// A session sends this when its window closes, and any Device when it
-		// is uninstalled: it is archived on the spot. An installed Device's
-		// socket dropping on its own sends nothing and archives nothing.
-		now := time.Now().Unix()
-		if _, err := m.hub.db.ExecContext(ctx, "UPDATE devices SET archived_at=?,offline_since=?,public_ip=NULL,local_ips=NULL WHERE id=? AND archived_at IS NULL", now, now, m.id); err != nil {
-			return err
-		}
-		if err := endDeviceInvites(ctx, m.hub.db, m.id); err != nil {
+		// is uninstalled: it is deleted on the spot, with what points at it,
+		// and its activity stays. An installed Device's socket dropping on its
+		// own sends nothing and deletes nothing.
+		if _, err := m.hub.db.ExecContext(ctx, "DELETE FROM devices WHERE id=?", m.id); err != nil {
 			return err
 		}
 		m.closeAll("The Device is gone.")
@@ -1674,7 +1657,7 @@ func OfferFor(ctx context.Context, q Querier, policyID string, hash string) (Off
 func (h *Hub) assigned(ctx context.Context, deviceID string) (*Offer, error) {
 	var policyID string
 	var hash sql.NullString
-	err := h.db.QueryRowContext(ctx, "SELECT devices.policy_id,policies.hash FROM devices JOIN policies ON policies.id=devices.policy_id WHERE devices.id=? AND devices.archived_at IS NULL", deviceID).
+	err := h.db.QueryRowContext(ctx, "SELECT devices.policy_id,policies.hash FROM devices JOIN policies ON policies.id=devices.policy_id WHERE devices.id=?", deviceID).
 		Scan(&policyID, &hash)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && !hash.Valid) {
 		return nil, nil
@@ -1707,8 +1690,8 @@ func (m *Device) send(d *daemon, o Offer) {
 func (m *Device) reported(ctx context.Context, d *daemon, holds string, accepts, offer bool) error {
 	var policyID, held, hash sql.NullString
 	err := m.hub.db.QueryRowContext(ctx, `SELECT devices.policy_id,devices.policy_hash,policies.hash FROM devices LEFT JOIN policies ON policies.id=devices.policy_id
-		WHERE devices.id=? AND devices.archived_at IS NULL`, m.id).Scan(&policyID, &held, &hash)
-	// An archived Device has nothing written and nothing offered.
+		WHERE devices.id=?`, m.id).Scan(&policyID, &held, &hash)
+	// A deleted Device has nothing written and nothing offered.
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

@@ -180,8 +180,7 @@ func (p *Policies) policies(w http.ResponseWriter, r *http.Request) error {
 			held func(context.Context, *sql.DB, string) (bool, error)
 			why  string
 		}{
-			{data.PoliciesLiveDevices, "Devices"},
-			{data.PoliciesAnyDevices, "archived Devices"},
+			{data.PoliciesAnyDevices, "Devices"},
 			{data.PoliciesNamedByJoinCodes, "join codes"},
 		} {
 			in, err := b.held(ctx, p.DB, id)

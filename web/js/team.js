@@ -212,7 +212,7 @@ function searchDevices(value){
   if(!q){DEVICE_FOUND=null;render();return}
   DEVICE_TYPING=setTimeout(async()=>{
     try{
-      const r=await api(`/devices?`+qs({q,archived_at:null,sort:'name',limit:20}));
+      const r=await api(`/devices?`+qs({q,sort:'name',limit:20}));
       for(const n of r.devices)DEVICE_NAMES[n.id]=n.name;
       if(DEVICE_SEARCH.trim()===q)DEVICE_FOUND={q,ids:r.devices.map(n=>n.id)};
     }catch(e){if(DEVICE_SEARCH.trim()===q)DEVICE_FOUND={q,ids:[]}}
