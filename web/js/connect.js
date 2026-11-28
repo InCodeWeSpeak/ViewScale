@@ -179,8 +179,6 @@ let CONNECT_OVERLAY='';
 function connectPanel(which){
   CONNECT_OVERLAY=which===CONNECT_OVERLAY?'':which;
   if(CONNECT_OVERLAY==='chat')CHAT_UNREAD=0;
-  // The invites are read afresh each time People opens.
-  if(CONNECT_OVERLAY==='people')INVITES=null;
   // The folder is read again each time the panel opens, where it was left.
   if(CONNECT_OVERLAY==='files')filesGo(filesHome());
   metricsWatch();
@@ -249,23 +247,14 @@ function rail(n,pol){
     CONNECT_OVERLAY===key?' on':''}${extra?' extra':''}" aria-pressed="${CONNECT_OVERLAY===key}"
     onclick="${call('connectPanel',key)}">${I[icon]}<span>${PANELS[key]}</span>${
     count?`<span class="count">${count}</span>`:''}</button>`;
-  // Screen and Shell at the foot, whichever this Device or Jump Device has.
-  const shown=modeOf(n);
-  const modeBtn=(m,icon,label)=>`<button type="button" class="railbtn${shown===m?' on':''}" aria-pressed="${shown===m}"
-    onclick="setMode('${m}')">${I[icon]}<span>${label}</span></button>`;
-  // At the foot of the rail on a desktop; on a phone they are in More.
-  const modes=`<div class="railmodes">${modesOf(n,pol).map(m=>modeBtn(...m)).join('')}</div>`;
-  // A Jump Device has no software on it: nothing to move files with or raise.
-  // A page or a remote desktop has the Screen's Tools and pop-out; all have
-  // who is on it, what it is and how the connection goes.
-  if(n.protocol)return `<nav class="accrail" aria-label="Panels">${item('people','members',peopleOthers())}
-    ${shownOnScreen(n)?item('tools','keys'):''}
-    ${shownOnScreen(n)&&pipShown()?pipButton('railbtn'):''}${item('details','info')}
-    <span class="railgap"></span>${modes}</nav>`;
+  // A Jump Device has no software on it: nothing to talk in, move files with
+  // or raise. A page or a remote desktop has the Screen's Tools and pop-out.
+  // Who is on it is the faces in the top bar, and Details the i beside them.
+  if(n.protocol)return shownOnScreen(n)?`<nav class="accrail" aria-label="Panels">${item('tools','keys')}
+    ${pipShown()?pipButton('railbtn'):''}</nav>`:'';
   return `<nav class="accrail" aria-label="Panels">
     ${item('chat','chat',CHAT_UNREAD)}
     ${pol.files!=='off'?item('files','folder'):''}
-    ${item('people','members',peopleOthers())}
     ${item('tools','keys',0,true)}
     ${elevateShown(n)?item('elevate','shield',0,true):''}
     ${SCREENS.length>1?item('screens','screen',0,true):''}
@@ -273,25 +262,18 @@ function rail(n,pol){
     <span class="railgap"></span>
     ${installable(n)?installButton('railbtn extra'):''}
     ${endable(n)?endButton('railbtn extra'):''}
-    ${item('details','info',0,true)}
-    <button type="button" class="railbtn more${['tools','elevate','screens','details','more'].includes(CONNECT_OVERLAY)?' on':''}"
+    <button type="button" class="railbtn more${['tools','elevate','screens','more'].includes(CONNECT_OVERLAY)?' on':''}"
       onclick="connectPanel('more')">${I.more}<span>More</span></button>
-    ${modes}
   </nav>`;
 }
 
-// On a phone, the rail's extras as a list, Screen and Shell first, the one
-// shown marked: people stay with one view, so the switch is here rather than
-// in the bar.
+// On a phone, the rail's extras as a list.
 function moreBody(){
   const row=(key,icon)=>`<button type="button" class="btn morebtn" onclick="${call('connectPanel',key)}">${I[icon]}${PANELS[key]}</button>`;
-  const shown=modeOf(DEVICE);
-  const modes=modesOf(DEVICE,devicePolicy(DEVICE)).map(([m,icon,label])=>`<button type="button" class="btn morebtn moremode${
-    shown===m?' on':''}" aria-current="${shown===m}" onclick="setMode('${m}');connectPanel('more')">${I[icon]}${label}</button>`).join('');
-  return `${modes.length>1?`<div class="moremodes">${modes}</div>`:''}${row('tools','keys')}${elevateShown(DEVICE)?row('elevate','shield'):''}${SCREENS.length>1?row('screens','screen'):''}${
+  return `${row('tools','keys')}${elevateShown(DEVICE)?row('elevate','shield'):''}${SCREENS.length>1?row('screens','screen'):''}${
     pipShown()?pipButton('btn morebtn'):''}${
     installable(DEVICE)?installButton('btn morebtn'):''}${
-    endable(DEVICE)?endButton('btn morebtn'):''}${row('details','info')}`;
+    endable(DEVICE)?endButton('btn morebtn'):''}`;
 }
 
 // Pop out: the screen in a window of its own that stays on top of other apps.
@@ -482,7 +464,7 @@ function metricsPong(m,sent,q){
 function metricsBody(){
   const m=METRICS||{},v=x=>x||'<span class="m">—</span>',c=SCREEN_CANVAS;
   return `<div class="rows">${fact('Route',v(linkOpen()&&routeAt(LINK)))}${fact('Route Method',v(linkOpen()&&routeOf(LINK)))}${fact('Latency',v(m.network))}
-    ${fact('Device Load',v(m.device))}${fact('Responsiveness',v(m.rtt))}${fact('Throughput',v(m.kbs))}${fact('Picture Size',v(SCREEN_SEEN&&c&&c.width+' × '+c.height))}</div>`;
+    ${fact('Device Load',v(m.device))}${fact('Responsiveness',v(m.rtt))}${fact('Throughput',v(m.kbs))}${fact('Picture Size',v(SCREEN_SEEN&&c&&c.width+' × '+c.height))}${fact('Frame Rate',v(SCREEN_ON&&SCREEN_FPS))}</div>`;
 }
 
 // What this Device is.
@@ -559,28 +541,21 @@ function page(n){
     :!online?`<div class="accempty"><div class="empty"><b><span class="spin"></span> <span id="retryin">${retryWords()}</span></b></div></div>`
     :termOff?`<div class="accempty">${offLink(pol,'does not allow the Shell.')}</div>`
     :sessioned?'':consolePanel(n,pol);
-  const jumpDevice=sessioned;
+  const modes=modesOf(n,pol);
   return `<div class="acc">
     <header class="acctop">
-      ${GUEST?'':`<a class="btn icon" href="${consoleAt('devices')}" onclick="backToList(event)" aria-label="Back to Devices">${I.prev}</a>`}
-      <div class="accname"><i class="dot ${online?'ok':''}"></i><b>${esc(n.name)}</b></div>
-      <span id="screenstate" class="stat ${state}">${esc(sessioned?sessionLine():screenLine())}</span>
-      ${clearable(n,slot,online,wall)?`<button class="btn" type="button" onclick="sessionClear()">Clear session</button>`:''}
-      ${slot&&sessionToggleShown()?`<button class="btn icon" type="button"
-        aria-label="${SESSION.on||SESSION.asked?'Leave':'Join'}" onclick="sessionToggle()">${SESSION.on||SESSION.asked?I.pause:I.play}</button>`:''}
-      ${!jumpDevice&&online&&pol.control!=='off'&&!wall?`<button id="ctrlbtn" type="button" class="btn ${CONTROL?'p':''}"
-        aria-pressed="${CONTROL}" onclick="toggleControl();render()">${I.pointer}<span>Control</span></button>`:''}
-      ${!n.protocol&&online&&pol.view!=='off'&&!wall?`<button id="soundbtn" type="button" class="btn icon ${SOUND_ON?'p':''}"
-        aria-pressed="${SOUND_ON}" aria-label="Sound" title="${esc(SOUND_NOTE||'Sound')}"
-        onclick="soundToggle()">${SOUND_ON?I.sound:I.muted}</button>`:''}
-      ${!jumpDevice&&online&&pol.view!=='off'&&!wall?`<button id="playbtn" class="btn icon" type="button"
-        aria-label="${state==='live'?'Pause':'Play'}"
-        onclick="screenToggle()">${state==='connecting'?'<span class="spin"></span>'
-          :state==='live'?I.pause:I.play}</button>`:''}
+      ${GUEST?'':`<a class="btn icon ghost" href="${consoleAt('devices')}" onclick="backToList(event)" aria-label="Back to Devices" title="Back to Devices">${I.prev}</a>`}
+      <div class="accname"><i class="dot ${online?'ok':''}"></i><b>${esc(n.name)}</b>${faces()}</div>
+      ${!wall&&modes.length>1?`<div class="seg accmodes" role="group" aria-label="View">${modes.map(([m,,label])=>
+        `<button type="button" class="${modeOf(n)===m?'on':''}" aria-pressed="${modeOf(n)===m}" onclick="setMode('${m}')">${label}</button>`).join('')}</div>`:''}
+      ${clearable(n,slot,online,wall)?`<button class="btn icon" type="button" onclick="sessionClear()" aria-label="Clear session" title="Clear session">${I.refresh}</button>`:''}
+      ${wall?'':`<button type="button" class="btn icon${CONNECT_OVERLAY==='details'?' p':''}" aria-pressed="${CONNECT_OVERLAY==='details'}"
+        onclick="connectPanel('details')" aria-label="Details" title="Details">${I.info}</button>`}
+      ${mayInvite()?`<button type="button" class="btn icon" onclick="inviteOpen()" aria-label="Invite" title="Invite">${I.invite}</button>`:''}
     </header>
     <div class="accmain">
       ${wall?'':rail(n,pol)}
-      <div class="accscreen"${slot?' id="sessionslot"':''}>${screen}</div>
+      <div class="accscreen"${slot?' id="sessionslot"':''}>${online&&!wall?`<span id="screenstate" class="screennote ${state}">${esc(sessioned?sessionLine():screenLine())}</span>`:''}${screen}</div>
       ${CONNECT_OVERLAY&&!wall?`<section class="accdrawer" aria-label="${PANELS[CONNECT_OVERLAY]}">
         <div class="drawhead"><h2>${PANELS[CONNECT_OVERLAY]}</h2>${panelHead()}
           <button type="button" class="btn icon ghost" aria-label="Close ${PANELS[CONNECT_OVERLAY]}"
@@ -1273,7 +1248,7 @@ const CLIENTS=[['browser','Person'],['api','API Key'],['agent','Agent']];
 function peopleSaid(q){
   PEOPLE=Array.isArray(q.people)?q.people:[];
   // Somebody came or went: an invitee may be among them.
-  if(CONNECT_OVERLAY==='people')invitesRead();
+  if(INVITING)invitesRead();
   render();
 }
 // One row an account, with what it is on this Device with: "Person, Agent".
@@ -1289,13 +1264,24 @@ function peopleRows(){
   return [...by.values()].map(r=>({who:r.who,mine:r.mine,
     on:CLIENTS.filter(([c])=>r.on.has(c)).map(([,label])=>label).join(', ')||'Person'}));
 }
-// The rail counts everybody else: this account alone here is nobody.
-const peopleOthers=()=>peopleRows().filter(r=>!r.mine).length;
+// Everybody else on it, as faces beside the name: initials, or an agent's
+// mark for an account here only as an agent. Three at most, two on a phone,
+// then +N; none when nobody else is. Pressing them opens who is on it.
+const facesShown=()=>matchMedia('(max-width:760px)').matches?2:3;
+function faces(){
+  const others=peopleRows().filter(r=>!r.mine);
+  if(!others.length)return '';
+  const face=r=>r.on==='Agent'?`<span class="face agent">${I.agents}</span>`
+    :`<span class="face">${esc(faceLetters(r.who))}</span>`;
+  const shown=facesShown(),more=others.length-shown;
+  return `<button type="button" class="faces${CONNECT_OVERLAY==='people'?' on':''}" onclick="connectPanel('people')"
+    aria-label="People" title="${esc(others.map(r=>r.who).join(', '))}">${others.slice(0,shown).map(face).join('')}${
+    more>0?`<span class="face more">+${more}</span>`:''}</button>`;
+}
+const faceLetters=who=>String(who).replace(/<.*>/,'').split(/[\s@.]+/).filter(Boolean).map(x=>x[0]).join('').slice(0,2).toUpperCase()||'?';
 function peopleBody(){
-  if(INVITES===null)invitesRead();
   const rows=peopleRows();
-  return (rows.length?`<div class="rows">${rows.map(r=>fact(esc(r.who),esc(r.on))).join('')}</div>`:stateLine('empty'))
-    +invitesBlock();
+  return rows.length?`<div class="rows">${rows.map(r=>fact(esc(r.who)+(r.mine?' <span class="m">(you)</span>':''),esc(r.on))).join('')}</div>`:stateLine('empty');
 }
 
 // ---- sharing ----
@@ -1328,10 +1314,11 @@ const memberName=u=>personName(u)?`${personName(u)} <${u.email}>`:u.email||'Some
 const inviteeName=i=>i.user_id?(i.user?memberName(i.user):'Somebody'):`${i.name} (guest)`;
 // Its host removes one, and an Admin any.
 const mayRemove=i=>i.invited_by_id===(ME_USER||{}).id||myRank()>=RANK_OF.admin;
+// The invites open on it, at the top of the Invite dialog, each with Remove.
 function invitesBlock(){
   if(GUEST)return '';
   const rows=(INVITES||[]).map(i=>fact(esc(inviteeName(i)),mayRemove(i)?btn('Remove','d',call('inviteRemove',i.id)):'')).join('');
-  return (rows?namedPanel('Invites',rows):'')+(mayInvite()?`<div class="row">${btn('Invite','p','inviteOpen()')}</div>`:'');
+  return rows?namedPanel('Invites',rows):'';
 }
 async function inviteRemove(id){
   try{await api(`${invitesPath()}/${encodeURIComponent(id)}`,{method:'DELETE'})}
@@ -1344,6 +1331,7 @@ async function inviteRemove(id){
 let INVITING=null,INVITE_TYPING=null;
 function inviteOpen(){
   INVITING={kind:'member',q:'',found:null,chosen:'',name:'',note:'',link:''};
+  INVITES=null;invitesRead();
   inviteSearch('');
 }
 function inviteClose(){clearTimeout(INVITE_TYPING);INVITING=null;render()}
@@ -1405,7 +1393,7 @@ function inviteModal(a){
   return `<dialog class="ask" oncancel="event.preventDefault();inviteClose()">
     <form onsubmit="event.preventDefault();hold(this.querySelector('[type=submit]'),()=>{return ${a.link?'inviteCopy()':'inviteGo()'}})">
     <div class="mhead"><h2>Invite</h2>${closeX('inviteClose()')}</div>
-    <div class="mbody">${body}${a.note?`<p class="hint">${esc(a.note)}</p>`:''}</div>
+    <div class="mbody">${a.link?'':invitesBlock()}${body}${a.note?`<p class="hint">${esc(a.note)}</p>`:''}</div>
     <div class="mfoot"><div class="right">${a.link?'':btn('Cancel','','inviteClose()')}
       <button class="btn p" type="submit">${a.link?'Copy':'Invite'}</button></div></div>
   </form></dialog>`;
@@ -1484,17 +1472,38 @@ const HOTKEYS=[
   ['printscreen','Print Screen'],
 ];
 
+// What the picture itself does, at the top of Tools: Control, Sound and Pause.
+// Control starts on wherever the Policy gives it; off, the screen is watched
+// without a click reaching it. The Shell's own is Leave or Join.
+function viewControls(n,pol){
+  if(sessionShown(n)){
+    const on=SESSION.on||SESSION.asked;
+    return SESSION.signIn&&!on?'':`<div class="row">${btn(on?'Leave':'Join','','sessionToggle()')}</div>`;
+  }
+  if(pol.view==='off'||!SCREEN_ON&&!SCREEN_PAUSED)return '';
+  const state=screenState();
+  return `<div class="row">
+    ${pol.control!=='off'?`<button id="ctrlbtn" type="button" class="btn ${CONTROL?'p':''}" aria-pressed="${CONTROL}"
+      onclick="toggleControl();render()">${I.pointer}<span>Control</span></button>`:''}
+    ${!n.protocol?`<button id="soundbtn" type="button" class="btn ${SOUND_ON?'p':''}" aria-pressed="${SOUND_ON}"
+      title="${esc(SOUND_NOTE||'Sound')}" onclick="soundToggle()">${SOUND_ON?I.sound:I.muted}<span>Sound</span></button>`:''}
+    <button id="playbtn" type="button" class="btn" onclick="screenToggle()">${state==='live'||state==='connecting'?I.pause:I.play}<span>${state==='live'||state==='connecting'?'Pause':'Play'}</span></button>
+  </div>`;
+}
+
 function toolsPanel(n,pol){
+  const top=viewControls(n,pol);
+  if(sessionShown(n))return top||stateLine('empty');
   if(pol.view==='off'){
     return offLink(pol,'does not allow watching this screen.');
   }
   if(pol.control==='off'){
-    return `<div class="empty"><b>Watching Only</b>
+    return top+`<div class="empty"><b>Watching Only</b>
       ${policyRef(pol)} allows this
       screen to be watched, not used. Keys and text are refused.</div>`;
   }
   // The keys come first: a desktop's, which a page has no use for.
-  return (DEVICE&&DEVICE.protocol==='web'?'':`<h3>Keys</h3>
+  return top+(DEVICE&&DEVICE.protocol==='web'?'':`<h3>Keys</h3>
     <div class="keys">${HOTKEYS.map(([key,label])=>
       `<button class="btn" type="button" onclick="${call('sendHotkey',key)}">${esc(label)}</button>`).join('')}</div>`)
     +field('Type',
@@ -2388,11 +2397,8 @@ function paintPlay(){
   const b=document.getElementById('playbtn');
   if(!b)return;
   const state=screenState();
-  const label=state==='connecting'?'connecting — press to stop'
-    :state==='live'?'pause the stream':'watch this screen';
-  b.title=label;b.setAttribute('aria-label',label);
-  b.innerHTML=state==='connecting'?'<span class="spin"></span>'
-    :state==='live'?I.pause:I.play;
+  const going=state==='live'||state==='connecting';
+  b.innerHTML=(going?I.pause:I.play)+`<span>${going?'Pause':'Play'}</span>`;
 }
 
 function screenState(){
@@ -2407,9 +2413,9 @@ function screenLine(){
     case 'connecting':return SCREEN_WAITING?'Waiting for approval…':LINK_NOTE||'Connecting…';
     case 'live':return SCREEN_WAITING?'Waiting for approval…'
       :SCREEN_SECURE?'UAC prompt or lock screen.'
-      :(SOUND_NOTED?SOUND_NOTE+' · ':'')+(CAN_CONTROL?'':(CONTROL_NOTE||'View Only')+' · ')+SCREEN_FPS;
+      :[SOUND_NOTED?SOUND_NOTE:'',CAN_CONTROL?'':CONTROL_NOTE||'View Only'].filter(Boolean).join(' · ');
     case 'stopped':return SCREEN_STOP;
-    default:return '';
+    default:return SCREEN_PAUSED?'Paused.':'';
   }
 }
 
@@ -2417,7 +2423,7 @@ function paintStatus(){
   const el=document.getElementById('screenstate');
   if(!el)return;
   el.textContent=screenLine();
-  el.className='stat '+screenState();
+  el.className='screennote '+screenState();
   paintPlay();
 }
 

@@ -82,28 +82,27 @@ const DOCS=[
 <p>Press <b>Connect</b> on a Device's row to open it. What you can use depends on the Device's <a href="#docs/policy"><b>Policy</b></a>. Everything on this page is encrypted end to end.</p>
 <p>Any site can show this page in a frame, such as a ticket in a helpdesk. Inside the frame you sign in once for that site. No other page of the console can be framed.</p>
 <h3 id="docs-connect-page-screen">Screen</h3>
-<p>Press <b>Play</b> to see the screen. Press <b>Control</b> to use your mouse and keyboard on it, and press it again to stop. While in <b>Control</b>, copy and paste work between your computer and the Device.</p>
-<p>If there is no picture, the status line says why. See <a href="#docs/troubleshooting">Troubleshooting</a>.</p>
+<p>The screen plays as soon as the page opens, with <b>Control</b> on wherever the Policy allows it: your mouse and keyboard work on it, and copy and paste work between your computer and the Device. <b>Control</b>, <b>Sound</b> and <b>Pause</b> are at the top of <b>Tools</b>; turn <b>Control</b> off to watch without a click reaching the Device. Where the Policy asks first, press <b>Control</b> to ask.</p>
+<p>If there is no picture, a line on the screen says why. See <a href="#docs/troubleshooting">Troubleshooting</a>.</p>
 <p>While this tab is hidden, the screen pauses. A hidden tab with <b>Sound</b> off disconnects after 10 minutes.</p>
 <h3 id="docs-connect-page-shell">Shell</h3>
-<p>Press <b>Shell</b>, under the panels, to show it in place of the screen: PowerShell on Windows, bash or sh on Linux. Press <b>Screen</b> to go back. A Linux Device with no desktop installed has the Shell alone.</p>
+<p>Press <b>Shell</b>, beside the name, to show it in place of the screen: PowerShell on Windows, bash or sh on Linux. Press <b>Screen</b> to go back. A Linux Device with no desktop installed has the Shell alone.</p>
 <p>There is one shell for the Device, shared by everybody connected to it, agents included: you see what they type, and they see what you type. Joining shows what is already on it. Leaving signs nobody out: the shell keeps running, signed in, until somebody types <code>exit</code>, like a computer left unlocked. <b>Clear session</b> ends it for everybody and starts a fresh one; on an SSH Jump Device it signs out, on a Web Jump Device it clears the browser's cookies and sign-ins, and on an RDP Jump Device it closes the connection, so the next to open it signs in again. The Policy's <a href="#docs/policy">Commands</a> setting decides whether you can open it, or whether the person at the computer is asked first, once.</p>
 <h3 id="docs-connect-page-rail">Panels</h3>
 <div class="tw"><table><thead><tr><th>Panel</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Chat</td><td>Talk to whoever is at the computer.</td></tr>
   <tr><td>Files</td><td>Browse the Device's files, and upload or download them. A folder downloads as one zip, without what its links point to, and the panel says how many files could not be read. Drag files onto the panel to upload them to the folder showing. Folders cannot be uploaded.</td></tr>
-  <tr><td>Tools</td><td>Send keys or shortcuts, like Ctrl + Alt + Del and Alt + Tab.</td></tr>
+  <tr><td>Tools</td><td>Control, Sound and Pause, then keys and shortcuts, like Ctrl + Alt + Del and Alt + Tab. On the Shell, Leave and Join.</td></tr>
   <tr><td>Elevate</td><td>Run the Device as administrator. The Shell and files then run with administrator rights, and you can see UAC prompts and the sign-in screen. Windows only.</td></tr>
-  <tr><td>People</td><td>See who else has the Device open, and invite somebody to it.</td></tr>
-  <tr><td>Details</td><td>What the Device is. Its <b>Metrics</b> tab shows the route, latency and throughput of the connection.</td></tr>
   <tr><td>Pop Out</td><td>Put the screen in a window that stays above other apps. In Chrome and Edge it can be controlled there; in Safari it can only be watched. It is not shown in a browser that cannot do it, which is most phones.</td></tr>
   <tr><td>Install</td><td>Keep a temporary session on its computer. Choose the <b>Segment</b> and <b>Policy</b> it goes on, which start on the session's own, or tick <b>Personal</b> to make it your own, in no Segment. On Windows the computer asks for an administrator; nothing else is asked. Declined, nothing moves.</td></tr>
 </tbody></table></div>
+<p>The top bar holds the rest. Whoever else is connected shows as faces beside the name; press them to see who is on it and what each is using. The <b>i</b> opens <b>Details</b>, what the Device is, and its <b>Metrics</b> tab, with the route, latency, throughput and frame rate. Invite is beside it, and <b>Clear session</b> where there is a session to clear. Hover any of them for its name.</p>
 <p class="perm">Every role but <b>Limited</b> can install a session that is online. Only <b>Power Users</b> and above choose its <b>Policy</b>.</p>
 <h3 id="docs-connect-page-inviting">Inviting</h3>
-<p>Press <b>Invite</b> in <b>People</b> to let one more person onto this Device while you are connected. Choose a <b>Member</b> who cannot reach it yet, or make a <b>Guest</b> link for someone with no account, and press <b>Copy</b> to send it yourself. Nothing is emailed. A guest link opens once: the browser that opens it first keeps it, and any other is refused.</p>
+<p>Press <b>Invite</b>, at the right of the top bar, to let one more person onto this Device while you are connected. Choose a <b>Member</b> who cannot reach it yet, or make a <b>Guest</b> link for someone with no account, and press <b>Copy</b> to send it yourself. Nothing is emailed. A guest link opens once: the browser that opens it first keeps it, and any other is refused.</p>
 <p>An invite lasts as long as you stay connected. A reload is not leaving: if you are back within a minute, nothing changes. If you are not, everyone you invited is disconnected and their invites end, including a guest link nobody has opened. The Device going offline ends nothing.</p>
-<p>Open invites are listed in <b>People</b>, under whoever is connected. Press <b>Remove</b> to end one now. A Device shared with you is in the yellow table on <b>Devices</b>, with who shared it, while they are connected.</p>
+<p>Open invites are listed at the top of the <b>Invite</b> dialog. Press <b>Remove</b> to end one now. A Device shared with you is in the yellow table on <b>Devices</b>, with who shared it, while they are connected.</p>
 <p>A guest is treated as a person by the Device's <b>Policy</b>, shows as "Name (guest)", and can open nothing but this Device's page.</p>
 <p class="perm">Any member connected to a Device they reach can invite another member, <b>Limited</b> included. Only <b>Power Users</b> and above can make guest links. Someone on a Device only by an invite cannot invite. <b>Owners</b> and <b>Admins</b> can remove anyone's invite.</p>`],
   ['join-codes','Other Pages','Join Codes','',`

@@ -39,7 +39,7 @@ function sessionBuild(){
 const sessionState=()=>SESSION.on?'live':SESSION.asked||(!SESSION.signIn&&!SESSION.stopped)?'connecting':SESSION.note?'stopped':'idle';
 function sessionLine(){
   switch(sessionState()){
-    case 'live':return 'Connected';
+    case 'live':return '';
     case 'connecting':return 'Connecting…';
     case 'stopped':return SESSION.note;
     default:return '';
@@ -69,7 +69,7 @@ function sessionMount(){
 function sessionNote(text){
   SESSION.note=text;
   const el=document.getElementById('screenstate');
-  if(el){el.textContent=sessionLine();el.className='stat '+sessionState()}
+  if(el){el.textContent=sessionLine();el.className='screennote '+sessionState()}
 }
 
 function sessionTerminal(){

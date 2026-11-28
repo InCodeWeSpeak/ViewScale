@@ -21,14 +21,27 @@
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .accname .b{flex:none}
 
-/* What the stream is doing, in one pill. */
-.stat{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;
-  border-radius:999px;background:var(--band);color:var(--fg2);font-size:var(--fs2);
-  white-space:nowrap;max-width:40vw;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto}
-.stat:empty{display:none}
-.stat.live::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--ok)}
-.stat.connecting::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--warn)}
-.stat.stopped{color:var(--bad)}
+/* Everybody else on the session, beside the name: pressed, who is on it. */
+.faces{display:inline-flex;align-items:center;flex:none;border:0;background:transparent;padding:2px;
+  border-radius:999px;cursor:pointer}
+.faces:hover,.faces.on{background:var(--band)}
+.face{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;margin-left:-8px;
+  background:var(--acc);color:var(--on-acc);font-size:var(--fs1);font-weight:700;border:2px solid var(--panel)}
+.face:first-child{margin-left:0}
+.face.agent,.face.more{background:var(--band);color:var(--fg)}
+.face svg{width:14px;height:14px}
+/* Screen or Shell, while the Device has both. */
+.acctop .accmodes{align-self:center;flex:none}
+.acctop .accmodes button{padding:6px var(--s3)}
+/* What the picture is doing when it is not simply showing: on the picture,
+   at its top, while it is true. */
+.screennote{position:absolute;top:var(--s3);left:50%;transform:translateX(-50%);z-index:5;
+  display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px;max-width:calc(100% - 32px);
+  border-radius:999px;background:var(--scrim);color:var(--fg);font-size:var(--fs2);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.screennote:empty{display:none}
+.screennote.connecting::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--warn)}
+.screennote.stopped{color:var(--bad)}
 .btn.ghost{border-color:transparent;background:transparent;color:var(--fg2)}
 .btn.ghost:hover{color:var(--fg)}
 
@@ -47,9 +60,6 @@
 .railbtn.on{background:var(--band);color:var(--acc)}
 .railbtn:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .railgap{flex:1}
-/* Screen and Terminal, at the foot of the rail, apart from the panels above. */
-.railmodes{display:flex;flex-direction:column;gap:var(--s1);padding-top:var(--s2);border-top:1px solid var(--line)}
-.railmodes:empty{display:none}
 .railbtn.more{display:none}
 .count{position:absolute;top:4px;right:8px;display:inline-flex;align-items:center;
   justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;
@@ -112,7 +122,6 @@
    and below this there is not room for both next to a picture worth seeing. */
 @media(max-width:760px){
   .acctop{gap:var(--s2);padding:0 var(--s3);padding-top:env(safe-area-inset-top,0px)}
-  .acctop #ctrlbtn span{display:none}
   .accmain{flex-direction:column}
   .accscreen{order:1}
   .accdrawer{order:2;width:auto;max-height:55%;border-left:0;border-top:1px solid var(--line);
@@ -124,8 +133,6 @@
   .railbtn.on{background:transparent}
   .railbtn.extra,.railgap{display:none}
   .railbtn.more{display:flex}
-  /* On a phone the switch is in More; the bar is the panels alone. */
-  .railmodes{display:none}
   .count{right:auto;left:50%;margin-left:6px}
 }
 
