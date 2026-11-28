@@ -39,9 +39,6 @@ const (
 	pictureEvery = 66 * time.Millisecond
 	// pictureQuality is the JPEG quality, as a Web page's screencast uses.
 	pictureQuality = 60
-	// resizeSettle is how long a new size must hold before the host is asked
-	// for it, since each change makes it redraw the whole desktop.
-	resizeSettle = 500 * time.Millisecond
 	// desktopMost is the largest a desktop is drawn.
 	desktopMost = 4096
 )
@@ -61,22 +58,17 @@ type rdpSession struct {
 	ending atomic.Bool
 	ended  atomic.Bool
 
-	// The pointer's place in pixels, the size last asked of the host, the
-	// size waiting to be asked for and since when, and the last text the
-	// host's clipboard sent.
+	// The pointer's place in pixels and the last text the host's clipboard
+	// sent.
 	mu     sync.Mutex
 	x, y   int
-	asked  image.Point
-	want   image.Point
-	wantAt time.Time
 	copied string
 }
 
 func openRDP(t Target, out func([]byte), closed func(error)) (Session, error) {
 	quietClient.Do(func() { slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil))) })
-	width, height := rdpSize(t.Cols, t.Rows)
-	s := &rdpSession{desk: NewDesktop(width, height), out: out, closed: closed, stop: make(chan struct{}),
-		asked: image.Pt(width, height)}
+	width, height := wire.PageSize(t.Cols, t.Rows)
+	s := &rdpSession{desk: NewDesktop(width, height), out: out, closed: closed, stop: make(chan struct{})}
 	address := net.JoinHostPort(t.Address, strconv.Itoa(t.Port))
 	s.client = grdp.NewRdpClient(address, width, height, func(hostPort string) (net.Conn, error) {
 		return (&net.Dialer{Timeout: dialWait}).DialContext(context.Background(), "tcp", hostPort)
@@ -142,15 +134,8 @@ func SplitUser(typed string) (domain, user string) {
 	return "", typed
 }
 
-// rdpSize is a desktop's size from the space it is shown in: as a page's, and
-// an even width, which RDP asks for.
-func rdpSize(width, height int) (int, int) {
-	return clampPixels(width, 1280) &^ 1, clampPixels(height, 800)
-}
-
 // paint sends the desktop as one picture whenever it has changed, never
-// faster than pictureEvery, one encoding at a time; and asks the host for a
-// new size once one has held still.
+// faster than pictureEvery, one encoding at a time.
 func (s *rdpSession) paint() {
 	tick := time.NewTicker(pictureEvery)
 	defer tick.Stop()
@@ -160,37 +145,16 @@ func (s *rdpSession) paint() {
 			return
 		case <-tick.C:
 		}
-		s.mu.Lock()
-		want := s.want
-		settled := want != (image.Point{}) && time.Since(s.wantAt) >= resizeSettle
-		if settled {
-			s.want = image.Point{}
-		}
-		s.mu.Unlock()
-		if settled {
-			s.client.SetResolution(want.X, want.Y)
-		}
 		if picture := s.desk.Picture(); picture != nil {
 			s.out(picture)
 		}
 	}
 }
 
-// Resize is the space the desktop is shown in. The host is asked for it once
-// it holds still, and the desktop takes the size the host then says
-// (OnDesktopSize): one that refuses stays the size it was, and the web app
-// scales the picture either way. The desktop never follows what was asked by
-// itself, since rectangles the host drew at the old size are still arriving.
-func (s *rdpSession) Resize(width, height int) {
-	w, h := rdpSize(width, height)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if image.Pt(w, h) == s.asked {
-		s.want = image.Point{}
-		return
-	}
-	s.asked, s.want, s.wantAt = image.Pt(w, h), image.Pt(w, h), time.Now()
-}
+// Resize changes nothing: the desktop is asked for at the size it opened
+// with (wire.PageSize) and keeps the size the host gives it (OnDesktopSize), which
+// the web app scales to fit.
+func (s *rdpSession) Resize(int, int) {}
 
 func (s *rdpSession) Write([]byte) error { return nil }
 
@@ -455,12 +419,4 @@ func RDPKey(part string) (ScanKey, bool) {
 		return k, ok
 	}
 	return ScanKey{}, false
-}
-
-// clampPixels is n, or fallback for a size no desktop has.
-func clampPixels(n, fallback int) int {
-	if n < 200 || n > 4000 {
-		return fallback
-	}
-	return n
 }

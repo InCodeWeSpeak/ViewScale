@@ -109,8 +109,8 @@ func (l *Line) Open(p wire.SessionOpenParams, reply wire.Reply) {
 }
 
 // OpenPage is the Screen started on a Web or RDP Jump Device: the channel
-// joins its one page or desktop as the Screen joins a computer's, sized to the
-// space it is shown in. An RDP desktop not open yet signs in as user.
+// joins its one page or desktop as the Screen joins a computer's, opened at
+// the size asked for (wire.PageSize). An RDP desktop not open yet signs in as user.
 func (l *Line) OpenPage(p wire.ScreenStartParams, done func(error)) {
 	if l.jumpDevice == nil || !wire.OnScreen(l.jumpDevice.Protocol) {
 		done(wire.RefusedBy(wire.FeatureUnavailable("not_page", "Screen", "not a Web or RDP Jump Device")))

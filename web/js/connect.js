@@ -772,27 +772,7 @@ function render(){
   // paused it.
   if(allowed&&!FAULT&&!LINK&&!LINK_RETRY&&!['offline','refused','declined','ended'].includes(LINK_STATE))startLink(n.id);
   if(linkOpen()&&!SCREEN_ON&&!SCREEN_RETRY&&screenWanted())screenStart();
-  pageSized();
 }
-
-// A remote desktop is the size of the space it is shown in, so it is drawn
-// one to one. Changed, it is said again, once it holds still: it is one size
-// for everybody on it, whoever said so last. A Web page is always 1280x720,
-// scaled to fit, so a phone that opens it first leaves nobody a tall one.
-let PAGE_SIZE='',PAGE_SIZING=null;
-const sizedToViewer=()=>Boolean(DEVICE)&&DEVICE.protocol==='rdp';
-const pageSpace=()=>{
-  const box=document.querySelector('.accscreen');
-  return box?{width:Math.floor(box.clientWidth),height:Math.floor(box.clientHeight)}:{width:1280,height:800};
-};
-function pageSized(){
-  if(!sizedToViewer()||!SCREEN_ON||!linkOpen())return;
-  const s=pageSpace(),key=s.width+'x'+s.height;
-  if(key===PAGE_SIZE||!s.width)return;
-  clearTimeout(PAGE_SIZING);
-  PAGE_SIZING=setTimeout(()=>{PAGE_SIZE=key;linkSay('session.size',{cols:s.width,rows:s.height})},300);
-}
-addEventListener('resize',pageSized);
 
 // Whether anything on this Device may be shown now: what is written for a
 // person agreed to, and the Device there.
@@ -2584,8 +2564,7 @@ function paintStatus(){
 // asked for, and the next picture is the whole screen.
 function screenAgain(){
   SCREEN_PACE=null;
-  if(sizedToViewer())PAGE_SIZE=Object.values(pageSpace()).join('x');
-  linkCall('screen.start',{fps:20,quality:60,...(sizedToViewer()?pageSpace():{}),...rdpSignIn()}).then(q=>screenSaid('screen.start',q),
+  linkCall('screen.start',{fps:20,quality:60,...rdpSignIn()}).then(q=>screenSaid('screen.start',q),
     e=>{
       // Nobody is signed in to the RDP desktop yet: ask who to sign in as. A
       // sign-in that fails is said on the form, which stays.

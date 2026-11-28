@@ -115,8 +115,8 @@ func within(value, low, high, fallback int) int {
 // settings, once Screen View lets it. On this computer it drives the screen
 // from the start only where Screen Control stands allowed already; otherwise
 // Control is asked for when it is turned on (Control). On a Web or RDP Jump
-// Device the channel joins its one page or desktop, sized to the space it is
-// shown in, and Control comes with it: the Jump Device's own level is all
+// Device the channel joins its one page or desktop, opened at the size asked
+// for (wire.PageSize), and Control comes with it: the Jump Device's own level is all
 // there is. The reply goes ahead of the first picture.
 func (v *Viewing) Start(s *Seat, p wire.ScreenStartParams, reply wire.Reply) {
 	if s.page != nil {
@@ -125,7 +125,8 @@ func (v *Viewing) Start(s *Seat, p wire.ScreenStartParams, reply wire.Reply) {
 				reply(nil, err)
 				return
 			}
-			reply(wire.ScreenStartedParams{Width: p.Width, Height: p.Height, Input: true}, nil)
+			w, h := wire.PageSize(p.Width, p.Height)
+			reply(wire.ScreenStartedParams{Width: w, Height: h, Input: true}, nil)
 		})
 		return
 	}

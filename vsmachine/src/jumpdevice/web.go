@@ -138,7 +138,7 @@ func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
 	// A drag of the page's own elements has no desktop to happen on, so it is
 	// handed back here and carried by the pointer (move, press).
 	s.send("Input.setInterceptDrags", map[string]any{"enabled": true})
-	s.size()
+	s.size(wire.PageSize(t.Cols, t.Rows))
 	s.send("Page.navigate", map[string]any{"url": address})
 	s.send("Page.startScreencast", map[string]any{"format": "jpeg", "quality": 60, "everyNthFrame": 1})
 	return s, nil
@@ -534,23 +534,15 @@ const newWindowsHere = `(()=>{
 	},true);
 })()`
 
-// The page is always pageWidth by pageHeight, whoever opens it and on
-// whatever screen: each viewer scales it to fit, so the first to open it on a
-// phone leaves nobody else a tall page.
-const (
-	pageWidth  = 1280
-	pageHeight = 720
-)
-
-// Resize changes nothing: the page keeps its one size.
+// Resize changes nothing: the page keeps the size it opened at.
 func (s *webSession) Resize(int, int) {}
 
-// size gives the page its one size.
-func (s *webSession) size() {
+// size gives the page the one size it keeps.
+func (s *webSession) size(width, height int) {
 	s.in.Lock()
-	s.width, s.height = pageWidth, pageHeight
+	s.width, s.height = width, height
 	s.in.Unlock()
-	s.send("Emulation.setDeviceMetricsOverride", map[string]any{"width": pageWidth, "height": pageHeight, "deviceScaleFactor": 1, "mobile": false})
+	s.send("Emulation.setDeviceMetricsOverride", map[string]any{"width": width, "height": height, "deviceScaleFactor": 1, "mobile": false})
 }
 
 // gone is the browser ending by itself.

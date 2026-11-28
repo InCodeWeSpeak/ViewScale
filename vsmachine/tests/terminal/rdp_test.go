@@ -61,12 +61,12 @@ func TestRDPRefusesATerminal(t *testing.T) {
 // with one it dials, here a port nothing answers on.
 func TestRDPOpensOnTheScreen(t *testing.T) {
 	line := rdpLine(t, closedPort(t), screenControl)
-	err := answer(t, func(done func(error)) { line.OpenPage(wire.ScreenStartParams{Width: 800, Height: 600}, done) })
+	err := answer(t, func(done func(error)) { line.OpenPage(wire.ScreenStartParams{}, done) })
 	if !errors.Is(err, wire.Coded(wire.CodeSignIn, "")) {
 		t.Fatalf("Screen with no user answered %v; want sign_in", err)
 	}
 	err = answer(t, func(done func(error)) {
-		line.OpenPage(wire.ScreenStartParams{Width: 800, Height: 600, User: `CORP\maya`, Password: "p"}, done)
+		line.OpenPage(wire.ScreenStartParams{User: `CORP\maya`, Password: "p"}, done)
 	})
 	if !errors.Is(err, wire.Coded("did_not_answer", "")) || err.Error() != "Target did not respond." {
 		t.Fatalf("Screen on a closed port answered %v; want did_not_answer", err)

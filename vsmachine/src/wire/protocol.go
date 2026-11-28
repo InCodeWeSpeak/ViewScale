@@ -472,12 +472,31 @@ type ScreenControlParams struct {
 
 // ---- the screen ----
 
+// A Web Jump Device's page and an RDP Jump Device's desktop are the size
+// asked for when it opens, PageWidth by PageHeight when none is, and keep it
+// for everybody who joins: each viewer scales the picture to fit, so viewers
+// never fight over its size.
+const (
+	PageWidth  = 1920
+	PageHeight = 1080
+)
+
+// PageSize is the size a page or desktop opens at: width by height when both
+// are a size a screen has, PageWidth by PageHeight otherwise, and always an
+// even width, which RDP asks for.
+func PageSize(width, height int) (int, int) {
+	if width < 200 || width > 4000 || height < 200 || height > 4000 {
+		return PageWidth, PageHeight
+	}
+	return width &^ 1, height
+}
+
 type ScreenStartParams struct {
 	FPS     int `json:"fps,omitempty"`
 	Quality int `json:"quality,omitempty"`
-	// A Web Jump Device's page and an RDP Jump Device's desktop are the size of
-	// the space they are shown in; a computer's desktop is the size it is, and
-	// ignores these.
+	// The size a Web Jump Device's page or an RDP Jump Device's desktop opens
+	// at when nobody has it open, PageSize's; a computer's desktop is the size
+	// it is, and ignores these.
 	Width  int `json:"width,omitempty"`
 	Height int `json:"height,omitempty"`
 	// Who an RDP Jump Device's desktop signs in as when none is open: a user,
