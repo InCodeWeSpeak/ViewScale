@@ -130,10 +130,11 @@ func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
 	address := scheme(t.Address, t.Port) + "://" + net.JoinHostPort(t.Address, strconv.Itoa(t.Port)) + "/"
 	s.send("Page.enable", nil)
 	// Everything it asks for is looked at, so a page reaches nothing but its own
-	// Device, and a new window opens in this one, which is the one being watched.
+	// Device, and a new window opens in this one's whole tab, which is the one
+	// being watched. A target naming one of the page's own frames -- an old
+	// switch's menu loading into the frame beside it -- is left to that frame.
 	s.send("Fetch.enable", map[string]any{"patterns": []map[string]any{{"urlPattern": "*"}}})
-	s.send("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `window.open=u=>{if(u)location.href=u;return window};
-		addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[target]');if(a)a.target='_self'},true)`})
+	s.send("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": newWindowsHere})
 	// A drag of the page's own elements has no desktop to happen on, so it is
 	// handed back here and carried by the pointer (move, press).
 	s.send("Input.setInterceptDrags", map[string]any{"enabled": true})
@@ -511,6 +512,28 @@ func (s *webSession) answered(id int64, result json.RawMessage) {
 func (s *webSession) Write([]byte) error { return nil }
 
 // Resize is the page's size, in pixels here, not in characters.
+// newWindowsHere runs in every frame of the page before its own scripts: what
+// would open a new window -- window.open, a link with a target -- opens in
+// the tab being watched instead, and a target that names a frame of the page
+// (or _self, _parent, _top) goes where the page meant it to.
+const newWindowsHere = `(()=>{
+	const frameNamed=(n,w=top)=>{
+		try{for(let i=0;i<w.frames.length;i++){const f=w.frames[i];if(f.name===n)return f;const d=frameNamed(n,f);if(d)return d}}catch(e){}
+		return null;
+	};
+	const placeOf=n=>{
+		if(!n||n==='_self')return window;
+		if(n==='_parent')return parent;
+		if(n==='_top')return top;
+		return n.charAt(0)==='_'?top:(frameNamed(n)||top);
+	};
+	window.open=(u,n)=>{const w=placeOf(n);if(u)w.location.href=u;return w};
+	addEventListener('click',e=>{
+		const a=e.target.closest&&e.target.closest('a[target]');
+		if(a&&placeOf(a.target)===top&&a.target!=='_top'){a.target='_top'}
+	},true);
+})()`
+
 // The page is always pageWidth by pageHeight, whoever opens it and on
 // whatever screen: each viewer scales it to fit, so the first to open it on a
 // phone leaves nobody else a tall page.
