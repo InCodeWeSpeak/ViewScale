@@ -306,7 +306,7 @@ func framable(parts []string) bool {
 	case 2:
 		return parts[0] == "connect"
 	case 4:
-		return parts[0] == "guest"
+		return parts[0] == "guests"
 	}
 	return false
 }
@@ -456,7 +456,7 @@ func (s *Server) routes() {
 	// too; and each section of the console, with a record open or not, on
 	// one of its tabs or not.
 	s.Handle("GET /connect/{device}", s.page("/connect"))
-	s.Handle("GET /guest/{device}/{invite}/{secret}", s.page("/connect"))
+	s.Handle("GET /guests/{device}/{invite}/{secret}", s.page("/connect"))
 	for _, name := range common.Sections {
 		h := s.sectionPage()
 		at := "/" + name

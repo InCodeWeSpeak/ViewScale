@@ -963,7 +963,7 @@ func (i *Invites) invite(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if token != "" {
-		made.Set("link", common.Reached(r)+"/guest/"+url.PathEscape(deviceID)+"/"+url.PathEscape(id)+"/"+token)
+		made.Set("link", common.Reached(r)+"/guests/"+url.PathEscape(deviceID)+"/"+url.PathEscape(id)+"/"+token)
 	}
 	return common.JSON(w, http.StatusCreated, made)
 }

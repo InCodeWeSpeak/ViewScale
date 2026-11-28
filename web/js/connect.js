@@ -5,14 +5,14 @@
 // ---- the page ----
 
 // Which Device: it is in the address, /connect/<device>.
-// A guest link, /guest/<device>/<invite>/<token>, is this page too: it
+// A guest link, /guests/<device>/<invite>/<token>, is this page too: it
 // joins the invite with the token, which gives this browser a guest
 // Connection, and goes on to the Device, with ?guest=<invite> on the address,
 // which is how this page knows it is a guest's. A guest is nobody's member:
 // the page reads its Device and its invite at /api/guests/<invite> alone, and
 // it shows no link into the console.
 const PATH_PARTS=location.pathname.split('/').map(x=>decodeURIComponent(x||''));
-const GUEST_LINK=PATH_PARTS[1]==='guest'?{device:PATH_PARTS[2]||'',invite:PATH_PARTS[3]||'',token:PATH_PARTS[4]||''}:null;
+const GUEST_LINK=PATH_PARTS[1]==='guests'?{device:PATH_PARTS[2]||'',invite:PATH_PARTS[3]||'',token:PATH_PARTS[4]||''}:null;
 const GUEST_TOKEN=GUEST_LINK?GUEST_LINK.token:'';
 const GUEST=GUEST_TOKEN?'':new URLSearchParams(location.search).get('guest')||'';
 const DEVICE_ID=GUEST_TOKEN?'':PATH_PARTS[2]||'';

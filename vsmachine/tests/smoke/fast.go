@@ -103,7 +103,7 @@ func pageChecks(t *table) {
 		marker := "smk" + lower(6) + `<i x="'>`
 		escaped, q := url.PathEscape(marker), url.QueryEscape(marker)
 		for _, p := range []string{
-			"/login?next=" + q + "&email=" + q, "/connect/" + escaped, "/guest/mch_smokenone00/inv_smokenone00/" + escaped,
+			"/login?next=" + q + "&email=" + q, "/connect/" + escaped, "/guests/mch_smokenone00/inv_smokenone00/" + escaped,
 			"/join?code=" + q, "/api/daemon/downloads/join.sh?code=" + q, "/api/daemon/downloads/join.ps1?code=" + q,
 			"/" + escaped, "/api/" + escaped, "/api/guests/" + escaped, "/api/devices?sort=" + q,
 			"/api/mcp/oauth/authorize?client_id=" + q + "&redirect_uri=" + q + "&state=" + q,

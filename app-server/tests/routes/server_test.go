@@ -103,8 +103,8 @@ func TestPages(t *testing.T) {
 		{"/", "login", "'none'", 200},
 		{"/login", "login", "*", 200},
 		{"/connect/mch_1", "connect", "*", 200},
-		{"/guest/mch_1/inv_1/secret", "connect", "*", 200},
-		{"/guest/secret", "", "", 404},
+		{"/guests/mch_1/inv_1/secret", "connect", "*", 200},
+		{"/guests/secret", "", "", 404},
 		{"//login", "login", "*", 200},
 		// Every section of the console is its one document.
 		{"/devices", "console", "'none'", 200},

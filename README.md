@@ -57,7 +57,7 @@ Each device keeps its own folder: `/var/lib/viewscale/<id>/` on Linux, `%Program
 | Path | What |
 | --- | --- |
 | `config.json` | The device: app server, ID, its private key, the server's public key, its Policy and the Policy updates switch. |
-| `jump-devices/<id>/` | Each Jump Device it is the Jump Server for: its settings, Policy, SSH host key and browser data. |
+| `jump-devices/<id>/` | Each Jump Device it is the Jump Server for: its settings, Policy, SSH host key, and a Web Jump Device's browser profile while it runs. |
 | `audit.log` | What was done on the device. Uninstalling removes the rest and keeps this. |
 
 ## Deployment Examples
@@ -93,7 +93,7 @@ Then allow only the features used from outside:
 | --- | --- |
 | Device daemon | `/api/daemon*` |
 | MCP clients | `/api/mcp*`, `/.well-known/*` |
-| Guest invites | `/guest/*`, `/js/*`, `/css/*`, `/api/guests/*` |
+| Guest invites | `/guests/*`, `/js/*`, `/css/*`, `/api/guests/*` |
 | Join page | `/join`, `/js/*`, `/css/*`, `/api/daemon*` |
 
 ## License
