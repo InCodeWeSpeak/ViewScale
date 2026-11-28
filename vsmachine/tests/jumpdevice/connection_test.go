@@ -168,3 +168,20 @@ func TestAnswers(t *testing.T) {
 		t.Error("a closed port answered: " + strconv.Itoa(port))
 	}
 }
+
+// A host key is pinned for the host at an address: the same address keeps
+// it, and a Jump Device pointed at another address or port pins the next.
+func TestHostKeyFollowsTheAddress(t *testing.T) {
+	r := carrying(t.TempDir(), "mch_c")
+	if got := r.Pin("mch_c", "first"); got != "first" {
+		t.Fatalf("pinned %q", got)
+	}
+	r.Set([]wire.JumpDevice{{ID: "mch_c", Protocol: "ssh", Address: "127.0.0.1", Port: 22, Name: "renamed"}}, true)
+	if got := r.Pin("mch_c", "second"); got != "first" {
+		t.Fatalf("the same address pinned %q", got)
+	}
+	r.Set([]wire.JumpDevice{{ID: "mch_c", Protocol: "ssh", Address: "10.0.0.9", Port: 22}}, true)
+	if got := r.Pin("mch_c", "second"); got != "second" {
+		t.Fatalf("another address kept %q", got)
+	}
+}

@@ -59,9 +59,9 @@ var grants = []grant{
 }
 
 // ownFields are what a person changes on their own account and nobody
-// else's: their name and their password. An Admin sets somebody else's
-// password apart, in setPassword.
-var ownFields = []string{"first_name", "last_name", "password"}
+// else's: their password. An Admin sets somebody else's password apart, in
+// setPassword, and a name is an Admin's, in rename.
+var ownFields = []string{"password"}
 
 // self is the browser Session of the person whose account the path names,
 // which has to be their own. A single sign-on one changes nothing: the
@@ -232,9 +232,9 @@ func (m *Members) add(w http.ResponseWriter, r *http.Request) error {
 	return common.JSON(w, http.StatusCreated, row)
 }
 
-// member is changing or removing one. A change to the account itself is the
-// person's own; anything else is over the membership, and needs an Admin
-// over that member, never the member themself.
+// member is changing or removing one. A password is the person's own; a
+// name is an Admin's, their own included; anything else is over the
+// membership, and needs an Admin over that member, never the member themself.
 func (m *Members) member(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	b, err := common.ParseBody(common.From(ctx).Body)
@@ -246,6 +246,9 @@ func (m *Members) member(w http.ResponseWriter, r *http.Request) error {
 		if s, err := common.Person(ctx, m.DB, r); err == nil && s.UserID != id {
 			return m.setPassword(w, r, b, id)
 		}
+	}
+	if r.Method == http.MethodPatch && (b.Has("first_name") || b.Has("last_name")) {
+		return m.rename(w, r, b)
 	}
 	if r.Method == http.MethodPatch && slices.ContainsFunc(ownFields, b.Has) {
 		return m.own(w, r, b)
@@ -461,42 +464,59 @@ func (m *Members) account(ctx context.Context, row *common.Row, s *common.Sessio
 	return nil
 }
 
-// own is one change to the caller's own account: a name, first and last, or a
-// password with the one it replaces. Each has its own line in the trail, so a
-// request carries one, and nothing else beside it.
+// own is the caller's own password, with the one it replaces, and nothing
+// else beside it.
 func (m *Members) own(w http.ResponseWriter, r *http.Request, b common.Body) error {
-	ctx := r.Context()
 	s, err := m.self(r)
 	if err != nil {
 		return err
 	}
-	// The name is one change, both halves together; the password another.
-	naming := b.Has("first_name") || b.Has("last_name")
-	allowed := []string{"password", "current_password"}
-	if naming {
-		allowed = []string{"first_name", "last_name"}
-	}
-	extra := false
 	for k := range b {
-		extra = extra || !slices.Contains(allowed, k)
-	}
-	if naming == b.Has("password") || extra {
-		return common.ExactlyOne("first_name and last_name", "password")
-	}
-	if naming {
-		// Optional: blank clears it, and the address stands in.
-		var first, last string
-		if first, err = b.OptText("first_name", 60); err != nil {
-			return err
+		if k != "password" && k != "current_password" {
+			return common.ExactlyOne("first_name and last_name", "password")
 		}
-		if last, err = b.OptText("last_name", 60); err != nil {
-			return err
-		}
-		err = data.UserSetName(ctx, m.DB, s.UserID, first, last)
-	} else {
-		err = m.changePassword(r, s, b)
 	}
+	if err := m.changePassword(r, s, b); err != nil {
+		return err
+	}
+	return common.Empty(w)
+}
+
+// rename is a member's name, first and last together: an Admin's to change,
+// on any member up to their own rank and on themselves, as managing members
+// is. Nobody below Admin changes a name, their own included. Optional: blank
+// clears it, and the address stands in.
+func (m *Members) rename(w http.ResponseWriter, r *http.Request, b common.Body) error {
+	ctx := r.Context()
+	c, err := common.Require(ctx, m.DB, r, common.Admin)
 	if err != nil {
+		return err
+	}
+	for k := range b {
+		if k != "first_name" && k != "last_name" {
+			return common.ExactlyOne("first_name and last_name", "password")
+		}
+	}
+	userID := target(r, c)
+	role, found, err := data.MembersRole(ctx, m.DB, userID)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return common.NotFound("Member")
+	}
+	if role.Rank() > c.Role.Rank() {
+		return common.ErrNotYours
+	}
+	first, err := b.OptText("first_name", 60)
+	if err != nil {
+		return err
+	}
+	last, err := b.OptText("last_name", 60)
+	if err != nil {
+		return err
+	}
+	if err := data.UserSetName(ctx, m.DB, userID, first, last); err != nil {
 		return err
 	}
 	return common.Empty(w)

@@ -137,7 +137,7 @@ func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
 	// A drag of the page's own elements has no desktop to happen on, so it is
 	// handed back here and carried by the pointer (move, press).
 	s.send("Input.setInterceptDrags", map[string]any{"enabled": true})
-	s.Resize(t.Cols, t.Rows)
+	s.size()
 	s.send("Page.navigate", map[string]any{"url": address})
 	s.send("Page.startScreencast", map[string]any{"format": "jpeg", "quality": 60, "everyNthFrame": 1})
 	return s, nil
@@ -511,19 +511,23 @@ func (s *webSession) answered(id int64, result json.RawMessage) {
 func (s *webSession) Write([]byte) error { return nil }
 
 // Resize is the page's size, in pixels here, not in characters.
-func (s *webSession) Resize(width, height int) {
-	s.in.Lock()
-	s.width, s.height = clampPixels(width, 1280), clampPixels(height, 800)
-	w, h := s.width, s.height
-	s.in.Unlock()
-	s.send("Emulation.setDeviceMetricsOverride", map[string]any{"width": w, "height": h, "deviceScaleFactor": 1, "mobile": false})
-}
+// The page is always pageWidth by pageHeight, whoever opens it and on
+// whatever screen: each viewer scales it to fit, so the first to open it on a
+// phone leaves nobody else a tall page.
+const (
+	pageWidth  = 1280
+	pageHeight = 720
+)
 
-func clampPixels(n, fallback int) int {
-	if n < 200 || n > 4000 {
-		return fallback
-	}
-	return n
+// Resize changes nothing: the page keeps its one size.
+func (s *webSession) Resize(int, int) {}
+
+// size gives the page its one size.
+func (s *webSession) size() {
+	s.in.Lock()
+	s.width, s.height = pageWidth, pageHeight
+	s.in.Unlock()
+	s.send("Emulation.setDeviceMetricsOverride", map[string]any{"width": pageWidth, "height": pageHeight, "deviceScaleFactor": 1, "mobile": false})
 }
 
 // gone is the browser ending by itself.

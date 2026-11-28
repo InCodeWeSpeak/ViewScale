@@ -156,7 +156,7 @@ func TestIAPSignIn(t *testing.T) {
 		t.Fatalf("%d identities: %v", n, err)
 	}
 	// The proxy is trusted with what the member reaches, not their account.
-	if a := call(h, "PATCH", "/api/members/me", map[string]any{"first_name": "K", "last_name": ""}, "Cookie", cookie(a)); a.status != 403 || a.body["error"] != "Cannot change the account from an IAP Session." {
+	if a := call(h, "PATCH", "/api/members/me", map[string]any{"password": "a long enough password", "current_password": "x"}, "Cookie", cookie(a)); a.status != 403 || a.body["error"] != "Cannot change the account from an IAP Session." {
 		t.Fatalf("own account: %d %v", a.status, a.body)
 	}
 }

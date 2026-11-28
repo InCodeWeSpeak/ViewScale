@@ -199,6 +199,11 @@ async function readAll(path,key,query={}){
 }
 
 // A person's name as one line, first then last; blank where they gave none.
+// What keeps a password manager's fill menu off a field that only carries
+// keys -- a terminal's or a screen's hidden input -- where it would sit in a
+// corner of the page offering logins.
+const NOT_A_LOGIN='data-bwignore="true" data-1p-ignore="true" data-lpignore="true" data-form-type="other"';
+const notALogin=el=>{if(el)for(const a of NOT_A_LOGIN.split(' ')){const [k,v]=a.split('=');el.setAttribute(k,v.replace(/"/g,''))}};
 const personName=u=>[u&&u.first_name,u&&u.last_name].filter(Boolean).join(' ');
 
 // The account signed in, as /api/me answers it: its member row, its 2FA and

@@ -281,8 +281,8 @@ F.devices=id=>{
     panel(...(n.protocol?[
         fact('Jump Server',esc((N(n.jumpServer)||{}).name||'—')),
         fact('IP or Hostname',esc(n.address)),
-        fact('Port',esc(String(n.port))),
-        fact('Protocol',esc(PROTOCOL_NAME[n.protocol]||n.protocol))]:[
+        fact('Protocol',esc(PROTOCOL_NAME[n.protocol]||n.protocol)),
+        fact('Port',esc(String(n.port)))]:[
         fact('Hostname',esc(n.host)),
         fact('Public IP',esc(n.ip)),
         fact('Local IPs',n.localIps.length?esc(n.localIps.join(', ')):'<span class="m">—</span>')])),
@@ -365,8 +365,8 @@ const jumpDeviceAdd=()=>{
       value="${esc(a.jumpServerQ)}" oninput="jumpServerSearch(this.value)">`),
     choices,
     pickRow('IP or Hostname',typed('address','required spellcheck="false"')),
-    pickRow('Port',typed('port',`type="number" min="1" max="65535" placeholder="Default (${PROTOCOL_PORT[a.protocol]})"`)),
     pickRow('Protocol',`<select onchange="jumpDeviceSet('protocol',this.value);render()">${pickOptions(Object.entries(PROTOCOL_NAME),a.protocol,PAIRS)}</select>`),
+    pickRow('Port',typed('port',`type="number" min="1" max="65535" placeholder="Default (${PROTOCOL_PORT[a.protocol]})"`)),
     pickRow('Policy',`<select onchange="jumpDeviceSet('policy',this.value)">${pickOptions(offered,a.policy)}</select>`))});
 };
 

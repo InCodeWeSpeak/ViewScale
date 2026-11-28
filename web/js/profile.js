@@ -14,7 +14,9 @@ function profileModal(){
   // account: the name is shown, and there is no password or 2FA here.
   const held=WAYS_IN.find(w=>w[0]===me.via&&w[0]!=='password');
   const mine=!held;
-  const off=mine?'':'disabled';
+  // A name is an Admin's to change, their own included.
+  const naming=can.admin();
+  const off=naming?'':'disabled';
   const body=[
     panel(
       fact('Email',esc(me.email||named.email||'—')),
@@ -93,8 +95,8 @@ function removeTotp(){
   }});
 }
 
-// A person's name is theirs, and it is what is shown beside their email.
-// A name is optional: blank is no name, and the address stands in for one.
+// A name is what is shown beside an email, an Admin's to change, their own
+// included. A name is optional: blank is no name, and the address stands in.
 async function saveMyName(){
   const first_name=val('myFirstName'),last_name=val('myLastName');
   const password=val('myNewPassword');
@@ -103,7 +105,9 @@ async function saveMyName(){
   if(password!==val('myConfirmPassword')){fail(new Error('Passwords do not match.'));return}
   try{
     // One change a call: the name, then the password if one was typed.
-    await api('/members/me',{method:'PATCH',body:{first_name,last_name}});
+    const me=ME_USER||{};
+    const renamed=can.admin()&&(first_name!==(me.first_name||'')||last_name!==(me.last_name||''));
+    if(renamed)await api('/members/me',{method:'PATCH',body:{first_name,last_name}});
     if(password)await api('/members/me',{method:'PATCH',body:{password,current_password:val('myPassword')}});
     if(ME_USER)Object.assign(ME_USER,{first_name,last_name});
     if(users[ME()])users[ME()].name=personName({first_name,last_name})||users[ME()].email||'';

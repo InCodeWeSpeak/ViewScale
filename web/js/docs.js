@@ -180,7 +180,7 @@ const DOCS=[
   ['connections','Other Pages','Connections','sessions',`
 <p>The <b>Connections</b> tab of <b>Team</b> lists everyone signed in: people, agents and API keys. <b>Your Session</b> marks the browser you are using.</p>
 <p>To sign someone out, open their connection and click <b>Revoke</b>. Anything they already have open closes at once.</p>
-<p>Your own connections are on your <b>Profile</b>. To sign out everywhere at once, click <b>Sign Out Everywhere</b> there.</p>
+<p>Your name is changed by an <b>Admin</b>, on the member's dialog; an Admin changes their own on their <b>Profile</b>. Your own connections are on your <b>Profile</b>. To sign out everywhere at once, click <b>Sign Out Everywhere</b> there.</p>
 <p class="perm">Only <b>Owners</b> and <b>Admins</b> can see this tab. <b>Admins</b> cannot revoke the <b>Owner</b>'s connections.</p>`],
   ['audit','Other Pages','Audit','audit',`
 <p>The <b>Audit</b> page lists every request made: who made it, when, and on which Device. Press <b>Export</b> to download the audit records.</p>

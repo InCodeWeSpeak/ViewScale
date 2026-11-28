@@ -1091,6 +1091,8 @@ var toolOrder = []*tool{
 		desc: "PATCH /api/members/:id, one call a field, and segment_ids, policy_ids and device_ids as whole sets through POST and DELETE /api/members/:id/<kind>/:id. role owner is not taken over MCP.",
 		args: []arg{
 			idArg,
+			s("first_name", "first_name; with last_name, both sent, either left out blank. Admin and up, your own included."),
+			s("last_name", "last_name."),
 			s("role", "admin, power, operator or limited."),
 			b("disabled", "disabled."),
 			n("active_from", "Unix seconds, UTC; null clears it. Below Admin only."),
@@ -1391,12 +1393,13 @@ func membersUpdate(t *turn, a Args, _ *common.Row) (any, error) {
 		frame[k] = v
 	}
 	later := mcpOnly(a, []string{"new_segments", "new_policies"})
-	if !has(a, sets) && len(patch) == 0 && len(frame) == 0 && len(later) == 0 {
-		return nil, common.ExactlyOne("role", "disabled", "active_from", "active_until", "new_segments", "new_policies", "segment_ids", "policy_ids", "device_ids")
+	named := mcpOnly(a, []string{"first_name", "last_name"})
+	if !has(a, sets) && len(patch) == 0 && len(frame) == 0 && len(later) == 0 && len(named) == 0 {
+		return nil, common.ExactlyOne("first_name", "last_name", "role", "disabled", "active_from", "active_until", "new_segments", "new_policies", "segment_ids", "policy_ids", "device_ids")
 	}
-	// The role first, so a refusal there leaves the rest as it was; then the
-	// time frame, which the role decides whether there can be.
-	for _, body := range []Args{patch, frame, later} {
+	// The name first, then the role, so a refusal there leaves the rest as it
+	// was; then the time frame, which the role decides whether there can be.
+	for _, body := range []Args{named, patch, frame, later} {
 		if len(body) > 0 {
 			if _, err := t.via(http.MethodPatch, path, body); err != nil {
 				return nil, err

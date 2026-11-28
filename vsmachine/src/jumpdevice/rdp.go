@@ -456,3 +456,11 @@ func RDPKey(part string) (ScanKey, bool) {
 	}
 	return ScanKey{}, false
 }
+
+// clampPixels is n, or fallback for a size no desktop has.
+func clampPixels(n, fallback int) int {
+	if n < 200 || n > 4000 {
+		return fallback
+	}
+	return n
+}

@@ -550,7 +550,7 @@ func TestOwnTwoFactorNotOverSSO(t *testing.T) {
 	if a := call(h, "POST", "/api/members/me/totp", map[string]any{}, "Cookie", jar); a.status != 403 {
 		t.Fatalf("%d %v", a.status, a.body)
 	}
-	if a := call(h, "PATCH", "/api/members/me", map[string]any{"first_name": "P", "last_name": ""}, "Cookie", jar); a.status != 403 {
+	if a := call(h, "PATCH", "/api/members/me", map[string]any{"password": "a long enough password", "current_password": "x"}, "Cookie", jar); a.status != 403 {
 		t.Fatalf("%d %v", a.status, a.body)
 	}
 }

@@ -321,7 +321,7 @@ func TestMembers(t *testing.T) {
 	w.want(204, "", o, "PATCH", w.path("/members/"+m), map[string]any{"role": "admin"})
 	w.want(403, "Cannot change your own membership here.", m, "PATCH", w.path("/members/"+m), map[string]any{"disabled": true})
 	w.want(403, "Cannot change your own membership here.", m, "PATCH", w.path("/members/me"), map[string]any{"role": "power"})
-	w.want(403, "Insufficient permissions.", o, "PATCH", w.path("/members/"+m), map[string]any{"first_name": "Someone"})
+	w.want(204, "", o, "PATCH", w.path("/members/"+m), map[string]any{"first_name": "Someone"})
 	w.want(400, "Send exactly one of first_name and last_name or password.", m, "PATCH", w.path("/members/me"), map[string]any{"first_name": "Me", "password": secret})
 	w.want(403, "Cannot change the owner except by transfer.", m, "DELETE", w.path("/members/"+o), nil)
 	w.want(204, "", o, "PATCH", w.path("/members/"+m), map[string]any{"role": "operator"})
@@ -335,17 +335,20 @@ func TestMembers(t *testing.T) {
 }
 
 // A name is one change, its two halves together; either left out is blank.
-func TestOwnName(t *testing.T) {
+// It is an Admin's to change, on any member up to their rank and on
+// themselves; below Admin nobody changes one, their own included.
+func TestNames(t *testing.T) {
 	w := newWorld(t)
-	m := w.member
-	name := func() string {
+	o, m := w.owner, w.member
+	name := func(id string) string {
 		t.Helper()
 		var first, last string
-		w.db.QueryRow("SELECT first_name,last_name FROM users WHERE id=?", m).Scan(&first, &last)
+		w.db.QueryRow("SELECT first_name,last_name FROM users WHERE id=?", id).Scan(&first, &last)
 		return first + "|" + last
 	}
-	w.want(204, "", m, "PATCH", w.path("/members/me"), map[string]any{"first_name": "Ada", "last_name": "Lovelace"})
-	if got := name(); got != "Ada|Lovelace" {
+	w.want(403, "Insufficient permissions.", m, "PATCH", w.path("/members/me"), map[string]any{"first_name": "Ada", "last_name": "Lovelace"})
+	w.want(204, "", o, "PATCH", w.path("/members/"+m), map[string]any{"first_name": "Ada", "last_name": "Lovelace"})
+	if got := name(m); got != "Ada|Lovelace" {
 		t.Fatalf("named %q", got)
 	}
 	row := w.want(200, "", m, "GET", w.path("/members?user_id=me"), nil)["members"].([]any)[0].(map[string]any)
@@ -355,17 +358,19 @@ func TestOwnName(t *testing.T) {
 	if _, there := row["name"]; there {
 		t.Fatalf("the row still has name: %v", row)
 	}
-	w.want(204, "", m, "PATCH", w.path("/members/"+m), map[string]any{"last_name": "King"})
-	if got := name(); got != "|King" {
+	w.want(204, "", o, "PATCH", w.path("/members/"+m), map[string]any{"last_name": "King"})
+	if got := name(m); got != "|King" {
 		t.Fatalf("named %q", got)
 	}
-	w.want(400, "first_name exceeds 60 characters.", m, "PATCH", w.path("/members/me"), map[string]any{"first_name": strings.Repeat("a", 61), "last_name": ""})
-	w.want(204, "", m, "PATCH", w.path("/members/me"), map[string]any{"first_name": "", "last_name": ""})
-	if got := name(); got != "|" {
-		t.Fatalf("named %q", got)
+	w.want(400, "first_name exceeds 60 characters.", o, "PATCH", w.path("/members/"+m), map[string]any{"first_name": strings.Repeat("a", 61), "last_name": ""})
+	w.want(204, "", o, "PATCH", w.path("/members/me"), map[string]any{"first_name": "Grace", "last_name": "Hopper"})
+	if got := name(o); got != "Grace|Hopper" {
+		t.Fatalf("own name %q", got)
 	}
-	// Somebody else's name is theirs alone, an Admin's or not.
-	w.want(403, "Insufficient permissions.", w.owner, "PATCH", w.path("/members/"+m), map[string]any{"first_name": "Someone", "last_name": "Else"})
+	// An Admin reaches no higher than their rank.
+	w.want(204, "", o, "PATCH", w.path("/members/"+m), map[string]any{"role": "admin"})
+	w.want(403, "Insufficient permissions.", m, "PATCH", w.path("/members/"+o), map[string]any{"first_name": "Someone", "last_name": "Else"})
+	w.want(204, "", m, "PATCH", w.path("/members/me"), map[string]any{"first_name": "Ada", "last_name": ""})
 }
 
 // Through single sign-on the provider holds the password: a member is added

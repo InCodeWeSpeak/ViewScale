@@ -263,8 +263,9 @@ function rail(n,pol){
   const modes=`<div class="railmodes">${modesOf(n,pol).map(m=>modeBtn(...m)).join('')}</div>`;
   // A Jump Device has no software on it: nothing to move files with or raise.
   // A page or a remote desktop has the Screen's Tools and pop-out; all have
-  // what it is and how the connection goes.
-  if(n.protocol)return `<nav class="accrail" aria-label="Panels">${shownOnScreen(n)?item('tools','keys'):''}
+  // who is on it, what it is and how the connection goes.
+  if(n.protocol)return `<nav class="accrail" aria-label="Panels">${item('people','members',peopleOthers())}
+    ${shownOnScreen(n)?item('tools','keys'):''}
     ${shownOnScreen(n)&&pipShown()?pipButton('railbtn'):''}${item('details','info')}
     <span class="railgap"></span>${modes}</nav>`;
   return `<nav class="accrail" aria-label="Panels">
@@ -496,8 +497,8 @@ function detailsBody(n,pol){
   if(n.protocol)return `<div class="rows">
     ${fact('Status',n.status==='online'?'Online':'Offline')}
     ${fact('IP or Hostname',esc(n.address))}
-    ${fact('Port',esc(String(n.port)))}
     ${fact('Protocol',esc(n.protocol==='web'?'Web':n.protocol.toUpperCase()))}
+    ${fact('Port',esc(String(n.port)))}
     ${GUEST?'':fact('Policy',esc(pol.name))}
     ${GUEST?'':fact('Group',grp?esc(grp.name):'<span class="m">—</span>')}
   </div>`;
@@ -654,16 +655,18 @@ function render(){
   pageSized();
 }
 
-// A page is the size of the space it is shown in, so it is drawn one to one.
-// Changed, it is said again, once it holds still: the page is one size for
-// everybody on it, whoever said so last.
+// A remote desktop is the size of the space it is shown in, so it is drawn
+// one to one. Changed, it is said again, once it holds still: it is one size
+// for everybody on it, whoever said so last. A Web page is always 1280x720,
+// scaled to fit, so a phone that opens it first leaves nobody a tall one.
 let PAGE_SIZE='',PAGE_SIZING=null;
+const sizedToViewer=()=>Boolean(DEVICE)&&DEVICE.protocol==='rdp';
 const pageSpace=()=>{
   const box=document.querySelector('.accscreen');
   return box?{width:Math.floor(box.clientWidth),height:Math.floor(box.clientHeight)}:{width:1280,height:800};
 };
 function pageSized(){
-  if(!pageShown()||!SCREEN_ON||!linkOpen())return;
+  if(!sizedToViewer()||!SCREEN_ON||!linkOpen())return;
   const s=pageSpace(),key=s.width+'x'+s.height;
   if(key===PAGE_SIZE||!s.width)return;
   clearTimeout(PAGE_SIZING);
@@ -1670,7 +1673,7 @@ function consolePanel(n,pol){
   if(n.protocol==='rdp'&&RDP.form)return '<div id="rdpslot" class="jumphost"></div>';
   return `<div id="screenwrap" class="screenwrap"></div>
     ${COARSE&&pol.control!=='off'?`<i id="screencursor" class="screencursor" hidden></i>
-      <input id="screenkeys" class="screenkeys" autocomplete="off" autocapitalize="off"
+      <input id="screenkeys" class="screenkeys" ${NOT_A_LOGIN} autocomplete="off" autocapitalize="off"
         autocorrect="off" spellcheck="false" aria-label="Type on this Device"
         oninput="softText(this)" onkeydown="softKey(event)">
       <div class="acctouch">
@@ -2429,8 +2432,8 @@ function paintStatus(){
 // asked for, and the next picture is the whole screen.
 function screenAgain(){
   SCREEN_PACE=null;
-  if(pageShown())PAGE_SIZE=Object.values(pageSpace()).join('x');
-  linkCall('screen.start',{fps:20,quality:60,...(pageShown()?pageSpace():{}),...rdpSignIn()}).then(q=>screenSaid('screen.start',q),
+  if(sizedToViewer())PAGE_SIZE=Object.values(pageSpace()).join('x');
+  linkCall('screen.start',{fps:20,quality:60,...(sizedToViewer()?pageSpace():{}),...rdpSignIn()}).then(q=>screenSaid('screen.start',q),
     e=>{
       // Nobody is signed in to the RDP desktop yet: ask who to sign in as. A
       // sign-in that fails is said on the form, which stays.

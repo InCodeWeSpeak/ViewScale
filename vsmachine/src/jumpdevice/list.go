@@ -87,7 +87,11 @@ func (r *List) Set(devices []wire.JumpDevice, take bool) (held map[string]wire.J
 	for _, device := range devices {
 		a := &jumpDevice{JumpDevice: device}
 		if had, ok := r.devices[device.ID]; ok {
-			a.HostKeyFingerprint = had.HostKeyFingerprint
+			// The host key pinned is the host's at this address: pointed at
+			// another, the next connection pins that one's.
+			if had.Address == device.Address && had.Port == device.Port {
+				a.HostKeyFingerprint = had.HostKeyFingerprint
+			}
 			if !take {
 				a.Policy, a.Hash = had.Policy, had.Hash
 			}

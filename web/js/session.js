@@ -77,6 +77,9 @@ function sessionTerminal(){
   term.loadAddon(SESSION.fit);
   SESSION.box.hidden=false;
   term.open(SESSION.box);
+  // xterm takes keys through a textarea of its own, which a password manager
+  // would otherwise offer logins on.
+  notALogin(SESSION.box.querySelector('textarea'));
   // The session is one size for everybody on it, whoever said so last, so
   // whoever types says theirs again: a terminal someone else made bigger fits
   // this window once more as soon as it is typed in.

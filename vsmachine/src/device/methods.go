@@ -145,8 +145,8 @@ func methodTable() map[string]method {
 		"chat.list": {needs: needsNothing, ask: func(d *Daemon, c *Channel, _ json.RawMessage) (any, error) {
 			return map[string]any{"messages": d.talk.Read(c.party)}, nil
 		}},
-		"people.list": {jumpDevice: true, needs: needsNothing, ask: func(d *Daemon, _ *Channel, _ json.RawMessage) (any, error) {
-			return wire.ChannelPeopleParams{People: d.people()}, nil
+		"people.list": {jumpDevice: true, needs: needsNothing, ask: func(d *Daemon, c *Channel, _ json.RawMessage) (any, error) {
+			return wire.ChannelPeopleParams{People: d.people(c.JumpDevice)}, nil
 		}},
 		// This computer's screen answers under the capture's lock, ahead of the
 		// first picture, so without waiting for room; a Jump Device's page

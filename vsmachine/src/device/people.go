@@ -13,13 +13,24 @@ import (
 
 // people is everybody with a channel open here, one entry a channel; the page
 // puts one account's channels together.
-func (d *Daemon) people() []wire.PersonOn {
+func (d *Daemon) people(on *wire.JumpDevice) []wire.PersonOn {
 	open := d.channels()
 	out := make([]wire.PersonOn, 0, len(open))
 	for _, c := range open {
-		out = append(out, wire.PersonOn{UserID: c.userID, Who: c.who, Client: c.client})
+		if sameSpot(c.JumpDevice, on) {
+			out = append(out, wire.PersonOn{UserID: c.userID, Who: c.who, Client: c.client})
+		}
 	}
 	return out
+}
+
+// sameSpot is whether two channels are on the same thing: this Device, or
+// the same one of its Jump Devices.
+func sameSpot(a, b *wire.JumpDevice) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return a.ID == b.ID
 }
 
 // onDevice is who the window says is here: each account once, however many
@@ -93,14 +104,14 @@ func (d *Daemon) arrivals() {
 	}
 }
 
-// peopleChanged tells every client who is on this Device now, and writes who
-// joined or left. An agent's held channel has nobody at the other end to tell.
+// peopleChanged tells every client who is on what it is on now -- this
+// Device, or one of its Jump Devices -- and writes who joined or left. An
+// agent's held channel has nobody at the other end to tell.
 func (d *Daemon) peopleChanged() {
 	d.arrivals()
-	list := wire.ChannelPeopleParams{People: d.people()}
-	for _, c := range d.chatChannels() {
+	for _, c := range d.channels() {
 		if c.Keys != nil {
-			d.sayNow(c, "people.list", list)
+			d.sayNow(c, "people.list", wire.ChannelPeopleParams{People: d.people(c.JumpDevice)})
 		}
 	}
 }

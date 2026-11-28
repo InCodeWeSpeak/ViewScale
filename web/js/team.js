@@ -106,6 +106,9 @@ F.members=id=>{
       signsInBy('password')?pickRow('Password',`<input id="memPassword" class="mono" autocomplete="new-password" spellcheck="false" value="${esc(drafted('memPassword',m.password))}">`):''):
     panel(
       fact('Email',esc(m.email)),
+      // A name is an Admin's to change, up to their own rank.
+      security?pickRow('First Name',`<input id="memFirstName" value="${esc(drafted('memFirstName',m.firstName))}">`):fact('First Name',esc(m.firstName||'—')),
+      security?pickRow('Last Name',`<input id="memLastName" value="${esc(drafted('memLastName',m.lastName))}">`):fact('Last Name',esc(m.lastName||'—')),
       // Choosing a role redraws the dialog: the time frame and the second tab
       // follow it.
       pickRow('Role',`<select id="memRole" ${owner?'disabled':''} onchange="harvest();render()">${pickOptions(owner?['owner']:transfers?['owner',...ROLE_PICKS]:ROLE_PICKS,r,ROLE_CHOICES)}</select>`),
@@ -286,6 +289,8 @@ async function saveMember(id,confirmed){
   }
   const role=DRAFT.role!==undefined?DRAFT.role:m.role;
   try{
+    if(DRAFT.first_name!==undefined||DRAFT.last_name!==undefined)await api(`/members/${id}`,{method:'PATCH',
+      body:{first_name:DRAFT.first_name??m.firstName??'',last_name:DRAFT.last_name??m.lastName??''}});
     if(DRAFT.role!==undefined&&!transfer)await api(`/members/${id}`,{method:'PATCH',body:{role:DRAFT.role}});
     await sendMemberDraft(id,role);
     if(transfer){
