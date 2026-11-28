@@ -481,7 +481,6 @@ const N=id=>devices.find(n=>n.id===id)||DEVICE_ONE[id]||undefined;
 const U=id=>users[id]||{name:'System',email:''};
 const initials=name=>(name||'').split(' ').filter(Boolean)
   .map(x=>x[0]).join('').slice(0,2).toUpperCase();
-const seen=n=>n.status==='online'?'Just Now':ago(n.seen);
 const statusWord=n=>n.status==='online'?'Online':'Offline';
 const statusB=n=>b(statusWord(n),n.status==='online'?'ok':'');
 

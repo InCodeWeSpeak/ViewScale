@@ -242,13 +242,18 @@ const isOnline=n=>{
   return on>0&&on>=(n.offline_since||0);
 };
 const deviceStatus=n=>isOnline(n)?'online':'offline';
+// Since when it has been as it is: online since it last came online, offline
+// since it last went offline.
+const sinceOf=n=>(isOnline(n)?n.online_since:n.offline_since)||0;
+// The status as a sentence: "Online since 28 Nov 2026, 09:14".
+const statusSince=n=>`${n.status==='online'?'Online':'Offline'}${n.since?' since '+new Date(n.since*1000).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):''}`;
 // Read with resolve=true, a row carries the records its ids name, and their
 // names are shown from there.
 // A Device's connections, its daemon first: what it is reached through. A
 // Device with no daemon is a Jump Device, and reads as its first connection
 // wherever one connection stands for it.
 const asConnection=c=>({id:c.id,name:c.name,protocol:c.protocol,address:c.address||'',port:c.port||'',
-  jumpServer:c.jump_server_id||'',status:deviceStatus(c)});
+  jumpServer:c.jump_server_id||'',status:deviceStatus(c),since:sinceOf(c)});
 const asDevice=n=>{
   const connections=(n.connections||[]).map(asConnection);
   const daemon=connections.find(c=>c.protocol==='daemon')||null;
@@ -262,9 +267,9 @@ const asDevice=n=>{
   os:n.os,osn:n.os_version||n.os,
   // False where an installed Device said it has no desktop: the Shell alone.
   desktop:n.desktop!==0,ver:n.vsmachine_version||'?',installed:n.installed,
-  runAs:n.run_as,status:deviceStatus(n),
+  runAs:n.run_as,status:deviceStatus(n),since:sinceOf(n),
   agentNotes:n.agent_notes||'',
-  seen:n.offline_since||n.online_since||0,accessed:n.last_accessed_at||0,ip:n.public_ip||'—',
+  accessed:n.last_accessed_at||0,ip:n.public_ip||'—',
   localIps:(n.local_ips||'').split(',').filter(Boolean),
   compliant:!!n.compliant,
   // Who shared it, on a Device reached only through an invite; and whether

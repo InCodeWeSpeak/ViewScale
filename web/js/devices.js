@@ -265,8 +265,7 @@ F.devices=id=>{
           :fact('Segment',n.segmentName?esc(n.segmentName):'<span class="m">—</span>'),
         can.edit()?pickRow('Group',`<select id="ndGroup"><option value="">No Group</option>${pickOptions(GROUPS,group)}</select>`)
           :fact('Group',n.groupName?esc(n.groupName):'<span class="m">—</span>'),
-        fact('Status',`${dot(n)}${statusWord(n)}`),
-        fact('Last Seen',seen(n)),
+        fact('Status',`${dot(n)}${esc(statusSince(n))}`),
         fact('Last Accessed',ago(n.accessed)),
         ...(n.protocol?[]:[fact('Mode',mode(n)),
         fact('OS',osi(n)),

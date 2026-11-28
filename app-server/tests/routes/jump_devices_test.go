@@ -236,3 +236,57 @@ func TestJumpDeviceHoldsWhatItsJumpServerSays(t *testing.T) {
 	say(again)
 	settled(1)
 }
+
+// What a Jump Server finds at each port is written only when it changes: a
+// port that comes online writes its connection and its Device, and the same
+// report again writes neither.
+func TestJumpDeviceStateWrittenOnlyWhenItChanges(t *testing.T) {
+	w := newWorld(t)
+	o := w.owner
+	srv := httptest.NewServer(w.h)
+	defer srv.Close()
+	jumpServer, key := w.joined(srv)
+	d, _, err := connectDaemon(t, srv, jumpServer, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.next("jump_devices.set")
+	d.next("policy.set")
+	var policy string
+	w.db.QueryRow("SELECT policy_id FROM devices WHERE id=?", jumpServer).Scan(&policy)
+	w.want(204, "", o, "PATCH", w.path("/policies/"+policy), map[string]any{"jump_server": "allow"})
+	d.next("policy.set")
+	id := w.want(201, "", o, "POST", w.path("/devices"), map[string]any{"name": "switch", "jump_server_id": jumpServer, "address": "10.0.0.5", "protocol": "ssh"})["id"].(string)
+	d.next("jump_devices.set")
+	connection := w.firstConnection(o, id)["id"].(string)
+	report := func() {
+		d.say(map[string]any{"jsonrpc": "2.0", "method": "jump_devices.state", "params": map[string]any{"online": []any{connection}, "offline": []any{}}})
+	}
+	read := func() (conn, device int64) {
+		w.db.QueryRow("SELECT COALESCE(online_since,0) FROM device_connections WHERE id=?", connection).Scan(&conn)
+		w.db.QueryRow("SELECT COALESCE(online_since,0) FROM devices WHERE id=?", id).Scan(&device)
+		return
+	}
+	report()
+	for i := 0; i < 100; i++ {
+		if c, dev := read(); c > 0 && dev > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if c, dev := read(); c == 0 || dev == 0 {
+		t.Fatalf("online: connection %d, Device %d", c, dev)
+	}
+	// Marked by hand, apart, so a write of either shows: working the Device
+	// out again would give it its connection's 7.
+	w.exec("UPDATE device_connections SET online_since=7 WHERE id=?", connection)
+	w.exec("UPDATE devices SET online_since=9 WHERE id=?", id)
+	report()
+	// A message after it, answered, so the report has been handled.
+	d.say(map[string]any{"jsonrpc": "2.0", "method": "policy.get", "params": map[string]any{}})
+	d.next("jump_devices.set")
+	d.next("policy.set")
+	if c, dev := read(); c != 7 || dev != 9 {
+		t.Fatalf("the same report wrote: connection %d, Device %d", c, dev)
+	}
+}

@@ -82,22 +82,32 @@ func (h *Hub) sendJumpDevices(ctx context.Context, d *daemon, deviceID string, a
 
 // jumpDevicesState is what the carrying Device found at each port. Only what it
 // carries is written, and only what changed: one that answered and was
-// offline comes online, one that did not and was online goes offline. Their
-// Devices are worked out again from them.
+// offline comes online, one that did not and was online goes offline. The
+// Devices of those that changed are worked out again from them; a report
+// where nothing changed writes nothing.
 func (m *Device) jumpDevicesState(ctx context.Context, p map[string]any) error {
 	now := Now()
+	var flipped []any
 	for key, q := range map[string]string{
 		"online":  "UPDATE device_connections SET online_since=? WHERE id=? AND jump_server_id=? AND (online_since IS NULL OR online_since<COALESCE(offline_since,0))",
 		"offline": "UPDATE device_connections SET offline_since=? WHERE id=? AND jump_server_id=? AND online_since>=COALESCE(offline_since,0)",
 	} {
 		ids, _ := p[key].([]any)
 		for _, id := range ids {
-			if _, err := m.hub.db.ExecContext(ctx, q, now, id, m.id); err != nil {
+			res, err := m.hub.db.ExecContext(ctx, q, now, id, m.id)
+			if err != nil {
 				return err
+			}
+			if n, _ := res.RowsAffected(); n > 0 {
+				flipped = append(flipped, id)
 			}
 		}
 	}
-	return DevicesSeen(ctx, m.hub.db, "devices.id IN (SELECT device_connections.device_id FROM device_connections WHERE device_connections.jump_server_id=?)", m.id)
+	// Nothing that answered as before writes anything, here or on its Device.
+	if len(flipped) == 0 {
+		return nil
+	}
+	return DevicesSeen(ctx, m.hub.db, "devices.id IN (SELECT device_connections.device_id FROM device_connections WHERE device_connections.id IN ("+Placeholders(len(flipped))+"))", flipped...)
 }
 
 // DevicesSeen works out online_since and offline_since of the Devices where

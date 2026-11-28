@@ -184,7 +184,7 @@ function onConnection(n){
   const c=n.connections.find(x=>x.id===CONNECTION)||n.daemon||n.connections[0]||null;
   if(!c)return n;
   const jump=c.protocol!=='daemon';
-  return {...n,connection:c,status:c.status,protocol:jump?c.protocol:'',
+  return {...n,connection:c,status:c.status,since:c.since,protocol:jump?c.protocol:'',
     address:jump?c.address:'',port:jump?c.port:'',jumpServer:jump?c.jumpServer:''};
 }
 
@@ -622,7 +622,7 @@ function detailsBody(n,pol){
   const edit=mayEditConnections()&&n.connection?`<div class="row">${btn('Edit '+esc(n.connection.name),'',call('connEdit',n.connection.id))}</div>`:'';
   if(n.protocol)return `<div class="rows">
     ${fact('Connection',esc(n.connection.name))}
-    ${fact('Status',n.status==='online'?'Online':'Offline')}
+    ${fact('Status',esc(statusSince(n)))}
     ${fact('IP or Hostname',esc(n.address))}
     ${fact('Protocol',esc(n.protocol==='web'?'Web':n.protocol.toUpperCase()))}
     ${fact('Port',esc(String(n.port)))}
@@ -630,7 +630,7 @@ function detailsBody(n,pol){
     ${GUEST?'':fact('Group',grp?esc(grp.name):'<span class="m">—</span>')}
   </div>${edit}`;
   return `<div class="rows">
-    ${fact('Status',n.status==='online'?'Online':'Offline')}
+    ${fact('Status',esc(statusSince(n)))}
     ${fact('OS',osi(n))}
     ${fact('Hostname',esc(n.host||'—'))}
     ${fact('Public IP',esc(n.ip))}

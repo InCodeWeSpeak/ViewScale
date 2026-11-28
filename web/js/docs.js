@@ -56,8 +56,7 @@ const DOCS=[
 <h3 id="docs-devices-info">Device Info</h3>
 <p>The <b>Details</b> tab also shows what the Device reports about itself. Most of it is updated each time the Device connects.</p>
 <div class="tw"><table><thead><tr><th>Field</th><th>What It Shows</th></tr></thead><tbody>
-  <tr><td>Status</td><td>Whether the Device is online. It shows <b>Offline</b> as soon as its connection drops, or when it has not checked in for more than 5 minutes and 15 seconds. The Devices pages read it again every 30 seconds.</td></tr>
-  <tr><td>Last Seen</td><td>When the Device went offline. While it is online, <b>just now</b>.</td></tr>
+  <tr><td>Status</td><td>Whether the Device is online, and since when. It is online while any of its connections is. A daemon goes <b>Offline</b> as soon as its connection drops, or after three minutes without a word; a Web, SSH or RDP connection when its port stops answering the check its Jump Server makes every minute. Nothing is written while nothing changes. The Devices pages read it again every 30 seconds.</td></tr>
   <tr><td>Last Accessed</td><td>The last time anyone connected to the Device, including agents and API keys.</td></tr>
   <tr><td>Mode</td><td><b>Session</b> for a temporary session, <b>Installed</b> for a permanent one.</td></tr>
   <tr><td>Account</td><td>The account the software runs as on the computer.</td></tr>
