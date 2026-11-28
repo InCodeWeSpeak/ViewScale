@@ -107,6 +107,16 @@ func TestJumpDevice(t *testing.T) {
 		}
 	}
 
+	// The Segment named is the one it is in; one unknown is not there.
+	lab := w.want(201, "", o, "POST", w.path("/segments"), map[string]any{"name": "lab"})["id"].(string)
+	placed := w.want(201, "", o, "POST", w.path("/devices"), map[string]any{"name": "nas", "jump_server_id": jumpServer, "address": "10.0.0.10", "protocol": "web", "segment_id": lab})["id"].(string)
+	var in string
+	w.db.QueryRow("SELECT segment_id FROM devices WHERE id=?", placed).Scan(&in)
+	if in != lab {
+		t.Errorf("in Segment %q, not %q", in, lab)
+	}
+	w.want(404, "Segment not found.", o, "POST", w.path("/devices"), map[string]any{"name": "nas2", "jump_server_id": jumpServer, "address": "10.0.0.11", "protocol": "web", "segment_id": "seg_none"})
+
 	// One Jump Device does not carry another.
 	w.want(409, "jump_server_id requires an installed Device.", o, "POST", w.path("/devices"),
 		map[string]any{"name": "y", "jump_server_id": id, "address": "10.0.0.5", "protocol": "ssh"})

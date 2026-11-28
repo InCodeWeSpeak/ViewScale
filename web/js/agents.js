@@ -27,7 +27,6 @@ const MCP_APPS={
 const WEBMCP_APPS={
   webmcp:{name:'All Agents',
     steps:['An agent\'s built-in browser, or a browser with an agent extension, signed in to this console'],
-    note:['Tools','Read from the page itself, nothing to add. They act as the member signed in.'],
     codes:()=>[]},
 };
 const AGENT_APPS={...MCP_APPS,...WEBMCP_APPS};

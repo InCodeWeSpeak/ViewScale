@@ -369,7 +369,7 @@ async function saveJumpDevice(){
   const a=JUMP_DEVICE;
   if(!a)return;
   try{
-    await api('/devices',{method:'POST',body:{name:a.name,jump_server_id:a.jumpServer,
+    await api('/devices',{method:'POST',body:{name:a.name,jump_server_id:a.jumpServer,segment_id:devicesSegment()||undefined,
       address:a.address,protocol:a.protocol,port:Number(a.port)||undefined,policy_id:a.policy||undefined}});
     ADD_TYPE='installed';JUMP_DEVICE=null;
     await refreshAll();

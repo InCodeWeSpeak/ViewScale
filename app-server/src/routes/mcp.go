@@ -1028,7 +1028,7 @@ var toolOrder = []*tool{
 	createOf("devices_create", "/devices", "POST /api/devices: a Jump Device, nothing installed on it, with one connection named for its protocol, reached through jump_server_id. Power User and up.", "settings:manage",
 		s("name", "name."), s("jump_server_id", "jump_server_id: an installed Device whose Policy's jump_server is not off."),
 		s("address", "address."), s("protocol", "ssh, web or rdp."), n("port", "port. Default 22, 443 or 3389 by protocol."),
-		s("policy_id", "policy_id; default the Policy of jump_server_id.")),
+		s("segment_id", "segment_id; default the Segment of jump_server_id."), s("policy_id", "policy_id; default the Policy of jump_server_id.")),
 	{
 		name: "devices_update",
 		desc: "PATCH /api/devices/:id. A personal Device stays out of every Segment; owner_id is never changed.",

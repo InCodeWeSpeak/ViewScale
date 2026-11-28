@@ -93,9 +93,10 @@ func connectionName(b common.Body, name string) (string, error) {
 }
 
 // addJumpDevice is adding a Jump Device: a Device with one Web, SSH or RDP
-// connection, named for its protocol. It starts in the Segment of the Device
-// carrying it, nobody's own, on the Policy named, one the caller is given, or
-// else on the carrying Device's, and is an ordinary row from then on.
+// connection, named for its protocol. It starts in the Segment named, one the
+// caller is let into, or else in the Segment of the Device carrying it,
+// nobody's own, on the Policy named, one the caller is given, or else on the
+// carrying Device's, and is an ordinary row from then on.
 func (m *Devices) addJumpDevice(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	c, err := common.Require(ctx, m.DB, r, common.Power)
@@ -125,6 +126,20 @@ func (m *Devices) addJumpDevice(w http.ResponseWriter, r *http.Request) error {
 	}
 	id := common.NewID("mch")
 	segment, _ := jumpServer.Get("segment_id")
+	in, _, err := common.Ref(ctx, m.DB, b, "segment_id", common.Optional)
+	if err != nil {
+		return err
+	}
+	if in != nil {
+		ok, err := c.InSegment(ctx, m.DB, *in)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return common.NotFound("Segment")
+		}
+		segment = *in
+	}
 	policy, _ := jumpServer.Get("policy_id")
 	named, _, err := common.Ref(ctx, m.DB, b, "policy_id", common.Optional)
 	if err != nil {
