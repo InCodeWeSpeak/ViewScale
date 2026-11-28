@@ -8,6 +8,7 @@ package jumpdevice
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,8 +31,11 @@ type Target struct {
 	User     string
 	Password string
 	Key      string
-	Cols     int
-	Rows     int
+	// Trust is an SSH host key fingerprint taken in place of the one held:
+	// the one a host_key_changed refusal named.
+	Trust string
+	Cols  int
+	Rows  int
 	// Browser is the folder the page's browser keeps its sign-ins in, from one
 	// opening to the next.
 	Browser string
@@ -73,19 +77,50 @@ func Answers(address string, port int) bool {
 
 // HostKeys is where the key each SSH target showed first is kept, by its id.
 // A target showing another is refused, since that is what somebody in the
-// middle looks like.
+// middle looks like, unless that other is trusted in its place.
 type HostKeys interface {
-	// Pin answers the fingerprint held for id, keeping fingerprint as it when
-	// there is none.
-	Pin(id, fingerprint string) string
+	// Pinned is the type and fingerprint of the key held for id, empty for
+	// none.
+	Pinned(id string) (keyType, fingerprint string)
+	// Pin holds keyType and fingerprint for id, in place of any held.
+	Pin(id, keyType, fingerprint string)
 }
 
-func check(keys HostKeys, id string, key ssh.PublicKey) error {
+// check takes the key t's host showed: the one held, the first it showed, or
+// the one t trusts in place of the one held.
+func check(keys HostKeys, t Target, key ssh.PublicKey) error {
 	print := ssh.FingerprintSHA256(key)
-	if keys.Pin(id, print) != print {
-		return wire.ErrHostKeyChanged
+	_, held := keys.Pinned(t.ID)
+	switch {
+	case held == print:
+		return nil
+	case held != "" && t.Trust != print:
+		return wire.HostKeyChanged(print)
 	}
+	keys.Pin(t.ID, key.Type(), print)
 	return nil
+}
+
+// hostKeyAlgorithms asks for the key type held first, so a host holding keys
+// of several types shows the same one each time.
+func hostKeyAlgorithms(keyType string) []string {
+	all := ssh.SupportedAlgorithms().HostKeys
+	first := []string{keyType}
+	if keyType == ssh.KeyAlgoRSA {
+		first = []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256}
+	}
+	var out []string
+	for _, a := range first {
+		if slices.Contains(all, a) {
+			out = append(out, a)
+		}
+	}
+	for _, a := range all {
+		if !slices.Contains(out, a) {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // errPipes is an SSH session whose pipes would not open.
@@ -124,9 +159,12 @@ func openSSH(t Target, keys HostKeys, out func([]byte), closed func(error)) (Ses
 	config := &ssh.ClientConfig{
 		User: t.User, Auth: auth, Timeout: dialWait,
 		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
-			keyErr = check(keys, t.ID, key)
+			keyErr = check(keys, t, key)
 			return keyErr
 		},
+	}
+	if keyType, _ := keys.Pinned(t.ID); keyType != "" {
+		config.HostKeyAlgorithms = hostKeyAlgorithms(keyType)
 	}
 	client, err := ssh.Dial("tcp", net.JoinHostPort(t.Address, strconv.Itoa(t.Port)), config)
 	if err != nil {

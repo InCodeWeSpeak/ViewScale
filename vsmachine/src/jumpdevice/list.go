@@ -33,9 +33,11 @@ const beat = time.Minute
 // jumpDevice is one Jump Device's config.json.
 type jumpDevice struct {
 	wire.JumpDevice
-	// HostKeyFingerprint is the SSH host key it showed first. One showing
-	// another is refused, since that is what somebody in the middle looks like.
+	// HostKeyFingerprint is the SSH host key it showed first, and HostKeyType
+	// that key's type. One showing another is refused, since that is what
+	// somebody in the middle looks like, unless it is trusted in its place.
 	HostKeyFingerprint string `json:"host_key_fingerprint,omitempty"`
+	HostKeyType        string `json:"host_key_type,omitempty"`
 }
 
 // List is what this Device carries, as the app server last said, with the
@@ -90,7 +92,7 @@ func (r *List) Set(devices []wire.JumpDevice, take bool) (held map[string]wire.J
 			// The host key pinned is the host's at this address: pointed at
 			// another, the next connection pins that one's.
 			if had.Address == device.Address && had.Port == device.Port {
-				a.HostKeyFingerprint = had.HostKeyFingerprint
+				a.HostKeyFingerprint, a.HostKeyType = had.HostKeyFingerprint, had.HostKeyType
 			}
 			if !take {
 				a.Policy, a.Hash = had.Policy, had.Hash
@@ -168,20 +170,26 @@ func (r *List) Hashes() map[string]string {
 	return out
 }
 
-// Pin answers the SSH host key held for the Jump Device id, keeping fingerprint
-// as it when it holds none (HostKeys).
-func (r *List) Pin(id, fingerprint string) string {
+// Pinned is the type and fingerprint of the SSH host key held for the Jump
+// Device id, empty for none (HostKeys).
+func (r *List) Pinned(id string) (keyType, fingerprint string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	a, ok := r.devices[id]
-	if !ok {
-		return fingerprint
+	if a, ok := r.devices[id]; ok {
+		return a.HostKeyType, a.HostKeyFingerprint
 	}
-	if a.HostKeyFingerprint == "" {
-		a.HostKeyFingerprint = fingerprint
+	return "", ""
+}
+
+// Pin holds keyType and fingerprint as the SSH host key of the Jump Device
+// id, in place of any held (HostKeys).
+func (r *List) Pin(id, keyType, fingerprint string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if a, ok := r.devices[id]; ok {
+		a.HostKeyType, a.HostKeyFingerprint = keyType, fingerprint
 		r.write(a)
 	}
-	return a.HostKeyFingerprint
 }
 
 // Browser is the folder a Web Jump Device's browser keeps its profile in while

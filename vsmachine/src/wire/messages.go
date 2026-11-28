@@ -151,10 +151,14 @@ var (
 	// ErrNotEncrypted is a channel without a seal, asked for what only a
 	// sealed one carries.
 	ErrNotEncrypted = Coded("not_sealed", "Connection is not end-to-end encrypted.")
-	// ErrHostKeyChanged is an SSH target showing another key than the one it
-	// showed first: what somebody in the middle looks like.
-	ErrHostKeyChanged = Coded("host_key_changed", "SSH host key changed.")
 )
+
+// HostKeyChanged is an SSH target showing another key than the one held, by
+// its fingerprint: what somebody in the middle looks like. Signing in again
+// with host_key_fingerprint set to it trusts it in place of the one held.
+func HostKeyChanged(fingerprint string) *CodedError {
+	return Coded(CodeHostKeyChanged, "SSH host key changed: "+fingerprint+".")
+}
 
 // JSON-RPC's own words for a method there is not and params that do not read.
 const (

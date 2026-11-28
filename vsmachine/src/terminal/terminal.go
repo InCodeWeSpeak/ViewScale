@@ -159,9 +159,9 @@ func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
 			return
 		}
 		target := jumpdevice.Target{ID: r.ID, Protocol: r.Protocol, Address: r.Address, Port: r.Port,
-			User: p.User, Password: p.Password, Key: p.Key, Cols: p.Cols, Rows: p.Rows, Browser: l.t.jumpDevices.Browser(r.ID)}
+			User: p.User, Password: p.Password, Key: p.Key, Trust: p.HostKeyFingerprint, Cols: p.Cols, Rows: p.Rows, Browser: l.t.jumpDevices.Browser(r.ID)}
 		start = func(out func([]byte), gone func(error)) (Session, error) {
-			return jumpdevice.Open(target, l.t.jumpDevices, out, gone)
+			return l.t.open(l.client.Who(), r, target, out, gone)
 		}
 	} else {
 		h, start = l.t.hub(shellHub, ""), Shell()
@@ -465,6 +465,17 @@ func (l *Line) Desktop() (*Hub, Page, error) {
 	return h, page, nil
 }
 
+// open connects to the Jump Device r for who, saying so when an SSH host key
+// was trusted in place of the one held.
+func (t *Terminal) open(who string, r *wire.JumpDevice, target jumpdevice.Target, out func([]byte), gone func(error)) (Session, error) {
+	_, held := t.jumpDevices.Pinned(r.ID)
+	s, err := jumpdevice.Open(target, t.jumpDevices, out, gone)
+	if _, now := t.jumpDevices.Pinned(r.ID); held != "" && now != held {
+		audit.Line(who, "SSH host key of "+r.Name+" trusted: "+now+".")
+	}
+	return s, err
+}
+
 // SignIn is an agent signing in to the SSH or RDP Jump Device r, which nobody
 // is signed in to, as a person does at the Connect page: the login it opens
 // is the one everybody on it shares, kept with nobody on it until Clear session or
@@ -492,9 +503,9 @@ func (t *Terminal) SignIn(who string, r *wire.JumpDevice, audience wire.Audience
 		return nil, wire.RefusedBy(wire.InState("signed_in", "Jump Device", "signed in"))
 	}
 	target := jumpdevice.Target{ID: r.ID, Protocol: r.Protocol, Address: r.Address, Port: r.Port,
-		User: p.User, Password: p.Password, Key: p.Key}
+		User: p.User, Password: p.Password, Key: p.Key, Trust: p.HostKeyFingerprint}
 	err := h.Ensure(func(out func([]byte), gone func(error)) (Session, error) {
-		return jumpdevice.Open(target, t.jumpDevices, out, gone)
+		return t.open(who, r, target, out, gone)
 	})
 	if err != nil {
 		audit.System(r.Name + " not opened: " + who + " (" + err.Error() + ")")

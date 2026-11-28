@@ -114,8 +114,11 @@ type SessionOpenParams struct {
 	User     string `json:"user"`
 	Password string `json:"password"`
 	Key      string `json:"key"`
-	Cols     int    `json:"cols"`
-	Rows     int    `json:"rows"`
+	// HostKeyFingerprint is an SSH host key trusted in place of the one held:
+	// the one a host_key_changed refusal named.
+	HostKeyFingerprint string `json:"host_key_fingerprint,omitempty"`
+	Cols               int    `json:"cols"`
+	Rows               int    `json:"rows"`
 }
 
 type SessionSizeParams struct {
@@ -145,6 +148,8 @@ type JumpDeviceSignInParams struct {
 	User     string `json:"user"`
 	Password string `json:"password,omitempty"`
 	Key      string `json:"key,omitempty"`
+	// HostKeyFingerprint is as SessionOpenParams' is.
+	HostKeyFingerprint string `json:"host_key_fingerprint,omitempty"`
 }
 
 // terminal.read answered: what the Terminal shows, as text.

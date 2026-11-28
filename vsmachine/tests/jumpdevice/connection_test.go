@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/rsa"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"net"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -56,6 +58,11 @@ func (c *collected) wait(t *testing.T, want string) {
 // of its own. It answers its port.
 func sshServer(t *testing.T, password string) int {
 	t.Helper()
+	return sshServerHolding(t, password, edSigner(t))
+}
+
+func edSigner(t *testing.T) ssh.Signer {
+	t.Helper()
 	_, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -64,13 +71,21 @@ func sshServer(t *testing.T, password string) int {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return signer
+}
+
+// sshServerHolding is sshServer with these host keys.
+func sshServerHolding(t *testing.T, password string, signers ...ssh.Signer) int {
+	t.Helper()
 	config := &ssh.ServerConfig{PasswordCallback: func(_ ssh.ConnMetadata, p []byte) (*ssh.Permissions, error) {
 		if string(p) != password {
 			return nil, net.ErrClosed
 		}
 		return nil, nil
 	}}
-	config.AddHostKey(signer)
+	for _, signer := range signers {
+		config.AddHostKey(signer)
+	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -149,9 +164,55 @@ func TestSSHRefusesAChangedHostKey(t *testing.T) {
 	// outlasts a restart.
 	second := first
 	second.Port = sshServer(t, "p")
-	if _, err := jumpdevice.Open(second, jumpdevice.NewList(dir, func() bool { return false }, func(wire.JumpDevicesStateParams) {}), func([]byte) {}, func(error) {}); wire.CodeOf(err) != wire.CodeOf(wire.ErrHostKeyChanged) {
+	again := jumpdevice.NewList(dir, func() bool { return false }, func(wire.JumpDevicesStateParams) {})
+	_, err = jumpdevice.Open(second, again, func([]byte) {}, func(error) {})
+	if wire.CodeOf(err) != wire.CodeHostKeyChanged {
 		t.Fatalf("a changed key answered %v", err)
 	}
+	// The refusal names the key shown, which is trusted only by that name.
+	shown := strings.TrimSuffix(strings.TrimPrefix(err.Error(), "SSH host key changed: "), ".")
+	if !strings.HasPrefix(shown, "SHA256:") {
+		t.Fatalf("the refusal named %q", err)
+	}
+	second.Trust = "SHA256:another"
+	if _, err := jumpdevice.Open(second, again, func([]byte) {}, func(error) {}); wire.CodeOf(err) != wire.CodeHostKeyChanged {
+		t.Fatalf("another fingerprint trusted: %v", err)
+	}
+	second.Trust = shown
+	s, err = jumpdevice.Open(second, again, func([]byte) {}, func(error) {})
+	if err != nil {
+		t.Fatalf("the key trusted was refused: %v", err)
+	}
+	s.Close()
+	if _, held := again.Pinned("mch_b"); held != shown {
+		t.Fatalf("held %q after trusting %q", held, shown)
+	}
+	// Trusted, it is the one held: the first key is now the changed one.
+	if _, err := jumpdevice.Open(first, again, func([]byte) {}, func(error) {}); wire.CodeOf(err) != wire.CodeHostKeyChanged {
+		t.Fatalf("the key replaced answered %v", err)
+	}
+}
+
+// A host holding keys of several types shows the type held, so the key it
+// shows is the same each time.
+func TestSSHAsksForTheKeyTypeHeld(t *testing.T) {
+	private, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rsaSigner, err := ssh.NewSignerFromKey(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ed := edSigner(t)
+	keys := carrying(t.TempDir(), "mch_t")
+	keys.Pin("mch_t", ed.PublicKey().Type(), ssh.FingerprintSHA256(ed.PublicKey()))
+	target := jumpdevice.Target{ID: "mch_t", Protocol: "ssh", Address: "127.0.0.1", Port: sshServerHolding(t, "p", rsaSigner, ed), User: "u", Password: "p"}
+	s, err := jumpdevice.Open(target, keys, func([]byte) {}, func(error) {})
+	if err != nil {
+		t.Fatalf("the type held was not asked for: %v", err)
+	}
+	s.Close()
 }
 
 func TestAnswers(t *testing.T) {
@@ -173,15 +234,13 @@ func TestAnswers(t *testing.T) {
 // it, and a Jump Device pointed at another address or port pins the next.
 func TestHostKeyFollowsTheAddress(t *testing.T) {
 	r := carrying(t.TempDir(), "mch_c")
-	if got := r.Pin("mch_c", "first"); got != "first" {
-		t.Fatalf("pinned %q", got)
-	}
+	r.Pin("mch_c", "ssh-ed25519", "first")
 	r.Set([]wire.JumpDevice{{ID: "mch_c", Protocol: "ssh", Address: "127.0.0.1", Port: 22, Name: "renamed"}}, true)
-	if got := r.Pin("mch_c", "second"); got != "first" {
-		t.Fatalf("the same address pinned %q", got)
+	if keyType, got := r.Pinned("mch_c"); got != "first" || keyType != "ssh-ed25519" {
+		t.Fatalf("the same address held %q %q", keyType, got)
 	}
 	r.Set([]wire.JumpDevice{{ID: "mch_c", Protocol: "ssh", Address: "10.0.0.9", Port: 22}}, true)
-	if got := r.Pin("mch_c", "second"); got != "second" {
-		t.Fatalf("another address kept %q", got)
+	if keyType, got := r.Pinned("mch_c"); got != "" || keyType != "" {
+		t.Fatalf("another address kept %q %q", keyType, got)
 	}
 }
