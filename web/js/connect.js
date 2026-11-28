@@ -569,7 +569,7 @@ function page(n){
   return `<div class="acc">
     <header class="acctop">
       ${GUEST?'':`<a class="btn icon" href="${consoleAt('devices')}" onclick="backToList(event)" aria-label="Back to Devices">${I.prev}</a>`}
-      <div class="accname"><i class="dot ${online?'ok':''}"></i><b>${esc(n.name)}</b>${mode(n)}</div>
+      <div class="accname"><i class="dot ${online?'ok':''}"></i><b>${esc(n.name)}</b>${n.installed?'':mode(n)}</div>
       <span id="screenstate" class="stat ${state}">${esc(sessioned?sessionLine():screenLine())}</span>
       ${clearable(n,slot,online,wall)?`<button class="btn" type="button" onclick="sessionClear()">Clear session</button>`:''}
       ${slot&&sessionToggleShown()?`<button class="btn icon" type="button"
