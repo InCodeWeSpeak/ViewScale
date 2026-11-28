@@ -17,8 +17,12 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// dialWait is how long a port is given to answer.
-const dialWait = 5 * time.Second
+// dialWait is how long a port is given to answer, and handshakeWait how
+// long an SSH host then has to agree keys and take a sign-in.
+const (
+	dialWait      = 5 * time.Second
+	handshakeWait = 20 * time.Second
+)
 
 // Target is where a connection goes and who it signs in as. A password and a
 // key arrive with the connection and are never kept.
@@ -123,6 +127,21 @@ func hostKeyAlgorithms(keyType string) []string {
 	return out
 }
 
+// sshRefusal is a handshake that failed, as the templates say it: the host
+// key, a sign-in the host turned down, or what SSH said.
+func sshRefusal(err, keyErr error) error {
+	said := err.Error()
+	switch {
+	case keyErr != nil:
+		return keyErr
+	case strings.Contains(said, "unable to authenticate"), strings.Contains(said, "Too many authentication failures"),
+		strings.Contains(said, "no supported methods remain"):
+		return wire.PeerRefused("sign_in_refused", "SSH", "authentication failed")
+	}
+	said = strings.TrimPrefix(strings.TrimPrefix(said, "ssh: "), "handshake failed: ")
+	return wire.Failed(wire.CodeFailed, "SSH connection", strings.TrimPrefix(said, "ssh: "))
+}
+
 // errPipes is an SSH session whose pipes would not open.
 var errPipes = wire.PeerRefused(wire.CodeFailed, "SSH", "session request denied")
 
@@ -166,16 +185,21 @@ func openSSH(t Target, keys HostKeys, out func([]byte), closed func(error)) (Ses
 	if keyType, _ := keys.Pinned(t.ID); keyType != "" {
 		config.HostKeyAlgorithms = hostKeyAlgorithms(keyType)
 	}
-	client, err := ssh.Dial("tcp", net.JoinHostPort(t.Address, strconv.Itoa(t.Port)), config)
+	// Only a port that does not answer is the Target not responding: once it
+	// has, what SSH said is what failed.
+	addr := net.JoinHostPort(t.Address, strconv.Itoa(t.Port))
+	conn, err := net.DialTimeout("tcp", addr, dialWait)
 	if err != nil {
-		switch {
-		case keyErr != nil:
-			return nil, keyErr
-		case strings.Contains(err.Error(), "unable to authenticate"):
-			return nil, wire.PeerRefused("sign_in_refused", "SSH", "authentication failed")
-		}
 		return nil, wire.NoResponse("did_not_answer", "Target")
 	}
+	conn.SetDeadline(time.Now().Add(handshakeWait))
+	c, chans, reqs, err := ssh.NewClientConn(conn, addr, config)
+	if err != nil {
+		conn.Close()
+		return nil, sshRefusal(err, keyErr)
+	}
+	conn.SetDeadline(time.Time{})
+	client := ssh.NewClient(c, chans, reqs)
 	session, err := client.NewSession()
 	if err != nil {
 		client.Close()

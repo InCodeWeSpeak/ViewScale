@@ -699,7 +699,7 @@ function page(n){
       <div class="accname"><i class="dot ${online?'ok':''}"></i><b>${esc(n.name)}</b>${faces()}</div>
       ${!wall&&modes.length>1?`<div class="seg accmodes" role="group" aria-label="View">${modes.map(([m,,label])=>
         `<button type="button" class="${modeOf(n)===m?'on':''}" aria-pressed="${modeOf(n)===m}" onclick="setMode('${m}')">${label}</button>`).join('')}</div>`:''}
-      ${clearable(n,slot,online,wall)?`<button class="btn icon" type="button" onclick="sessionClear()" aria-label="Clear session" title="Clear session">${I.refresh}</button>`:''}
+      ${clearable(n,slot,online,wall)?`<button class="btn icon" type="button" onclick="sessionClear()" aria-label="Clear session" title="Clear session">${I.signout}</button>`:''}
       ${wall?'':`<button type="button" class="btn icon${CONNECT_OVERLAY==='details'?' p':''}" aria-pressed="${CONNECT_OVERLAY==='details'}"
         onclick="connectPanel('details')" aria-label="Details" title="Details">${I.info}</button>`}
       ${mayInvite()?`<button type="button" class="btn icon" onclick="inviteOpen()" aria-label="Invite" title="Invite">${I.invite}</button>`:''}

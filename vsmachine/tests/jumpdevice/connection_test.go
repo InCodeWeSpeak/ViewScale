@@ -244,3 +244,43 @@ func TestHostKeyFollowsTheAddress(t *testing.T) {
 		t.Fatalf("another address kept %q %q", keyType, got)
 	}
 }
+
+// Only a port that does not answer is the Target not responding. A sign-in
+// the host turns down says so, and anything else after the port answered says
+// what SSH said.
+func TestSSHSaysWhatFailed(t *testing.T) {
+	keys := carrying(t.TempDir(), "mch_e")
+	target := jumpdevice.Target{ID: "mch_e", Protocol: "ssh", Address: "127.0.0.1", Port: sshServer(t, "p"), User: "u", Password: "wrong"}
+	if _, err := jumpdevice.Open(target, keys, func([]byte) {}, func(error) {}); wire.CodeOf(err) != "sign_in_refused" || err.Error() != "SSH refused: authentication failed." {
+		t.Fatalf("a wrong password answered %v", err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := listener.Addr().(*net.TCPAddr).Port
+	listener.Close()
+	target.Port = port
+	if _, err := jumpdevice.Open(target, keys, func([]byte) {}, func(error) {}); wire.CodeOf(err) != "did_not_answer" {
+		t.Fatalf("a closed port answered %v", err)
+	}
+	// A port that answers and hangs up, speaking no SSH.
+	listener, err = net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			conn.Close()
+		}
+	}()
+	target.Port = listener.Addr().(*net.TCPAddr).Port
+	if _, err := jumpdevice.Open(target, keys, func([]byte) {}, func(error) {}); err == nil || !strings.HasPrefix(err.Error(), "SSH connection failed: ") {
+		t.Fatalf("a port that hung up answered %v", err)
+	}
+}
