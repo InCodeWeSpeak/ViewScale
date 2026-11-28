@@ -64,15 +64,29 @@ type webSession struct {
 	calls                 map[int64]chan json.RawMessage
 }
 
-// scheme is what the target speaks: TLS if it answers TLS.
-func scheme(address string, port int) string {
+// Scheme is what the target speaks: https if it answers TLS at all, http
+// otherwise. The probe offers every version and cipher Go has, since an old
+// switch or extender may speak only ones Go no longer offers by itself, and
+// a TLS refusal still says the port is TLS: Chromium, which offers more, may
+// yet get in. Only an answer that is not TLS, or none, is http.
+func Scheme(address string, port int) string {
 	dialer := &net.Dialer{Timeout: dialWait}
-	conn, err := tls.DialWithDialer(dialer, "tcp", net.JoinHostPort(address, strconv.Itoa(port)), &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		return "http"
+	var suites []uint16
+	for _, c := range append(tls.CipherSuites(), tls.InsecureCipherSuites()...) {
+		suites = append(suites, c.ID)
 	}
-	conn.Close()
-	return "https"
+	conn, err := tls.DialWithDialer(dialer, "tcp", net.JoinHostPort(address, strconv.Itoa(port)),
+		&tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS10, CipherSuites: suites})
+	if err == nil {
+		conn.Close()
+		return "https"
+	}
+	var alert tls.AlertError
+	var remote *net.OpError
+	if errors.As(err, &alert) || (errors.As(err, &remote) && remote.Op == "remote error") {
+		return "https"
+	}
+	return "http"
 }
 
 func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
@@ -127,7 +141,7 @@ func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
 		return fail(notStarted("DevTools WebSocket: " + err.Error()))
 	}
 	go s.read()
-	address := scheme(t.Address, t.Port) + "://" + net.JoinHostPort(t.Address, strconv.Itoa(t.Port)) + "/"
+	address := Scheme(t.Address, t.Port) + "://" + net.JoinHostPort(t.Address, strconv.Itoa(t.Port)) + "/"
 	s.send("Page.enable", nil)
 	// Everything it asks for is looked at, so a page reaches nothing but its own
 	// Device, and a new window opens in this one's whole tab, which is the one
