@@ -37,9 +37,9 @@ const DOCS=[
 <p class="perm">Only <b>Owners</b> and <b>Admins</b> can see this tab.</p>
 <h3 id="docs-devices-policy">Policy</h3>
 <p>The <b>Policy</b> decides what can be done on the Device, like viewing the screen, taking control, moving files and running commands. People and agents have separate rules, so you can give an agent less than a person. If the <b>Policy</b> shows red, the Device has not picked up its latest Policy: it is offline, or <b>Policy Updates</b> is off at the computer. An online Device that takes updates picks up a change within seconds.</p>
-<p class="perm"><b>Power Users</b> and above can change a Device's <b>Policy</b>. However, <b>Power Users</b> can only set it to Policies they are assigned.</p>
+<p class="perm"><b>Power Users</b> and above can change a Device's <b>Policy</b>, to any one.</p>
 <h3 id="docs-devices-segment">Segment</h3>
-<p>The <b>Segment</b> and the <b>Policy</b> decide who can reach the Device. Members see a Device only when both its Segment and its Policy are assigned to them on <a href="#docs/team"><b>Team</b></a>, or when the Device itself is assigned to them. An agent signs in as a person, so it reaches the same Devices that person does.</p>
+<p>The <b>Segment</b> decides who can reach the Device, and the <b>Policy</b> what they can do on it. Members see a Device when its Segment is assigned to them on <a href="#docs/team"><b>Team</b></a>, or when the Device itself is assigned to them; each adds to the other. An agent signs in as a person, so it reaches the same Devices that person does.</p>
 <p class="perm">Every role but <b>Limited</b> can change a Device's <b>Segment</b>. However, <b>Power Users</b> and <b>Operators</b> can only move it to Segments they are assigned.</p>
 <h3 id="docs-devices-personal">Personal</h3>
 <p>A personal Device is yours alone: it is in no Segment, and only you and the people you invite reach it, whatever their role. A Device becomes personal only when you install it as <b>Personal</b>, from its Connect page, and it stays personal. <b>Max Per Member</b> on the <b>Settings</b> tab is how many each member may have; lowering it deletes nothing.</p>
@@ -115,13 +115,13 @@ const DOCS=[
   <tr><td>Permanent</td><td>Nine digits. Installs any number of Devices into its Segment and never expires.</td></tr>
 </tbody></table></div>
 <p>To stop a permanent code, click <b>Revoke</b> beside it. Devices that already joined with it stay.</p>
-<p class="perm">Every role but <b>Limited</b> can make temporary codes. Only <b>Power Users</b> and above can make or revoke permanent codes. <b>Power Users</b> and <b>Operators</b> can only name Policies they are assigned. <b>Owners</b> and <b>Admins</b> see every permanent code. Other members only see permanent codes for Segments they are in.</p>`],
+<p class="perm">Every role but <b>Limited</b> can make temporary codes. Only <b>Power Users</b> and above can make or revoke permanent codes. <b>Operators</b> and above can name any Policy. <b>Owners</b> and <b>Admins</b> see every permanent code. Other members only see permanent codes for Segments they are in.</p>`],
   ['groups','Other Pages','Groups','groups',`
 <p>A Group is a label to help you find Devices. It does not change who can reach a Device or what they can do. To put a Device in a Group, open the Device and set its <b>Group</b> on the <b>Details</b> tab.</p>
 <p>Deleting a Group removes the label from its Devices.</p>
 <p class="perm">Every role but <b>Limited</b> can make, change and delete Groups. Only <b>Power Users</b> and above can write a Group's Instructions.</p>`],
   ['segments','Other Pages','Segments','segments',`
-<p>A Segment, with the Device's Policy, decides who can reach a Device. Every Device must be in a Segment. Members only see Devices whose Segment and Policy are both assigned to them on <a href="#docs/team"><b>Team</b></a>. A member with no Segments assigned sees no Device in one.</p>
+<p>A Segment decides who can reach a Device. Every Device must be in a Segment. Members see every Device in the Segments assigned to them on <a href="#docs/team"><b>Team</b></a>, and any Device assigned to them on its own. A member with no Segments assigned sees no Device in one.</p>
 <p>A Segment has no Policy of its own: the join code names the Policy a Device gets, and moving a Device to another Segment keeps its Policy. A Segment cannot be deleted while it still holds a Device; the join codes naming it are deleted with it. The <b>Default Segment</b> made at first start is an ordinary Segment.</p>
 <p class="perm">Only <b>Owners</b> and <b>Admins</b> can make, change or delete Segments. <b>Owners</b> and <b>Admins</b> reach only the Segments assigned to them too, and can assign themselves any.</p>`],
   ['policy','Other Pages','Policy','policy',`
@@ -151,7 +151,7 @@ const DOCS=[
 <p class="perm">Only <b>Owners</b> and <b>Admins</b> can make and change Policies.</p>`],
   ['team','Other Pages','Team','members',`
 <p>The <b>Team</b> page lists the members and their roles. Press <b>Add</b> to add someone with an email, a first and last name and, where people sign in with a password, a password. Nothing is sent, so tell them the password. <b>Password</b> starts as a random one, which can be typed over. Its <b>Segments</b>, <b>Policies</b> and <b>Devices</b> tabs give them what they reach from the start; open a member later to change any of it. Every role follows the same rule: a member reaches a Device when both its Segment and its Policy are ticked on their <b>Segments</b> and <b>Policies</b> tabs, or when the Device is ticked on their <b>Devices</b> tab. A Device ticked there is reached whatever its Segment and Policy, and nothing else from them comes with it. Nothing ticked is nothing reached.</p>
-<p><b>Automatically Assign New Segments</b> and <b>Automatically Assign New Policies</b> give the member every Segment or Policy made later. A new member starts with both and with everything there is, except a <b>Limited</b> member, who starts with nothing. A <b>Power User</b> also sets only the Policies ticked on their <b>Policies</b> tab.</p>
+<p><b>Automatically Assign New Segments</b> gives the member every Segment made later. A new member starts with it and with every Segment there is, except a <b>Limited</b> member, who starts with nothing. Policies are not assigned: a Policy decides what is done on a Device, not who reaches it.</p>
 <p><b>Disable</b> takes away a member's access but keeps them on the team. Once disabled, <b>Delete</b> takes them off the team and deletes their personal Devices and temporary sessions. Codes they made are cancelled.</p>
 <p>An Admin's <b>Sign-in</b> tab on a member sets a new password, typed twice, with <b>Set Password</b>, and ends their sessions; there is no password reset by email. <b>Reset</b> beside <b>2FA</b> there clears their authenticator, so their next sign-in sets it up again.</p>
 <p>The <b>Settings</b> tab of <b>Team</b> has a panel for each way people sign in: <b>Password</b>, <b>Single Sign-On</b> and <b>Identity-Aware Proxy</b>. Tick <b>Enabled</b> on any of them; at least one stays on. The way you signed in with is ticked and cannot be turned off from your own session. A panel shows its fields only while Enabled is ticked, and keeps them while it is off. Turning a way off signs out everyone who signed in with it. Agents and API keys are not affected.</p>
@@ -165,11 +165,11 @@ const DOCS=[
 <div class="tw"><table class="grid">
   <thead><tr><th></th><th>Owner</th><th>Admin</th><th>Power User</th><th>Operator</th><th>Limited</th></tr></thead>
   <tbody>
-    <tr><td>Reach Devices</td><td colspan="5">Assigned Segments and Policies, and Assigned Devices</td></tr>
+    <tr><td>Reach Devices</td><td colspan="5">Assigned Segments and Assigned Devices</td></tr>
     <tr><td>Connect to Devices</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
     <tr><td>Rename, remove Devices</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
     <tr><td>Install a session</td><td>Yes</td><td>Yes</td><td>Into Assigned Segments</td><td>Into Assigned Segments</td><td class="no">No</td></tr>
-    <tr><td>Set a Device's Policy</td><td>Yes</td><td>Yes</td><td>Only Assigned Policies</td><td class="no">No</td><td class="no">No</td></tr>
+    <tr><td>Set a Device's Policy</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td></tr>
     <tr><td>Temporary join codes and Groups</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
     <tr><td>Permanent join codes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td></tr>
     <tr><td>Segments, Policies</td><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td><td class="no">No</td></tr>

@@ -3,8 +3,8 @@
 //
 // An agent may do what the person whose token it holds may do in the web app,
 // and no more: every tool goes through the web app's own routes (via) or the
-// same checks they make, so the member's role, Segments and given Policies
-// bound an agent exactly as they bound the person. The token's scopes and the
+// same checks they make, so the member's role, Segments and Devices bound an
+// agent exactly as they bound the person. The token's scopes and the
 // Policy's agent rules narrow it further. What is never done over MCP:
 // transferring ownership, and how the app server is signed into.
 package routes
@@ -1122,20 +1122,20 @@ var toolOrder = []*tool{
 	createOf("segments_create", "/segments", "POST /api/segments.", "settings:manage", namedFields...),
 	updateOf("segments_update", "/segments", "PATCH /api/segments/:id.", "settings:manage", namedFields...),
 	deleteOf("segments_delete", "/segments", "DELETE /api/segments/:id. Refused while a Device or join code names it.", "settings:manage"),
-	listOf("policies_list", "/policies", "GET /api/policies: below Admin, the ones you are given. Each level is off, prompt or allow.", "", s("id", "One Policy.")),
+	listOf("policies_list", "/policies", "GET /api/policies: every one from Power User up; below that, those on Devices you reach. Each level is off, prompt or allow.", "", s("id", "One Policy.")),
 	withScopes(createOf("policies_create", "/policies", "POST /api/policies. Levels left out take the column defaults.", "", policyFields...), policyScopes),
 	withScopes(updateOf("policies_update", "/policies", "PATCH /api/policies/:id. screen_control never above screen_view.", "", policyFields...), policyScopes),
 	deleteOf("policies_delete", "/policies", "DELETE /api/policies/:id. Refused while a Device or join code names it.", "settings:manage"),
-	listOf("members_list", "/members", "GET /api/members: an Operator and up every member, below that your own row. Each row carries segment_ids, policy_ids and device_ids.", "settings:manage",
+	listOf("members_list", "/members", "GET /api/members: an Operator and up every member, below that your own row. Each row carries segment_ids and device_ids.", "settings:manage",
 		s("user_id", "One member; me for yours."), s("role", "role."), s("segment_id", "Given this Segment."),
-		s("policy_id", "Given this Policy."), s("device_id", "Given this Device."), s("disabled_at", "Empty: not disabled.")),
+		s("device_id", "Given this Device."), s("disabled_at", "Empty: not disabled.")),
 	createOf("members_create", "/members", "POST /api/members. Nothing is sent to them.", "settings:manage",
 		s("email", "email."), s("role", "admin, power, operator or limited. Default operator."),
 		s("password", "password. Only with sign_in.password.enabled, where it is required."),
 		s("first_name", "first_name."), s("last_name", "last_name.")),
 	{
 		name: "members_update",
-		desc: "PATCH /api/members/:id, one call a field, and segment_ids, policy_ids and device_ids as whole sets through POST and DELETE /api/members/:id/<kind>/:id. role owner is not taken over MCP.",
+		desc: "PATCH /api/members/:id, one call a field, and segment_ids and device_ids as whole sets through POST and DELETE /api/members/:id/<kind>/:id. role owner is not taken over MCP.",
 		args: []arg{
 			idArg,
 			s("first_name", "first_name; with last_name, both sent, either left out blank. Admin and up, your own included."),
@@ -1145,9 +1145,7 @@ var toolOrder = []*tool{
 			n("active_from", "Unix seconds, UTC; null clears it. Below Admin only."),
 			n("active_until", "Unix seconds, UTC; null clears it. Below Admin only."),
 			b("new_segments", "Given every Segment made from now on."),
-			b("new_policies", "Given every Policy made from now on."),
 			{"segment_ids", "string[]", "The whole set; empty is none.", false},
-			{"policy_ids", "string[]", "The whole set; empty is none.", false},
 			{"device_ids", "string[]", "The whole set; empty is none.", false},
 		},
 		scope: "settings:manage",
@@ -1440,7 +1438,7 @@ func membersUpdate(t *turn, a Args, _ *common.Row) (any, error) {
 	if a["role"] == string(common.Owner) {
 		return nil, common.CannotChange("role to owner", "over MCP")
 	}
-	sets := []string{"segment_ids", "policy_ids", "device_ids"}
+	sets := []string{"segment_ids", "device_ids"}
 	patch := mcpOnly(a, []string{"role", "disabled"})
 	// Unix seconds, taken as text as well, and null clears an end.
 	frame := Args{}
@@ -1450,10 +1448,10 @@ func membersUpdate(t *turn, a Args, _ *common.Row) (any, error) {
 		}
 		frame[k] = v
 	}
-	later := mcpOnly(a, []string{"new_segments", "new_policies"})
+	later := mcpOnly(a, []string{"new_segments"})
 	named := mcpOnly(a, []string{"first_name", "last_name"})
 	if !has(a, sets) && len(patch) == 0 && len(frame) == 0 && len(later) == 0 && len(named) == 0 {
-		return nil, common.ExactlyOne("first_name", "last_name", "role", "disabled", "active_from", "active_until", "new_segments", "new_policies", "segment_ids", "policy_ids", "device_ids")
+		return nil, common.ExactlyOne("first_name", "last_name", "role", "disabled", "active_from", "active_until", "new_segments", "segment_ids", "device_ids")
 	}
 	// The name first, then the role, so a refusal there leaves the rest as it
 	// was; then the time frame, which the role decides whether there can be.
@@ -1474,7 +1472,7 @@ func membersUpdate(t *turn, a Args, _ *common.Row) (any, error) {
 			return nil, common.NotFound("Member")
 		}
 		for _, s := range []struct{ field, kind string }{
-			{"segment_ids", "segments"}, {"policy_ids", "policies"}, {"device_ids", "devices"},
+			{"segment_ids", "segments"}, {"device_ids", "devices"},
 		} {
 			if a.Has(s.field) {
 				if err := t.setOf(idsOf(rows[0][s.field]), a[s.field], func(x string) string { return path + "/" + s.kind + "/" + seg(x) }); err != nil {

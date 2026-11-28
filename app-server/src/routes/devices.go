@@ -392,8 +392,9 @@ func (m *Devices) install(w http.ResponseWriter, r *http.Request) error {
 			return common.Required("segment_id")
 		}
 	}
-	// Another Policy is held to the rule a code is: any member installing may
-	// name a Policy they were given. Naming the session's own changes nothing.
+	// Another Policy is held to the rule a code is: any one from an
+	// Operator up, below that one they are shown. Naming the session's own
+	// changes nothing.
 	to.PolicyID, _ = row.String("policy_id")
 	if named, err := b.OptText("policy_id", 64); err != nil {
 		return err

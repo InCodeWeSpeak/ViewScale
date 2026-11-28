@@ -66,8 +66,6 @@ var routeList = []route{
 	{method: "DELETE", path: "/api/segments/{{segmentId}}"},
 	{method: "POST", path: "/api/members/{{userId}}/segments/{{segmentId}}"},
 	{method: "DELETE", path: "/api/members/{{userId}}/segments/{{segmentId}}"},
-	{method: "POST", path: "/api/members/{{userId}}/policies/{{policyId}}"},
-	{method: "DELETE", path: "/api/members/{{userId}}/policies/{{policyId}}"},
 	{method: "POST", path: "/api/members/{{userId}}/devices/{{deviceId}}"},
 	{method: "DELETE", path: "/api/members/{{userId}}/devices/{{deviceId}}"},
 	{method: "GET", path: "/api/groups", query: []string{"q", "sort", "dir", "page", "limit", "resolve"}},

@@ -39,8 +39,8 @@ func (m *Members) Register(handle common.Handle) {
 	}
 }
 
-// grant is one kind of record a member is given: Segments, Policies or
-// Devices, each a row of its own table.
+// grant is one kind of record a member is given: Segments or Devices, each
+// a row of its own table.
 type grant struct {
 	data.Grant
 	// path is its part of the address, filter the members list's parameter
@@ -48,13 +48,11 @@ type grant struct {
 	path, filter, thing string
 }
 
-// grants are every kind. A Device in a Segment is reached when its Segment and
-// its Policy were both given; one assigned on its own is reached whatever its
-// Segment and Policy. Taking one away closes what that member has open that it
-// let in, at once.
+// grants are every kind, and each adds: every Device in a Segment given, and
+// each Device assigned on its own. Taking one away closes what that member
+// has open that it let in, at once.
 var grants = []grant{
 	{data.GrantSegments, "segments", "segment_id", "Segment"},
-	{data.GrantPolicies, "policies", "policy_id", "Policy"},
 	{data.GrantDevices, "devices", "device_id", "Device"},
 }
 
@@ -92,9 +90,9 @@ var roles = []common.Role{common.Limited, common.Operator, common.Power, common.
 // Owner run the app server and are never shut out of it on a date.
 var framedRoles = []common.Role{common.Limited, common.Operator, common.Power}
 
-// newFields are whether a member is given every Segment, and every Policy,
-// made from now on (data.GiveMember).
-var newFields = []string{"new_segments", "new_policies"}
+// newFields are whether a member is given every Segment made from now on
+// (data.GiveMember).
+var newFields = []string{"new_segments"}
 
 var membersEmail = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 
@@ -214,9 +212,9 @@ func (m *Members) add(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	userID := common.NewID("usr")
-	// A new member is given every Segment and Policy there is, and every one
-	// made later, by the data layer; a Limited member is
-	// given none, and reaches the Devices assigned to them.
+	// A new member is given every Segment there is, and every one made
+	// later, by the data layer; a Limited member is given none, and reaches
+	// the Devices assigned to them.
 	given := 1
 	if role == common.Limited {
 		given = 0
@@ -295,7 +293,7 @@ func (m *Members) member(w http.ResponseWriter, r *http.Request) error {
 }
 
 // change is exactly one decision: a role, disabled, a time frame (either end
-// or both), or what new Segments and Policies give. Each has its own line in
+// or both), or whether new Segments are given. Each has its own line in
 // the trail, and a request carrying two could not be read back.
 func (m *Members) change(w http.ResponseWriter, r *http.Request, c *common.Caller, b common.Body, userID string, had common.Role) error {
 	ctx := r.Context()
@@ -309,7 +307,7 @@ func (m *Members) change(w http.ResponseWriter, r *http.Request, c *common.Calle
 		}
 	}
 	if n != 1 {
-		return common.ExactlyOne("role", "disabled", "active_from and active_until", "new_segments and new_policies")
+		return common.ExactlyOne("role", "disabled", "active_from and active_until", "new_segments")
 	}
 	var err error
 	switch {
@@ -323,8 +321,8 @@ func (m *Members) change(w http.ResponseWriter, r *http.Request, c *common.Calle
 		// A promotion to Admin takes any time frame away: an Admin has none.
 		err = data.MembersSetRole(ctx, m.DB, userID, role, !slices.Contains(framedRoles, role))
 
-	// Only what comes later: the Segments and Policies there are now are
-	// given or taken one by one.
+	// Only what comes later: the Segments there are now are given or taken
+	// one by one.
 	case hasNew:
 		var p common.Patch
 		for _, k := range newFields {

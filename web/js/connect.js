@@ -498,14 +498,12 @@ async function installAsk(){
   render();
   try{
     // The Segments this member is let into, as moving a Device asks; the
-    // Policies they may name: every one for an Admin and up, else the ones they
-    // were given, as on a code.
+    // Policies they may name: every one they are shown, as on a code.
     const [segs,pols]=await Promise.all([readAll(`/segments`,'segments'),readAll(`/policies`,'policies')]);
     if(!INSTALL)return;
-    const mine=new Set(ME_USER.policy_ids||[]);
     INSTALL.segments=segs.segments.map(g=>({id:g.id,name:g.name}));
     INSTALL.personal=!!(ME_USER&&ME_USER.personal_devices);
-    INSTALL.policies=pols.policies.filter(p=>roleAt('admin')||mine.has(p.id)).map(p=>({id:p.id,name:p.name}));
+    INSTALL.policies=pols.policies.map(p=>({id:p.id,name:p.name}));
     // It starts where the session is: the Segment and the Policy its code
     // named.
     INSTALL.segment=(INSTALL.segments.find(g=>g.id===DEVICE.segment)||INSTALL.segments[0]||{}).id||'';

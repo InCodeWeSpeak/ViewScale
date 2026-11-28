@@ -630,7 +630,6 @@ var names = map[string]string{
 // key the records go under.
 var lists = map[string][2]string{
 	"segment_ids": {"segment", "segments"},
-	"policy_ids":  {"policy", "policies"},
 	"device_ids":  {"device", "devices"},
 }
 

@@ -330,7 +330,7 @@ func TestMembers(t *testing.T) {
 	}
 
 	w.want(403, "Cannot change the owner except by transfer.", o, "PATCH", w.path("/members/"+o), map[string]any{"role": "admin"})
-	w.want(400, "Send exactly one of role, disabled, active_from and active_until or new_segments and new_policies.", o, "PATCH", w.path("/members/"+newID), map[string]any{"role": "admin", "disabled": true})
+	w.want(400, "Send exactly one of role, disabled, active_from and active_until or new_segments.", o, "PATCH", w.path("/members/"+newID), map[string]any{"role": "admin", "disabled": true})
 	w.want(204, "", o, "PATCH", w.path("/members/"+m), map[string]any{"role": "admin"})
 	w.want(403, "Cannot change your own membership here.", m, "PATCH", w.path("/members/"+m), map[string]any{"disabled": true})
 	w.want(403, "Cannot change your own membership here.", m, "PATCH", w.path("/members/me"), map[string]any{"role": "power"})
@@ -909,7 +909,7 @@ func TestMe(t *testing.T) {
 	if fmt.Sprint(me["sign_in"]) != "[password]" {
 		t.Errorf("me sign_in is %v", me["sign_in"])
 	}
-	for _, f := range []string{"segment_ids", "policy_ids", "device_ids"} {
+	for _, f := range []string{"segment_ids", "device_ids"} {
 		if _, list := me[f].([]any); !list {
 			t.Errorf("me %s is %v", f, me[f])
 		}
@@ -1092,8 +1092,8 @@ func TestFirstStart(t *testing.T) {
 		t.Fatalf("%q %q %q %d %d: %v", role, segment, policy, hashed, days, err)
 	}
 	var given int
-	db.QueryRow("SELECT (SELECT COUNT(*) FROM segment_memberships)+(SELECT COUNT(*) FROM policy_memberships)").Scan(&given)
-	if given != 2 {
+	db.QueryRow("SELECT COUNT(*) FROM segment_memberships").Scan(&given)
+	if given != 1 {
 		t.Fatalf("the owner was given %d", given)
 	}
 }
@@ -1183,8 +1183,8 @@ func TestOwnerRemade(t *testing.T) {
 	var role string
 	var users, policies, segments, given int
 	db.QueryRow("SELECT role FROM users WHERE email='new@example.com'").Scan(&role)
-	db.QueryRow("SELECT (SELECT COUNT(*) FROM users),(SELECT COUNT(*) FROM policies),(SELECT COUNT(*) FROM segments),(SELECT COUNT(*) FROM segment_memberships)+(SELECT COUNT(*) FROM policy_memberships)").Scan(&users, &policies, &segments, &given)
-	if role != "owner" || users != 1 || policies != 1 || segments != 1 || given != 2 {
+	db.QueryRow("SELECT (SELECT COUNT(*) FROM users),(SELECT COUNT(*) FROM policies),(SELECT COUNT(*) FROM segments),(SELECT COUNT(*) FROM segment_memberships)").Scan(&users, &policies, &segments, &given)
+	if role != "owner" || users != 1 || policies != 1 || segments != 1 || given != 1 {
 		t.Fatalf("%q, %d users %d policies %d segments %d given", role, users, policies, segments, given)
 	}
 	if !common.PasswordMatches(storedPassword(t, db, "new@example.com"), "another long password") {

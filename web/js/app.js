@@ -2,7 +2,7 @@
 
 let ME_USER=null;
 let users={}, devices=[], NOW_DEVICES=[], MEMBER_ROWS=[], sessions=[], POLICIES=[], SEGMENTS=[],
-    audit=[], auditTotal=0, SEGMENT_MEMBERSHIPS=[], POLICY_MEMBERSHIPS=[],
+    audit=[], auditTotal=0, SEGMENT_MEMBERSHIPS=[],
     GROUPS=[], PERSONAL=[], CODES=[];
 
 
@@ -66,12 +66,10 @@ const FORM_FIELDS={
   memFrom:['active_from',m=>localTime(m.from)],
   memUntil:['active_until',m=>localTime(m.until)],
   memSegments:['segments',m=>memberSet(SEGMENT_MEMBERSHIPS,'segment_id',m.id)],
-  memPolicies:['policies',m=>memberSet(POLICY_MEMBERSHIPS,'policy_id',m.id)],
   // A member's assigned Devices, as the ones assigned when the tab read them.
   memDevices:['devices',m=>listedOf(m.id)],
-  // Whether every Segment, and every Policy, made from now on is given too.
+  // Whether every Segment made from now on is given too.
   memNewSegments:['new_segments',m=>m.newSegments],
-  memNewPolicies:['new_policies',m=>m.newPolicies],
 };
 function harvest(){
   if(!FORM_REC||!DRAFT_FOR)return;
@@ -236,13 +234,12 @@ const LOADERS={
       email:m.email,firstName:m.first_name||'',lastName:m.last_name||'',name:personName(m)||m.email,
       lastLogin:m.last_login_at,disabled:m.disabled_at||0,
       from:m.active_from||0,until:m.active_until||0,
-      newSegments:!!m.new_segments,newPolicies:!!m.new_policies}));
+      newSegments:!!m.new_segments}));
     rows.forEach(m=>{users[m.id]={name:m.name,email:m.email,role:m.role}});
     MEMBER_ROWS=rows;
-    // Which Segments and Policies each member on the page was given, from the
-    // ids on their row, with the Segment beside it where it was resolved.
-    SEGMENT_MEMBERSHIPS=grantsOf(r.members,'segment_ids','segment_id','segments','segment');
-    POLICY_MEMBERSHIPS=grantsOf(r.members,'policy_ids','policy_id')}},
+    // Which Segments each member on the page was given, from the ids on
+    // their row, with the Segment beside it where it was resolved.
+    SEGMENT_MEMBERSHIPS=grantsOf(r.members,'segment_ids','segment_id','segments','segment')}},
   // The settings, read by the Settings tabs alone.
   settings:{read:()=>api('/settings'),apply:r=>{SETTINGS=asSettings(r)}},
   groups:{read:()=>VIEW==='groups'
@@ -458,15 +455,11 @@ const instruction=(label,id,text,rows,may=can.instruct())=>blockRow(label,
     :`<textarea rows="${rows}" disabled>${esc(text||'')}</textarea>`);
 
 const P=id=>POLICIES.find(p=>p.id===id);
-// The Policies this account may name on a join code: every one for an owner
-// or an admin, and for anybody else the ones they were given.
-const nameablePolicies=()=>{
-  if(can.admin())return POLICIES;
-  const given=new Set((ME_USER&&ME_USER.policy_ids)||[]);
-  return POLICIES.filter(p=>given.has(p.id));
-};
+// The Policies this account may name on a join code: every one it is shown,
+// which is every one from an Operator up.
+const nameablePolicies=()=>POLICIES;
 // The Policies this account may set on a Device: none below power, and for a
-// power user and up the ones they may name on a code.
+// power user and up any.
 const assignablePolicies=()=>can.at('power')?nameablePolicies():[];
 
 // A Segment says who reaches a Device; the Policy says what may be done to it.

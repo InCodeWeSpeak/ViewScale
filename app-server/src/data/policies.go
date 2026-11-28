@@ -30,9 +30,6 @@ func PoliciesCreate(ctx context.Context, db *sql.DB, id string, f common.Patch) 
 		if err := recordNameTaken(err); err != nil {
 			return err
 		}
-		if err := givePolicy(ctx, tx, id); err != nil {
-			return err
-		}
 		_, err = common.Rehash(ctx, tx, id)
 		return err
 	}); err != nil {

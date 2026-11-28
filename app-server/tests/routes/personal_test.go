@@ -123,17 +123,13 @@ func TestAPersonalDeviceIsReachedByItsOwnerAlone(t *testing.T) {
 	}
 }
 
-// A code's Policy is any member's to name who may issue the code, an Operator
-// included, so long as they were given it. A Device joins on the code's
-// Policy, keeps it when it moves between Segments, and keeps a session's own
-// when Install names none.
+// A code's Policy is any one, named by whoever may issue the code, an
+// Operator included. A Device joins on the code's Policy, keeps it when it
+// moves between Segments, and keeps a session's own when Install names none.
 func TestACodeNamesAPolicy(t *testing.T) {
 	w := newWorld(t)
 	now := time.Now().Unix()
-	// Written here, so only the owner is given it, where a Policy made in the
-	// app is given to the member too.
 	w.exec(`INSERT INTO policies (id,name,updated_at) VALUES ('pol_lab','Lab',?)`, now)
-	w.exec("INSERT INTO policy_memberships (user_id,policy_id,created_at) VALUES (?,'pol_lab',?)", w.owner, now)
 	w.exec("INSERT INTO segments (id,name,created_at,updated_at) VALUES ('seg_lab','Lab',?,?)", now, now)
 	w.exec("INSERT INTO segment_memberships (user_id,segment_id,created_at) VALUES (?,'seg_lab',?),(?,'seg_lab',?)", w.owner, now, w.member, now)
 
@@ -144,7 +140,8 @@ func TestACodeNamesAPolicy(t *testing.T) {
 	if policy != w.policy() {
 		t.Fatalf("the session is on %q", policy)
 	}
-	w.want(404, "Policy not found.", w.member, "POST", w.path("/join-codes"), map[string]any{"segment_id": w.segment(), "policy_id": "pol_lab"})
+	w.want(201, "", w.member, "POST", w.path("/join-codes"), map[string]any{"segment_id": w.segment(), "policy_id": "pol_lab"})
+	w.want(404, "Policy not found.", w.member, "POST", w.path("/join-codes"), map[string]any{"segment_id": w.segment(), "policy_id": "pol_none"})
 
 	// The owner names any. The Device takes it, whatever Segment it joins.
 	code := w.want(201, "", w.owner, "POST", w.path("/join-codes"), map[string]any{"kind": "permanent", "segment_id": w.segment(), "policy_id": "pol_lab"})
@@ -153,10 +150,6 @@ func TestACodeNamesAPolicy(t *testing.T) {
 	if policy != "pol_lab" {
 		t.Fatalf("the Device joined on %q", policy)
 	}
-
-	// Shown, through a Device assigned to them, but not given: told why.
-	w.want(201, "", w.owner, "POST", w.path("/members/"+w.member)+"/devices/"+lab, nil)
-	w.want(403, "Insufficient permissions.", w.member, "POST", w.path("/join-codes"), map[string]any{"segment_id": w.segment(), "policy_id": "pol_lab"})
 
 	// Moved to another Segment, it keeps its Policy.
 	w.want(204, "", w.owner, "PATCH", w.path("/devices/"+lab), map[string]any{"segment_id": "seg_lab"})

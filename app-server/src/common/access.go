@@ -402,13 +402,6 @@ func segmentsGiven(segment, user Expr) Expr {
 	return TableOf(segment, " IN (SELECT segment_id FROM segment_memberships WHERE user_id=", user, ")")
 }
 
-// policiesGiven is whether a member was given the Policy in policy. A
-// Device with no Policy has none to be narrowed by, and its Segment alone
-// decides.
-func policiesGiven(policy, user Expr) Expr {
-	return TableOf("(", policy, " IS NULL OR ", policy, " IN (SELECT policy_id FROM policy_memberships WHERE user_id=", user, "))")
-}
-
 // assigned is the Devices assigned to a member, as a condition on the Device
 // in table.
 func assigned(table string, user Expr) Expr {
@@ -422,17 +415,17 @@ func invited(table string, user Expr) Expr {
 }
 
 // Reaches is whether a member reaches the Device in table. One rule for
-// every role and every Device in a Segment: one whose Segment and Policy they
-// were both given, or one assigned to them whatever its Segment and Policy.
-// Nothing given is nothing reached. Two are reached by their owner alone,
+// every role: a Device in a Segment they were given, or one assigned to them
+// on its own. Both add; a Policy decides what is done on a Device, never who
+// reaches it. Nothing given is nothing reached. Two are reached by their owner alone,
 // whatever their role: a session, by whoever issued its code, until it is
 // installed; and a personal Device, which is in no Segment, for good. invites
 // false is reach without the Devices shared by an open invite: what a member
 // reaches for good.
 func Reaches(table string, user Expr, invites bool) Expr {
 	owned := table + ".id IN (SELECT device_connections.device_id FROM device_connections WHERE device_connections.protocol = 'daemon' AND device_connections.installed = 0) OR " + table + ".segment_id IS NULL"
-	own := TableOf("((NOT (", owned, ") AND ((", segmentsGiven(Raw(table+".segment_id"), user), " AND ",
-		policiesGiven(Raw(table+".policy_id"), user), ")\n    OR ", assigned(table, user), "))\n    OR ((", owned, ") AND ", table, ".owner_id=", user, "))")
+	own := TableOf("((NOT (", owned, ") AND (", segmentsGiven(Raw(table+".segment_id"), user),
+		"\n    OR ", assigned(table, user), "))\n    OR ((", owned, ") AND ", table, ".owner_id=", user, "))")
 	if !invites {
 		return own
 	}
@@ -448,11 +441,12 @@ func SeesSegment(table string, user Expr) Expr {
 }
 
 // SeesPolicy is, below admin, whether a member is shown the Policy in table:
-// the one on a Device they reach, or one they were given. Its subquery reads
-// devices, so user is never a column of that table.
+// every one to an Operator and a Power User, who name one on a code; to a
+// Limited member, the one on a Device they reach. Its subquery reads devices,
+// so user is never a column of that table.
 func SeesPolicy(table string, user Expr) Expr {
-	return TableOf("(\n      ", table, ".id IN (SELECT devices.policy_id FROM devices WHERE ", Reaches("devices", user, true), ")\n      OR ",
-		table, ".id IN (SELECT policy_id FROM policy_memberships WHERE user_id=", user, "))")
+	return TableOf("(\n      EXISTS (SELECT 1 FROM users WHERE users.id=", user, " AND users.role IN ('operator','power'))\n      OR ",
+		table, ".id IN (SELECT devices.policy_id FROM devices WHERE ", Reaches("devices", user, true), "))")
 }
 
 // Reachable is the Devices c reaches, as a condition to add to a WHERE.
@@ -504,19 +498,19 @@ func (c *Caller) InSegment(ctx context.Context, db Querier, segmentID string) (b
 	return Exists(ctx, db, "SELECT 1 FROM segment_memberships WHERE user_id=? AND segment_id=?", c.UserID, segmentID)
 }
 
-// SeenPolicies is the Policies c is shown below admin, as a subquery of their
-// ids: the one on any Device they reach, and any they were given. An Owner or
-// an Admin is shown every one, and gets nil.
+// SeenPolicies is the Policies a Limited member is shown, as a subquery of
+// their ids: the one on any Device they reach. An Operator and up is shown
+// every one, and gets nil.
 func (c *Caller) SeenPolicies() *Expr {
-	if c.Role.Rank() >= Admin.Rank() {
+	if c.Role.Rank() >= Operator.Rank() {
 		return nil
 	}
 	e := TableOf("SELECT policies.id FROM policies WHERE ", SeesPolicy("policies", Bound(c.UserID)))
 	return &e
 }
 
-// MayAssign is whether c may set a Policy on a Device: a Power User's, and
-// below admin only one they were given.
+// MayAssign is whether c may set a Policy on a Device: a Power User's, any
+// one.
 func (c *Caller) MayAssign(ctx context.Context, db Querier, policyID string) error {
 	if err := c.Need(Power); err != nil {
 		return err
@@ -524,24 +518,18 @@ func (c *Caller) MayAssign(ctx context.Context, db Querier, policyID string) err
 	return c.MayName(ctx, db, policyID)
 }
 
-// MayName is whether c may name a Policy on the code a Device joins with:
-// whatever their role, below admin only one they were given. One they are
-// shown they are told why; one they are not is not there to them.
+// MayName is whether c may name a Policy on the code a Device joins with, or
+// at Install: any one from an Operator up; a Limited member, one they are
+// shown, the Policy of a Device they reach. One they are not shown is not
+// there to them.
 func (c *Caller) MayName(ctx context.Context, db Querier, policyID string) error {
-	if c.Role.Rank() >= Admin.Rank() {
+	seen := c.SeenPolicies()
+	if seen == nil {
 		return nil
 	}
-	given, err := Exists(ctx, db, "SELECT 1 FROM policy_memberships WHERE user_id=? AND policy_id=?", c.UserID, policyID)
-	if err != nil || given {
-		return err
-	}
-	seen := c.SeenPolicies()
 	shown, err := Exists(ctx, db, "SELECT 1 FROM policies WHERE id=? AND id IN ("+seen.SQL+")", append([]any{policyID}, seen.Args...)...)
-	if err != nil {
+	if err != nil || shown {
 		return err
-	}
-	if shown {
-		return ErrNotYours
 	}
 	return NotFound("Policy")
 }

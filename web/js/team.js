@@ -63,7 +63,7 @@ S.members=()=>{
 // when the dialog opens, and can be typed over.
 let NEW_MEMBER=null;
 const newMember=()=>NEW_MEMBER||(NEW_MEMBER={id:'new',email:'',firstName:'',lastName:'',name:'',role:'operator',
-  newSegments:1,newPolicies:1,from:null,until:null,disabled:false,password:randomPassword()});
+  newSegments:1,from:null,until:null,disabled:false,password:randomPassword()});
 function closeNewMember(){NEW_MEMBER=null;dropDraft();close_()}
 
 F.members=id=>{
@@ -74,24 +74,23 @@ F.members=id=>{
   // What is ticked is the draft where there is one; nothing is sent until Save.
   const ticked=(field,key,rows)=>new Set(drafted(field,memberSet(rows,key,id)).split(',').filter(Boolean));
   const mine=ticked('memSegments','segment_id',SEGMENT_MEMBERSHIPS);
-  const given=ticked('memPolicies','policy_id',POLICY_MEMBERSHIPS);
   // The role as drafted, so a role changed on Details is the one the other
   // tabs speak to.
   const self=m.id===ME();
   // Who they are and what they reach are two questions, and the second one is
-  // three lists that grow. Every role reaches by the same rule: a Device whose
-  // Segment and Policy were both given, or one assigned to them whatever its
-  // Segment and Policy.
+  // two lists that grow. Every role reaches by the same rule, and both add:
+  // every Device in a Segment given, and each Device assigned on its own. A
+  // Policy says what is done on a Device, never who reaches it.
   // The Owner hands the role to another member by picking Owner as theirs.
   const transfers=can.owner()&&!owner;
   // Sign-in, an Admin's: a new password and Reset 2FA.
   const security=can.admin()&&!adding;
   const setsPassword=security&&passwordSettable(m);
-  const at=Math.min(TAB,security?4:3);
-  if(at===3&&!adding)memberDevices(id);
+  const at=Math.min(TAB,security?3:2);
+  if(at===2&&!adding)memberDevices(id);
   // The box above a list, in a panel of its own: whether what is made later is given too.
   const later=(field,label)=>`<label class="check"><input type="checkbox" id="${field}"
-      ${drafted(field,m[field==='memNewSegments'?'newSegments':'newPolicies'])?'checked':''}><span>${label}</span></label>`;
+      ${drafted(field,m.newSegments)?'checked':''}><span>${label}</span></label>`;
   const when=(label,field,t)=>pickRow(`${label} (${esc(ZONE)})`,
     `<input id="${field}" type="datetime-local" value="${esc(drafted(field,localTime(t)))}">`);
   const body=[
@@ -122,26 +121,20 @@ F.members=id=>{
                    onchange="tickMember('memSegments','memSegment')">
             <span>${esc(grp.name)}</span></label>`).join('')
           ||'<div class="r"><span class="m">No Segments.</span></div>'),
-    // A Power User also sets only these on a Device or a code.
-    panel(later('memNewPolicies','Automatically Assign New Policies'))+
-    panel(POLICIES.map(p=>`<label class="check">
-            <input type="checkbox" name="memPolicy" value="${p.id}" ${given.has(p.id)?'checked':''}
-                   onchange="tickMember('memPolicies','memPolicy')">
-            <span>${esc(p.name)}</span></label>`).join('')),
     devicesTab(m),
     security?securityTab(m):''
   ][at];
   // The Owner's role and membership are not changed, but what they were given
   // they change themselves.
   const edits=can.admin()&&(!owner||self);
-  if(adding)return modal({title:'Add Member',tabs:['Details','Segments','Policies','Devices'],body,
+  if(adding)return modal({title:'Add Member',tabs:['Details','Segments','Devices'],body,
     save:'Add',onsave:'addMember()',close:'closeNewMember()'});
-  return modal({title:esc(m.name),tabs:['Details','Segments','Policies','Devices',...(security?['Sign-in']:[])],
-    body,readOnly:!edits&&at!==4,
+  return modal({title:esc(m.name),tabs:['Details','Segments','Devices',...(security?['Sign-in']:[])],
+    body,readOnly:!edits&&at!==3,
     // Every tab but Sign-in is a draft, sent together by Save. Sign-in's
     // acts at once: Set Password is its footer's button, Reset 2FA its row's.
-    save:at===4?(setsPassword?'Set Password':null):edits?'Save':null,
-    onsave:at===4?call('setMemberPassword',m.id):call('saveMember',m.id),
+    save:at===3?(setsPassword?'Set Password':null):edits?'Save':null,
+    onsave:at===3?call('setMemberPassword',m.id):call('saveMember',m.id),
     danger:owner||self?'':`<div class="row">
       ${btn(m.disabled?'Enable':'Disable','',call('setDisabled',m.id,!m.disabled))}
       ${m.disabled?btn('Delete','d',call('removeMember',m.id)):''}</div>`});
@@ -245,7 +238,6 @@ async function addMember(){
     // The app server starts a Limited member on nothing made later; the boxes
     // say what this one is to have either way.
     DRAFT.new_segments=!!(got('new_segments')??m.newSegments);
-    DRAFT.new_policies=!!(got('new_policies')??m.newPolicies);
     await sendMemberDraft(made.user_id,role);
     NEW_MEMBER=null;
     dropDraft();
@@ -304,14 +296,13 @@ async function saveMember(id,confirmed){
   }catch(e){fail(e)}
 }
 // What the tabs drafted but the role: the time frame, what made later is
-// given too, and the Segments, Policies and Devices given, each one added or
-// taken away against what the member had.
+// given too, and the Segments and Devices given, each one added or taken
+// away against what the member had.
 async function sendMemberDraft(id,role){
   const sets=[['segments','segment_id',SEGMENT_MEMBERSHIPS],
-    ['policies','policy_id',POLICY_MEMBERSHIPS],
     ['devices','device_id',null]];
   const later={};
-  for(const k of ['new_segments','new_policies'])if(DRAFT[k]!==undefined)later[k]=DRAFT[k];
+  for(const k of ['new_segments'])if(DRAFT[k]!==undefined)later[k]=DRAFT[k];
   // Typed in this browser's zone, sent in UTC; a field cleared is no bound.
   const frame={};
   if(FRAMED_ROLES.includes(role))for(const k of ['active_from','active_until'])
