@@ -205,7 +205,7 @@ func (m *Devices) connections(w http.ResponseWriter, r *http.Request) error {
 	id := common.NewID("con")
 	err = data.DeviceConnectionCreate(ctx, m.DB, data.DeviceConnectionNew{ID: id, DeviceID: deviceID, Name: name, Protocol: t.protocol,
 		Address: t.address, Port: t.port, JumpServer: t.jumpServer, CreatedAt: common.Now()})
-	if err := common.Unique(err, "Connection name"); err != nil {
+	if err != nil {
 		return err
 	}
 	m.Hub.Settle(ctx, deviceID, t.jumpServer)
@@ -293,8 +293,7 @@ func (m *Devices) connection(w http.ResponseWriter, r *http.Request) error {
 	if len(p.Cols) == 0 {
 		return common.Empty(w)
 	}
-	err = data.DeviceConnectionUpdate(ctx, m.DB, id, p)
-	if err := common.Unique(err, "Connection name"); err != nil {
+	if err := data.DeviceConnectionUpdate(ctx, m.DB, id, p); err != nil {
 		return err
 	}
 	m.Hub.Settle(ctx, deviceID, before.jumpServer, after.jumpServer)

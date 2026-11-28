@@ -88,11 +88,12 @@ func TestJumpDevice(t *testing.T) {
 		w.path("/devices/"+jumpServer+"/connections/"+daemon), map[string]any{"address": "10.0.0.7"})
 	w.want(409, "Connection is a daemon.", o, "DELETE", w.path("/devices/"+jumpServer+"/connections/"+daemon), nil)
 
-	// A second connection is added under the Device, named, and its name is
-	// the Device's own to keep unique; deleting the last deletes the Device.
+	// A second connection is added under the Device, named, and its name may
+	// repeat another's; deleting the last deletes the Device.
 	ilo := w.want(201, "", o, "POST", w.path("/devices/"+id+"/connections"), map[string]any{"name": "iLO", "jump_server_id": jumpServer, "address": "10.0.0.6", "protocol": "web"})["id"].(string)
-	w.want(409, "Connection name already exists.", o, "POST", w.path("/devices/"+id+"/connections"), map[string]any{"name": "iLO", "jump_server_id": jumpServer, "address": "10.0.0.7", "protocol": "web"})
-	w.want(409, "Connection name already exists.", o, "PATCH", w.path("/devices/"+id+"/connections/"+ilo), map[string]any{"name": "SSH"})
+	twin := w.want(201, "", o, "POST", w.path("/devices/"+id+"/connections"), map[string]any{"name": "iLO", "jump_server_id": jumpServer, "address": "10.0.0.7", "protocol": "web"})["id"].(string)
+	w.want(204, "", o, "PATCH", w.path("/devices/"+id+"/connections/"+twin), map[string]any{"name": "SSH"})
+	w.want(204, "", o, "DELETE", w.path("/devices/"+id+"/connections/"+twin), nil)
 	w.want(204, "", o, "DELETE", w.path("/devices/"+id+"/connections/"+conn["id"].(string)), nil)
 	if left := w.firstConnection(o, id); left["id"] != ilo || left["port"] != float64(443) {
 		t.Errorf("left %v", left)
