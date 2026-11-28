@@ -37,15 +37,19 @@ S.members=()=>{
   // member who is disabled is on the Disabled tab rather than nowhere.
   const rows=MEMBER_ROWS;
   // The Segments each member was given, of the ones the person looking was
-  // given: below admin a member is shown only those. None is a dash.
-  const segmentsFor=u=>SEGMENT_MEMBERSHIPS.filter(x=>x.user_id===u&&x.segment)
-    .map(x=>b(esc(x.segment.name)));
+  // given: below admin a member is shown only those. None is a dash. They sit
+  // on one line, the first two and a count of the rest, so a row stays one
+  // line high; the member's Segments tab lists them all.
+  const segmentsFor=u=>{
+    const all=SEGMENT_MEMBERSHIPS.filter(x=>x.user_id===u&&x.segment).map(x=>x.segment.name);
+    const shown=all.slice(0,2).map(name=>b(esc(name)));
+    return all.length>2?[...shown,`<span class="m" title="${esc(all.slice(2).join(', '))}">+${all.length-2}</span>`]:shown;
+  };
   const dash='<span class="m">—</span>';
   const cell=m=>`<tr class="link" onclick="${open(m.id)}">
       <td><div class="row"><span class="av sm">${ini(m.id)}</span>${esc(m.name)}</div><span class="sub">${esc(m.email)}</span></td>
       <td>${b(roleName(m.role),m.role==='owner'?'acc':'')}</td>
-      <td><div class="stack">${(segmentsFor(m.id).length?segmentsFor(m.id):[dash])
-        .map(x=>`<span>${x}</span>`).join('')}</div></td>
+      <td><div class="row nowrap">${(segmentsFor(m.id).length?segmentsFor(m.id):[dash]).join('')}</div></td>
       <td>${memberState(m)}</td>
       <td>${ago(m.lastLogin)}</td></tr>`;
   // The description says what the screen is, not what a control on it is set

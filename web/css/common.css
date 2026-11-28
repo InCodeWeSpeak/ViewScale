@@ -153,6 +153,7 @@ th.sort.on.asc::after{border-top:0;border-bottom:4px solid currentColor}
 .sub{display:block;color:var(--fg2);font-size:var(--fs2)}
 .stack{display:flex;flex-direction:column;gap:var(--s1)}
 .row{display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap}
+.row.nowrap{flex-wrap:nowrap;gap:var(--s1);white-space:nowrap}
 /* A cell does not wrap its text, so a row inside one does not wrap either: a
    status light above its own word is not a narrower column, it is a taller
    one. The column that is allowed to be long keeps the default. */
