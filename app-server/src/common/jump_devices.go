@@ -10,9 +10,11 @@ import (
 // unless told otherwise.
 var Protocols = map[string]int64{"ssh": 22, "web": 443, "rdp": 3389}
 
-// jumpDevice is one Jump Device as the Device carrying it holds it: its
-// Policy is offered under its hash, and taken or kept by the carrying
-// Device's Policy updates switch, as the Device's own Policy is.
+// jumpDevice is one Web, SSH or RDP connection as the Device carrying it
+// holds it, under the connection's id, with its Device's Policy: offered
+// under its hash, and taken or kept by the carrying Device's Policy updates
+// switch, as the Device's own Policy is. Its name is the Device's, and the
+// connection's beside it where the Device has more than one.
 type jumpDevice struct {
 	ID       string            `json:"id"`
 	Name     string            `json:"name"`
@@ -23,10 +25,14 @@ type jumpDevice struct {
 	Hash     string            `json:"hash"`
 }
 
-// jumpDevicesOf is every live Jump Device this Device carries.
+// jumpDevicesOf is every connection this Device carries.
 func (h *Hub) jumpDevicesOf(ctx context.Context, deviceID string) ([]jumpDevice, error) {
-	rows, err := Rows(ctx, h.db, `SELECT devices.id,devices.name,devices.address,devices.port,devices.protocol,devices.policy_id
-		FROM devices WHERE devices.jump_server_id=? ORDER BY devices.id`, deviceID)
+	rows, err := Rows(ctx, h.db, `SELECT device_connections.id,
+		devices.name||CASE WHEN (SELECT COUNT(*) FROM device_connections AS siblings WHERE siblings.device_id=devices.id)>1
+			THEN ' '||device_connections.name ELSE '' END AS name,
+		device_connections.address,device_connections.port,device_connections.protocol,devices.policy_id
+		FROM device_connections JOIN devices ON devices.id=device_connections.device_id
+		WHERE device_connections.jump_server_id=? ORDER BY device_connections.id`, deviceID)
 	if err != nil {
 		return nil, err
 	}
@@ -76,12 +82,13 @@ func (h *Hub) sendJumpDevices(ctx context.Context, d *daemon, deviceID string, a
 
 // jumpDevicesState is what the carrying Device found at each port. Only what it
 // carries is written, and only what changed: one that answered and was
-// offline comes online, one that did not and was online goes offline.
+// offline comes online, one that did not and was online goes offline. Their
+// Devices are worked out again from them.
 func (m *Device) jumpDevicesState(ctx context.Context, p map[string]any) error {
 	now := Now()
 	for key, q := range map[string]string{
-		"online":  "UPDATE devices SET online_since=? WHERE id=? AND jump_server_id=? AND (online_since IS NULL OR online_since<COALESCE(offline_since,0))",
-		"offline": "UPDATE devices SET offline_since=? WHERE id=? AND jump_server_id=? AND online_since>=COALESCE(offline_since,0)",
+		"online":  "UPDATE device_connections SET online_since=? WHERE id=? AND jump_server_id=? AND (online_since IS NULL OR online_since<COALESCE(offline_since,0))",
+		"offline": "UPDATE device_connections SET offline_since=? WHERE id=? AND jump_server_id=? AND online_since>=COALESCE(offline_since,0)",
 	} {
 		ids, _ := p[key].([]any)
 		for _, id := range ids {
@@ -90,7 +97,26 @@ func (m *Device) jumpDevicesState(ctx context.Context, p map[string]any) error {
 			}
 		}
 	}
-	return nil
+	return DevicesSeen(ctx, m.hub.db, "devices.id IN (SELECT device_connections.device_id FROM device_connections WHERE device_connections.jump_server_id=?)", m.id)
+}
+
+// DevicesSeen works out online_since and offline_since of the Devices where
+// holds, from their connections': online while any connection is, since the
+// last of those came online, and offline since the last went offline, which
+// while one is online is never later than that. Online reads them as it
+// reads a connection's.
+func DevicesSeen(ctx context.Context, db Querier, where string, args ...any) error {
+	const up = `EXISTS (SELECT 1 FROM device_connections WHERE device_connections.device_id=devices.id
+		AND device_connections.online_since>=COALESCE(device_connections.offline_since,0))`
+	const lastUp = `(SELECT MAX(device_connections.online_since) FROM device_connections WHERE device_connections.device_id=devices.id
+		AND device_connections.online_since>=COALESCE(device_connections.offline_since,0))`
+	const lastOn = `(SELECT MAX(device_connections.online_since) FROM device_connections WHERE device_connections.device_id=devices.id)`
+	const lastOff = `(SELECT MAX(device_connections.offline_since) FROM device_connections WHERE device_connections.device_id=devices.id)`
+	_, err := db.ExecContext(ctx, `UPDATE devices SET
+		online_since=CASE WHEN `+up+` THEN `+lastUp+` ELSE `+lastOn+` END,
+		offline_since=CASE WHEN `+up+` THEN MIN(`+lastOff+`,`+lastUp+`) ELSE `+lastOff+` END
+		WHERE `+where, args...)
+	return err
 }
 
 // jumpDevicesHeld writes the hash of the Policy the Device holds for each
@@ -100,7 +126,7 @@ func (m *Device) jumpDevicesHeld(ctx context.Context, p map[string]any) error {
 	held, _ := p["jump_devices"].(map[string]any)
 	for id, v := range held {
 		hash, _ := v.(string)
-		if _, err := m.hub.db.ExecContext(ctx, "UPDATE devices SET policy_hash=? WHERE id=? AND jump_server_id=? AND policy_hash IS NOT ?",
+		if _, err := m.hub.db.ExecContext(ctx, "UPDATE device_connections SET policy_hash=? WHERE id=? AND jump_server_id=? AND policy_hash IS NOT ?",
 			orNil(hash), id, m.id, orNil(hash)); err != nil {
 			return err
 		}

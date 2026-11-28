@@ -428,9 +428,10 @@ func TestWaysInAndIAPMigration(t *testing.T) {
 
 // A database made before 0031 is brought forward: 0031 deletes each Web Jump
 // Device with its activity and what pointed at it, every other Device is kept
-// as it was, 0032 lets protocol take web again, and 0033 deletes each
-// archived Device, with the Jump Devices it carries and what points at them,
-// keeping their activity, and drops archived_at.
+// as it was, 0032 lets protocol take web again, 0033 deletes each archived
+// Device, with the Jump Devices it carries and what points at them, keeping
+// their activity, and drops archived_at, and 0035 moves each Device's daemon
+// or Jump Device columns to its first connection.
 func TestWebJumpDevicesMigrations(t *testing.T) {
 	ctx := context.Background()
 	db, err := common.OpenStore(ctx, filepath.Join(t.TempDir(), "old.db"))
@@ -512,7 +513,7 @@ func TestWebJumpDevicesMigrations(t *testing.T) {
 	if err != nil || len(done) < 3 || done[0] != "0031_no_web_jump_devices.sql" || done[1] != "0032_web_jump_devices_again.sql" || done[2] != "0033_no_archived_devices.sql" {
 		t.Fatalf("applied %v: %v", done, err)
 	}
-	if after := shape(); strings.Contains(after, "archived_at") || !strings.Contains(after, "jump_server_id devices id CASCADE") {
+	if after := shape(); strings.Contains(after, "archived_at") || strings.Contains(after, "protocol") {
 		t.Errorf("devices is\n%s", after)
 	}
 	count := func(q string) int {
@@ -524,36 +525,43 @@ func TestWebJumpDevicesMigrations(t *testing.T) {
 		return n
 	}
 	for q, want := range map[string]int{
-		"SELECT COUNT(*) FROM devices WHERE id IN ('mch_jump','mch_ssh','mch_rdp')":                                                                       3,
-		"SELECT COUNT(*) FROM devices WHERE id='mch_web' OR protocol='web'":                                                                               0,
-		"SELECT COUNT(*) FROM devices WHERE id='mch_jump' AND desktop=1 AND os='linux'":                                                                   1,
-		"SELECT COUNT(*) FROM devices WHERE id='mch_rdp' AND jump_server_id='mch_jump' AND port=3389":                                                     1,
-		"SELECT COUNT(*) FROM device_memberships WHERE device_id='mch_web'":                                                                               0,
-		"SELECT COUNT(*) FROM device_memberships WHERE device_id='mch_ssh'":                                                                               1,
-		"SELECT COUNT(*) FROM audit WHERE device_id='mch_web'":                                                                                            0,
-		"SELECT COUNT(*) FROM audit WHERE device_id='mch_ssh'":                                                                                            1,
-		"SELECT COUNT(*) FROM device_invites WHERE id='inv_web'":                                                                                          0,
-		"SELECT COUNT(*) FROM sessions WHERE id IN ('ses_host','ses_guest_ssh')":                                                                          2,
-		"SELECT COUNT(*) FROM sessions WHERE id='ses_guest_web'":                                                                                          0,
-		"SELECT COUNT(*) FROM mcp_sessions WHERE id='mcs_guest'":                                                                                          0,
-		"SELECT COUNT(*) FROM mcp_sessions WHERE id='mcs_held' AND held_device_id IS NULL AND held_channel_id IS NULL AND instructions_device_id IS NULL": 1,
-		"SELECT COUNT(*) FROM mcp_sessions WHERE id='mcs_ssh' AND held_device_id='mch_ssh' AND instructions_device_id='mch_ssh'":                          1,
-		"SELECT COUNT(*) FROM devices WHERE id IN ('mch_old','mch_old_ssh')":                                                                              0,
-		"SELECT COUNT(*) FROM device_memberships WHERE device_id='mch_old_ssh'":                                                                           0,
-		"SELECT COUNT(*) FROM audit WHERE device_id='mch_old'":                                                                                            1,
-		"SELECT COUNT(*) FROM settings WHERE key='delete_inactive_days' AND value='30'":                                                                   1,
+		"SELECT COUNT(*) FROM devices WHERE id IN ('mch_jump','mch_ssh','mch_rdp')": 3,
+		"SELECT COUNT(*) FROM devices WHERE id='mch_web'":                           0,
+		"SELECT COUNT(*) FROM device_connections WHERE protocol='web'":              0,
+		"SELECT COUNT(*) FROM device_connections WHERE id='con_jump' AND device_id='mch_jump' AND name='Daemon' AND protocol='daemon' AND desktop=1 AND os='linux' AND public_key='k'": 1,
+		"SELECT COUNT(*) FROM device_connections WHERE id='con_rdp' AND device_id='mch_rdp' AND name='RDP' AND jump_server_id='mch_jump' AND port=3389":                                1,
+		"SELECT COUNT(*) FROM device_connections WHERE id='con_ssh' AND name='SSH' AND address='10.0.0.3'":                                                                             1,
+		"SELECT COUNT(*) FROM pragma_foreign_key_list('device_connections') WHERE \"from\"='jump_server_id' AND \"table\"='devices' AND on_delete='CASCADE'":                           1,
+		"SELECT COUNT(*) FROM device_memberships WHERE device_id='mch_web'":                                                                                                            0,
+		"SELECT COUNT(*) FROM device_memberships WHERE device_id='mch_ssh'":                                                                                                            1,
+		"SELECT COUNT(*) FROM audit WHERE device_id='mch_web'":                                                                                                                         0,
+		"SELECT COUNT(*) FROM audit WHERE device_id='mch_ssh'":                                                                                                                         1,
+		"SELECT COUNT(*) FROM device_invites WHERE id='inv_web'":                                                                                                                       0,
+		"SELECT COUNT(*) FROM sessions WHERE id IN ('ses_host','ses_guest_ssh')":                                                                                                       2,
+		"SELECT COUNT(*) FROM sessions WHERE id='ses_guest_web'":                                                                                                                       0,
+		"SELECT COUNT(*) FROM mcp_sessions WHERE id='mcs_guest'":                                                                                                                       0,
+		"SELECT COUNT(*) FROM mcp_sessions WHERE id='mcs_held' AND held_device_id IS NULL AND held_channel_id IS NULL AND instructions_device_id IS NULL":                              1,
+		"SELECT COUNT(*) FROM mcp_sessions WHERE id='mcs_ssh' AND held_device_id='mch_ssh' AND instructions_device_id='mch_ssh'":                                                       1,
+		"SELECT COUNT(*) FROM devices WHERE id IN ('mch_old','mch_old_ssh')":                                                                                                           0,
+		"SELECT COUNT(*) FROM device_memberships WHERE device_id='mch_old_ssh'":                                                                                                        0,
+		"SELECT COUNT(*) FROM audit WHERE device_id='mch_old'":                                                                                                                         1,
+		"SELECT COUNT(*) FROM settings WHERE key='delete_inactive_days' AND value='30'":                                                                                                1,
 	} {
 		if got := count(q); got != want {
 			t.Errorf("%s: %d, want %d", q, got, want)
 		}
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO devices (id,name,hostname,arch,public_key,created_at,os,jump_server_id,address,port,protocol) VALUES
-		('mch_web2','printer','printer','','',1,'other','mch_jump','10.0.0.5',443,'web')`); err != nil {
-		t.Errorf("a Web Jump Device was refused: %v", err)
+	if _, err := db.ExecContext(ctx, `INSERT INTO device_connections (id,device_id,name,protocol,jump_server_id,address,port,created_at) VALUES
+		('con_web2','mch_rdp','Web','web','mch_jump','10.0.0.5',443,1)`); err != nil {
+		t.Errorf("a Web connection was refused: %v", err)
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO devices (id,name,hostname,arch,public_key,created_at,os,jump_server_id,address,port,protocol) VALUES
-		('mch_ftp','ftp','ftp','','',1,'other','mch_jump','10.0.0.6',21,'ftp')`); err == nil {
-		t.Error("an ftp Jump Device went in")
+	if _, err := db.ExecContext(ctx, `INSERT INTO device_connections (id,device_id,name,protocol,jump_server_id,address,port,created_at) VALUES
+		('con_ftp','mch_rdp','FTP','ftp','mch_jump','10.0.0.6',21,1)`); err == nil {
+		t.Error("an ftp connection went in")
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO device_connections (id,device_id,name,protocol,public_key,created_at) VALUES
+		('con_second','mch_jump','Second','daemon','k2',1)`); err == nil {
+		t.Error("a second daemon went in")
 	}
 	// A Device deleted still takes what points at it, and a Jump Server the
 	// Jump Devices it carries.
@@ -562,8 +570,8 @@ func TestWebJumpDevicesMigrations(t *testing.T) {
 		t.Errorf("%d memberships left", n)
 	}
 	exec("DELETE FROM devices WHERE id='mch_jump'")
-	if n := count("SELECT COUNT(*) FROM devices WHERE jump_server_id='mch_jump'"); n != 0 {
-		t.Errorf("%d Jump Devices left", n)
+	if n := count("SELECT COUNT(*) FROM device_connections WHERE jump_server_id='mch_jump' OR device_id='mch_jump'"); n != 0 {
+		t.Errorf("%d connections left", n)
 	}
 }
 

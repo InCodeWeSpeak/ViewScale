@@ -188,7 +188,7 @@ func (m *MCP) serve(w http.ResponseWriter, r *http.Request) error {
 
 // windowOf is a row of mcp_sessions as the Window it is.
 func windowOf(s *data.MCPSession) *Window {
-	return &Window{ID: s.ID, SessionID: s.SessionID, HeldDevice: s.HeldDevice, HeldChannel: s.HeldChannel,
+	return &Window{ID: s.ID, SessionID: s.SessionID, HeldDevice: s.HeldDevice, HeldChannel: s.HeldChannel, HeldConnection: s.HeldConnection,
 		InstructionsDevice: s.InstructionsDevice, InstructionsHash: s.InstructionsHash, InstructionsAt: s.InstructionsAt, LastUsedAt: s.LastUsedAt}
 }
 
@@ -809,8 +809,8 @@ var toolOrder = []*tool{
 	},
 	{
 		name:   "connect",
-		desc:   `GET /api/devices/:id/connect for an agent: holds the Device on the instructions this window read. connect prompt asks at the computer, up to a minute, unless an agent was let in this session. Refusals: "User refused." (declined), "User did not respond." (no_answer), "Approval unavailable: no user is signed in." (nobody_signed_in), "Not allowed by Policy: agent_connect is off." (not_allowed)`,
-		args:   []arg{deviceArg},
+		desc:   `GET /api/devices/:id/connect?connection= for an agent: holds the Device on the instructions this window read, on connection, by id or name; default its daemon, or its first connection. connect prompt asks at the computer, up to a minute, unless an agent was let in this session. Refusals: "User refused." (declined), "User did not respond." (no_answer), "Approval unavailable: no user is signed in." (nobody_signed_in), "Not allowed by Policy: agent_connect is off." (not_allowed)`,
+		args:   []arg{deviceArg, s("connection", "A connection of the Device, by id or name.")},
 		writes: true,
 		run:    connectTool,
 	},
@@ -854,11 +854,11 @@ var toolOrder = []*tool{
 		scope: "devices:run",
 		held:  true,
 		run: func(t *turn, a Args, m *common.Row) (any, error) {
-			protocol, _ := m.String("protocol")
+			protocol := heldProtocol(t, m)
 			setting := "commands"
 			switch protocol {
-			case "":
-				return nil, common.InState("Device", "not a Jump Device")
+			case "daemon", "":
+				return nil, common.InState("Connection", "not SSH or RDP")
 			case "rdp", "web":
 				setting = "control"
 			}
@@ -1025,7 +1025,7 @@ var toolOrder = []*tool{
 	withRows(listOf("devices_list", "/devices", "GET /api/devices: the Devices you reach, without person_notes, which are people's.", "",
 		s("id", "One Device."), b("installed", "installed."), s("segment_id", "segment_id."), s("policy_id", "policy_id."),
 		s("group_id", "group_id."), s("os", "os.")), "devices", func(row Args) { delete(row, "person_notes") }),
-	createOf("devices_create", "/devices", "POST /api/devices: a Jump Device, reached through jump_server_id with nothing installed on it. Power User and up.", "settings:manage",
+	createOf("devices_create", "/devices", "POST /api/devices: a Jump Device, nothing installed on it, with one connection named for its protocol, reached through jump_server_id. Power User and up.", "settings:manage",
 		s("name", "name."), s("jump_server_id", "jump_server_id: an installed Device whose Policy's jump_server is not off."),
 		s("address", "address."), s("protocol", "ssh, web or rdp."), n("port", "port. Default 22, 443 or 3389 by protocol."),
 		s("policy_id", "policy_id; default the Policy of jump_server_id.")),
@@ -1049,8 +1049,53 @@ var toolOrder = []*tool{
 		run:  devicesUpdate,
 	},
 	{
+		name: "devices_connections_create",
+		desc: "POST /api/devices/:id/connections: a Web, SSH or RDP connection on the Device, reached through jump_server_id. Power User and up.",
+		args: []arg{deviceArg, s("name", "name; default the protocol's."), must("jump_server_id", "jump_server_id: an installed Device whose Policy's jump_server is not off."),
+			must("address", "address."), must("protocol", "ssh, web or rdp."), n("port", "port. Default 22, 443 or 3389 by protocol.")},
+		scope: "settings:manage",
+		run: func(t *turn, a Args, _ *common.Row) (any, error) {
+			m, err := t.c.DeviceNamed(t.ctx, t.m.DB, mcpText(a["device"]))
+			if err != nil {
+				return nil, err
+			}
+			id, _ := m.String("id")
+			return t.via(http.MethodPost, "/devices/"+seg(id)+"/connections", mcpOnly(a, []string{"name", "jump_server_id", "address", "protocol", "port"}))
+		},
+	},
+	{
+		name: "devices_connections_update",
+		desc: "PATCH /api/devices/:id/connections/:id. A daemon takes name alone.",
+		args: []arg{deviceArg, must("connection", "The connection's id."), s("name", "name."), s("jump_server_id", "jump_server_id."),
+			s("address", "address."), s("protocol", "ssh, web or rdp."), n("port", "port.")},
+		scope: "settings:manage",
+		run: func(t *turn, a Args, _ *common.Row) (any, error) {
+			m, err := t.c.DeviceNamed(t.ctx, t.m.DB, mcpText(a["device"]))
+			if err != nil {
+				return nil, err
+			}
+			id, _ := m.String("id")
+			return t.via(http.MethodPatch, "/devices/"+seg(id)+"/connections/"+seg(mcpText(a["connection"])),
+				mcpOnly(a, []string{"name", "jump_server_id", "address", "protocol", "port"}))
+		},
+	},
+	{
+		name: "devices_connections_delete",
+		desc: "DELETE /api/devices/:id/connections/:id: a Web, SSH or RDP connection; the Device's last deletes the Device.",
+		args: []arg{deviceArg, must("connection", "The connection's id.")},
+		scope: "settings:manage",
+		run: func(t *turn, a Args, _ *common.Row) (any, error) {
+			m, err := t.c.DeviceNamed(t.ctx, t.m.DB, mcpText(a["device"]))
+			if err != nil {
+				return nil, err
+			}
+			id, _ := m.String("id")
+			return t.via(http.MethodDelete, "/devices/"+seg(id)+"/connections/"+seg(mcpText(a["connection"])), Args{})
+		},
+	},
+	{
 		name:  "devices_delete",
-		desc:  "DELETE /api/devices/:id, with the Jump Devices it carries. Its activity stays in audit.",
+		desc:  "DELETE /api/devices/:id, with its connections and those it carries. Its activity stays in audit.",
 		args:  []arg{deviceArg},
 		scope: "settings:manage",
 		held:  true,
@@ -1271,6 +1316,17 @@ func instructionsRead(t *turn, _ Args, m *common.Row) (any, error) {
 	return rules, nil
 }
 
+// heldProtocol is the protocol of the connection the window holds on m.
+func heldProtocol(t *turn, m *common.Row) string {
+	for _, c := range connectionsOf(m) {
+		if c["id"] == t.w.HeldConnection.String {
+			p, _ := c["protocol"].(string)
+			return p
+		}
+	}
+	return ""
+}
+
 // connectTool is coming in, through the gate every way onto a Device goes
 // through: it finds the Device, holds it on the instructions the window read,
 // opens the channel the app server holds for the agent, and writes the row.
@@ -1296,7 +1352,7 @@ func connectTool(t *turn, a Args, _ *common.Row) (any, error) {
 			return nil, t.ctx.Err()
 		}
 	}
-	held, err := t.m.Connect.Agent(t.ctx, t.c, t.w, mcpText(a["device"]))
+	held, err := t.m.Connect.Agent(t.ctx, t.c, t.w, mcpText(a["device"]), mcpText(a["connection"]))
 	if err != nil {
 		return nil, err
 	}

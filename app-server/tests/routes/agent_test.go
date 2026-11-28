@@ -202,7 +202,7 @@ func TestToolsGoThroughTheRoutes(t *testing.T) {
 	}
 	_, listed := w.rpc(access, win, map[string]any{"id": 1, "method": "tools/list"})
 	tools := listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 47 {
+	if len(tools) != 50 {
 		t.Fatalf("%d tools", len(tools))
 	}
 	// Each is <resource>_<verb>, or connect; a _list and a _read are
@@ -435,6 +435,8 @@ func TestAnAgentOnAJumpDevice(t *testing.T) {
 	id := w.want(201, "", w.owner, "POST", w.path("/devices"), map[string]any{"name": "switch", "jump_server_id": jumpServer, "address": "10.0.0.5", "protocol": "ssh"})["id"].(string)
 	d.next("jump_devices.set")
 	// Its Jump Server says the port answers.
+	connection := w.firstConnection(w.owner, id)["id"].(string)
+	w.db.Exec("UPDATE device_connections SET online_since=?, offline_since=NULL WHERE id=?", time.Now().Unix(), connection)
 	w.db.Exec("UPDATE devices SET online_since=?, offline_since=NULL WHERE id=?", time.Now().Unix(), id)
 
 	_, token := w.signIn("devices:read devices:run")
@@ -449,7 +451,7 @@ func TestAnAgentOnAJumpDevice(t *testing.T) {
 		done <- said
 	}()
 	open := d.next("channel.open")
-	if open.Params["jump_device"] != id || open.Params["audience"] != "agent" {
+	if open.Params["jump_device"] != connection || open.Params["audience"] != "agent" {
 		t.Fatalf("opened with %v", open.Params)
 	}
 	d.say(map[string]any{"jsonrpc": "2.0", "id": *open.ID, "result": map[string]any{}})

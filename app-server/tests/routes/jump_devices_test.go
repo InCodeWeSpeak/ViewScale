@@ -45,22 +45,16 @@ func TestJumpDevice(t *testing.T) {
 	// RDP is taken, on 3389 unless told otherwise, and a port left out follows
 	// a protocol changed.
 	desktop := w.want(201, "", o, "POST", w.path("/devices"), map[string]any{"name": "desktop", "jump_server_id": jumpServer, "address": "10.0.0.8", "protocol": "rdp"})["id"].(string)
-	portOf := func(id string) any {
-		for _, x := range w.want(200, "", o, "GET", w.path("/devices"), nil)["devices"].([]any) {
-			if r := x.(map[string]any); r["id"] == id {
-				return r["port"]
-			}
-		}
-		return nil
-	}
+	portOf := func(id string) any { return w.firstConnection(o, id)["port"] }
 	if got := portOf(desktop); got != float64(3389) {
 		t.Errorf("RDP Jump Device on port %v", got)
 	}
-	w.want(204, "", o, "PATCH", w.path("/devices/"+desktop), map[string]any{"protocol": "ssh"})
+	desktopConnection := w.path("/devices/" + desktop + "/connections/" + w.firstConnection(o, desktop)["id"].(string))
+	w.want(204, "", o, "PATCH", desktopConnection, map[string]any{"protocol": "ssh"})
 	if got := portOf(desktop); got != float64(22) {
 		t.Errorf("RDP changed to SSH on port %v", got)
 	}
-	w.want(204, "", o, "PATCH", w.path("/devices/"+desktop), map[string]any{"protocol": "rdp", "port": 3390})
+	w.want(204, "", o, "PATCH", desktopConnection, map[string]any{"protocol": "rdp", "port": 3390})
 	if got := portOf(desktop); got != float64(3390) {
 		t.Errorf("RDP on port %v, not 3390", got)
 	}
@@ -76,7 +70,9 @@ func TestJumpDevice(t *testing.T) {
 	if row == nil {
 		t.Fatal("not on the list")
 	}
-	if row["jump_server_id"] != jumpServer || row["address"] != "10.0.0.5" || row["port"] != float64(22) || row["os"] != "other" {
+	conn := w.firstConnection(o, id)
+	if conn["jump_server_id"] != jumpServer || conn["address"] != "10.0.0.5" || conn["port"] != float64(22) || conn["name"] != "SSH" ||
+		row["os"] != "other" || len(row["connections"].([]any)) != 1 {
 		t.Errorf("reads %v", row)
 	}
 	if row["policy_id"] != policy {
@@ -86,8 +82,21 @@ func TestJumpDevice(t *testing.T) {
 		t.Error("listed as a session")
 	}
 
-	w.want(204, "", o, "PATCH", w.path("/devices/"+id), map[string]any{"address": "printer.local", "port": 23})
-	w.want(409, "Device is not a Jump Device.", o, "PATCH", w.path("/devices/"+jumpServer), map[string]any{"address": "10.0.0.7"})
+	w.want(204, "", o, "PATCH", w.path("/devices/"+id+"/connections/"+conn["id"].(string)), map[string]any{"address": "printer.local", "port": 23})
+	daemon := w.firstConnection(o, jumpServer)["id"].(string)
+	w.want(403, "Cannot change jump_server_id, address, port or protocol on a daemon.", o, "PATCH",
+		w.path("/devices/"+jumpServer+"/connections/"+daemon), map[string]any{"address": "10.0.0.7"})
+	w.want(409, "Connection is a daemon.", o, "DELETE", w.path("/devices/"+jumpServer+"/connections/"+daemon), nil)
+
+	// A second connection is added under the Device, named, and its name is
+	// the Device's own to keep unique; deleting the last deletes the Device.
+	ilo := w.want(201, "", o, "POST", w.path("/devices/"+id+"/connections"), map[string]any{"name": "iLO", "jump_server_id": jumpServer, "address": "10.0.0.6", "protocol": "web"})["id"].(string)
+	w.want(409, "Connection name already exists.", o, "POST", w.path("/devices/"+id+"/connections"), map[string]any{"name": "iLO", "jump_server_id": jumpServer, "address": "10.0.0.7", "protocol": "web"})
+	w.want(409, "Connection name already exists.", o, "PATCH", w.path("/devices/"+id+"/connections/"+ilo), map[string]any{"name": "SSH"})
+	w.want(204, "", o, "DELETE", w.path("/devices/"+id+"/connections/"+conn["id"].(string)), nil)
+	if left := w.firstConnection(o, id); left["id"] != ilo || left["port"] != float64(443) {
+		t.Errorf("left %v", left)
+	}
 
 	// The Policy named is the one it is on.
 	other := w.want(201, "", o, "POST", w.path("/policies"), map[string]any{"name": "jump-devices"})["id"].(string)
@@ -131,7 +140,7 @@ func TestJumpDevicePushed(t *testing.T) {
 	}
 	other := w.want(201, "", o, "POST", w.path("/policies"), map[string]any{"name": "jump-devices"})["id"].(string)
 	id := w.want(201, "", o, "POST", w.path("/devices"), map[string]any{"name": "switch", "jump_server_id": jumpServer, "address": "10.0.0.5", "protocol": "ssh", "policy_id": other})["id"].(string)
-	if list := carried(); len(list) != 1 || list[0].(map[string]any)["id"] != id {
+	if list := carried(); len(list) != 1 || list[0].(map[string]any)["id"] != w.firstConnection(o, id)["id"] {
 		t.Fatalf("carries %v once added", list)
 	}
 	w.want(204, "", o, "PATCH", w.path("/policies/"+other), map[string]any{"person_commands": "off"})
@@ -166,6 +175,7 @@ func TestJumpDeviceHoldsWhatItsJumpServerSays(t *testing.T) {
 	d.next("policy.set")
 	other := w.want(201, "", o, "POST", w.path("/policies"), map[string]any{"name": "jump-devices"})["id"].(string)
 	id := w.want(201, "", o, "POST", w.path("/devices"), map[string]any{"name": "switch", "jump_server_id": jumpServer, "address": "10.0.0.5", "protocol": "ssh", "policy_id": other})["id"].(string)
+	connection := w.firstConnection(o, id)["id"].(string)
 	list := d.next("jump_devices.set").Params["devices"].([]any)
 	first, _ := list[0].(map[string]any)["hash"].(string)
 	var want string
@@ -195,7 +205,7 @@ func TestJumpDeviceHoldsWhatItsJumpServerSays(t *testing.T) {
 	settled(0)
 	say := func(hash string) {
 		d.say(map[string]any{"jsonrpc": "2.0", "method": "policy.state", "params": map[string]any{
-			"hash": nil, "accepts_updates": false, "compliant": false, "jump_devices": map[string]any{id: hash}}})
+			"hash": nil, "accepts_updates": false, "compliant": false, "jump_devices": map[string]any{connection: hash}}})
 	}
 	say(first)
 	settled(1)

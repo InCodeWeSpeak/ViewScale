@@ -130,6 +130,19 @@ func (w *world) as(user, method, path string, body any) (int, map[string]any) {
 
 // want fails unless the call answers status, and, when said is given, says
 // it.
+// firstConnection is the first connection of the Device id, as user lists it:
+// its daemon, or the first added.
+func (w *world) firstConnection(user, id string) map[string]any {
+	w.t.Helper()
+	for _, x := range w.want(200, "", user, "GET", w.path("/devices?id="+id), nil)["devices"].([]any) {
+		if list, _ := x.(map[string]any)["connections"].([]any); len(list) > 0 {
+			return list[0].(map[string]any)
+		}
+	}
+	w.t.Fatalf("%s has no connection", id)
+	return nil
+}
+
 func (w *world) want(status int, said, user, method, path string, body any) map[string]any {
 	w.t.Helper()
 	got, out := w.as(user, method, path, body)
@@ -1280,15 +1293,21 @@ func TestDeviceDeleteInactive(t *testing.T) {
 	now := time.Now().Unix()
 	var seg string
 	w.db.QueryRow("SELECT id FROM segments LIMIT 1").Scan(&seg)
-	w.exec(`INSERT INTO devices (id,name,hostname,arch,public_key,installed,segment_id,created_at,os,online_since,offline_since) VALUES
-		('mch_gone','gone','h','x','k1',1,?1,?,'linux',?,?),
-		('mch_on','on','h','x','k2',1,?1,?,'linux',?,?),
-		('mch_recent','recent','h','x','k3',1,?1,?,'linux',?,?),
-		('mch_session','session','h','x','k4',0,?1,?,'linux',?,?)`,
-		seg, now-40*day, now-20*day, now-10*day,
-		now-40*day, now-1*day, now-20*day,
-		now-40*day, now-20*day, now-2*day,
-		now-40*day, now-20*day, now-10*day)
+	for _, d := range []struct {
+		id              string
+		installed       int
+		online, offline int64
+	}{
+		{"gone", 1, now - 20*day, now - 10*day},
+		{"on", 1, now - 1*day, now - 20*day},
+		{"recent", 1, now - 20*day, now - 2*day},
+		{"session", 0, now - 20*day, now - 10*day},
+	} {
+		w.exec("INSERT INTO devices (id,name,segment_id,created_at,online_since,offline_since) VALUES (?,?,?,?,?,?)",
+			"mch_"+d.id, d.id, seg, now-40*day, d.online, d.offline)
+		w.exec(`INSERT INTO device_connections (id,device_id,name,protocol,hostname,arch,public_key,installed,os,created_at,online_since,offline_since)
+			VALUES (?,?,'Daemon','daemon','h','x',?,?,'linux',?,?,?)`, "con_"+d.id, "mch_"+d.id, "k"+d.id, d.installed, now-40*day, d.online, d.offline)
+	}
 	w.exec("INSERT INTO audit (ts,method,path,status,device_id) VALUES (?,'GET','/x',200,'mch_gone')", now)
 	w.want(200, "", o, "GET", w.path("/devices"), nil)
 	for id, want := range map[string]int{"mch_gone": 0, "mch_on": 1, "mch_recent": 1, "mch_session": 1} {

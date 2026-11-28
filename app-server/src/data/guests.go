@@ -74,8 +74,11 @@ func GuestSessionCreate(ctx context.Context, db *sql.DB, s GuestSessionNew) erro
 // GuestDevice is what a guest's page reads of the Device, or nil. policy_id
 // is the last column.
 func GuestDevice(ctx context.Context, db *sql.DB, deviceID string) (*common.Row, error) {
-	return common.One(ctx, db, `SELECT id,name,hostname,os,os_version,arch,installed,run_as,online_since,offline_since,policy_id
-		FROM devices WHERE id=?`, deviceID)
+	m, err := common.One(ctx, db, `SELECT devices.id,devices.name,devices.connections,devices.hostname,devices.os,devices.os_version,
+		devices.arch,devices.installed,devices.run_as,devices.online_since,devices.offline_since,devices.policy_id
+		FROM `+common.DeviceFrom+` WHERE devices.id=?`, deviceID)
+	common.Arrays(m, "connections")
+	return m, err
 }
 
 // personLevels are what a guest's page draws by: the Device's person
@@ -89,5 +92,7 @@ func GuestPolicy(ctx context.Context, db *sql.DB, id string) (*common.Row, error
 
 // GuestConnectDevice is the Device a guest connects to, read without reach, or nil.
 func GuestConnectDevice(ctx context.Context, db *sql.DB, deviceID string) (*common.Row, error) {
-	return common.One(ctx, db, "SELECT "+common.DeviceCols+" FROM "+common.DeviceFrom+" WHERE devices.id=?", deviceID)
+	m, err := common.One(ctx, db, "SELECT "+common.DeviceCols+" FROM "+common.DeviceFrom+" WHERE devices.id=?", deviceID)
+	common.Arrays(m, "connections")
+	return m, err
 }

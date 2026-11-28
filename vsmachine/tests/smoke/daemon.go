@@ -454,11 +454,16 @@ func rdpThrough(acc *account, d *inProcess) error {
 	if err != nil {
 		return err
 	}
-	if r["protocol"] != "rdp" || r["port"] != float64(3389) {
+	conns, _ := r["connections"].([]any)
+	if len(conns) != 1 {
+		return fmt.Errorf("the RDP Jump Device reads %v", r)
+	}
+	conn, _ := conns[0].(map[string]any)
+	if conn["protocol"] != "rdp" || conn["port"] != float64(3389) || conn["name"] != "RDP" {
 		return fmt.Errorf("the RDP Jump Device reads %v", r)
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
-	if _, err := p.want(204, "PATCH", "/api/devices/"+id, map[string]any{"port": port}); err != nil {
+	if _, err := p.want(204, "PATCH", "/api/devices/"+id+"/connections/"+conn["id"].(string), map[string]any{"port": port}); err != nil {
 		return err
 	}
 	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(time.Second) {

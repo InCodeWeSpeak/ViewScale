@@ -21,16 +21,17 @@ type MCPSession struct {
 	InstructionsHash   sql.NullString
 	InstructionsAt     sql.NullInt64
 	LastUsedAt         int64
+	HeldConnection     sql.NullString
 }
 
 // mcpSessionCols are the columns fields scans.
 const mcpSessionCols = "mcp_sessions.id,mcp_sessions.session_id,mcp_sessions.held_device_id,mcp_sessions.held_channel_id," +
-	"mcp_sessions.instructions_device_id,mcp_sessions.instructions_hash,mcp_sessions.instructions_at,mcp_sessions.last_used_at"
+	"mcp_sessions.instructions_device_id,mcp_sessions.instructions_hash,mcp_sessions.instructions_at,mcp_sessions.last_used_at,mcp_sessions.held_connection_id"
 
 // fields are an MCPSession's columns to scan into, as a statement selects
 // them.
 func (s *MCPSession) fields() []any {
-	return []any{&s.ID, &s.SessionID, &s.HeldDevice, &s.HeldChannel, &s.InstructionsDevice, &s.InstructionsHash, &s.InstructionsAt, &s.LastUsedAt}
+	return []any{&s.ID, &s.SessionID, &s.HeldDevice, &s.HeldChannel, &s.InstructionsDevice, &s.InstructionsHash, &s.InstructionsAt, &s.LastUsedAt, &s.HeldConnection}
 }
 
 // MCPSessionOf is the window named id on the Connection sessionID, or nil

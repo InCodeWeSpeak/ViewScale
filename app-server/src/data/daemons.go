@@ -81,13 +81,24 @@ type DaemonDeviceNew struct {
 	PublicIP                            string
 }
 
-// DaemonDeviceCreate writes the Device.
+// DaemonDeviceCreate writes the Device and its daemon, named Daemon, together.
 func DaemonDeviceCreate(ctx context.Context, db *sql.DB, m DaemonDeviceNew) error {
-	_, err := db.ExecContext(ctx, `INSERT INTO devices (id,name,hostname,os,os_version,arch,vsmachine_version,public_key,installed,run_as,policy_id,owner_id,segment_id,created_at,public_ip,join_code)
-		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		m.ID, m.Name, m.Hostname, m.OS, m.OSVersion, m.Arch, m.Version, m.PublicKey, m.Installed, m.RunAs, m.PolicyID, m.OwnerID, m.SegmentID,
-		m.CreatedAt, m.PublicIP, m.JoinCode)
-	return err
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO devices (id,name,policy_id,owner_id,segment_id,created_at,join_code) VALUES (?,?,?,?,?,?,?)`,
+		m.ID, m.Name, m.PolicyID, m.OwnerID, m.SegmentID, m.CreatedAt, m.JoinCode); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO device_connections (id,device_id,name,protocol,hostname,os,os_version,arch,vsmachine_version,
+			public_key,installed,run_as,public_ip,created_at)
+		VALUES (?,?,'Daemon','daemon',?,?,?,?,?,?,?,?,?,?)`,
+		common.NewID("con"), m.ID, m.Hostname, m.OS, m.OSVersion, m.Arch, m.Version, m.PublicKey, m.Installed, m.RunAs, m.PublicIP, m.CreatedAt); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // DaemonDevice is a Device as its socket reads it.
@@ -99,7 +110,8 @@ type DaemonDevice struct {
 // DaemonDeviceOf is the Device id, or nil.
 func DaemonDeviceOf(ctx context.Context, db *sql.DB, id string) (*DaemonDevice, error) {
 	var m DaemonDevice
-	err := db.QueryRowContext(ctx, "SELECT id,public_key,policy_id FROM devices WHERE id=?", id).
+	err := db.QueryRowContext(ctx, `SELECT devices.id,device_connections.public_key,devices.policy_id FROM devices
+		JOIN device_connections ON device_connections.device_id=devices.id AND device_connections.protocol='daemon' WHERE devices.id=?`, id).
 		Scan(&m.ID, &m.PublicKey, &m.PolicyID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil

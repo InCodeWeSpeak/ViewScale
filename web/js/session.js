@@ -144,6 +144,14 @@ function sessionClear(){
   linkCall('session.clear',{}).catch(e=>pageShown()?screenSaid('screen.stopped',{reason:e.message,final:true}):sessionNote(e.message));
 }
 
+// Another connection shown: whatever this one showed is let go, and the
+// next starts as a page opened on it does.
+function sessionReset(){
+  SESSION.on=false;SESSION.asked=false;SESSION.signIn=false;SESSION.stopped=false;SESSION.note='';SESSION.hostKey='';
+  if(SESSION.term){SESSION.term.dispose();SESSION.term=null;SESSION.fit=null}
+  if(SESSION.host){SESSION.form.hidden=true;SESSION.box.hidden=true;SESSION.box.textContent=''}
+}
+
 function sessionLeave(){
   linkSay('session.leave',{});
   sessionShut('');

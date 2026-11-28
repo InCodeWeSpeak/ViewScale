@@ -430,7 +430,7 @@ func invited(table string, user Expr) Expr {
 // false is reach without the Devices shared by an open invite: what a member
 // reaches for good.
 func Reaches(table string, user Expr, invites bool) Expr {
-	owned := "(" + table + ".installed = 0 AND " + table + ".protocol IS NULL) OR " + table + ".segment_id IS NULL"
+	owned := table + ".id IN (SELECT device_connections.device_id FROM device_connections WHERE device_connections.protocol = 'daemon' AND device_connections.installed = 0) OR " + table + ".segment_id IS NULL"
 	own := TableOf("((NOT (", owned, ") AND ((", segmentsGiven(Raw(table+".segment_id"), user), " AND ",
 		policiesGiven(Raw(table+".policy_id"), user), ")\n    OR ", assigned(table, user), "))\n    OR ((", owned, ") AND ", table, ".owner_id=", user, "))")
 	if !invites {
@@ -461,13 +461,30 @@ func (c *Caller) Reachable(table string, invites bool) Expr {
 }
 
 // DeviceFrom is the devices table with what is worked out about each row:
-// whether it holds its Policy, and whether it is a session rather than an
-// install. A subquery has no name of its own, so it takes the table's, and
-// the same rules read either one.
-const DeviceFrom = "(SELECT devices.*, COALESCE(devices.policy_hash = policies.hash, 0) AS compliant, (devices.installed = 0 AND devices.protocol IS NULL) AS session, (devices.installed = 1 AND devices.protocol IS NULL AND COALESCE(policies.jump_server, 'off') <> 'off') AS jump_server FROM devices LEFT JOIN policies ON policies.id = devices.policy_id) AS devices"
+// its daemon's columns, from its daemon connection, the one it may have;
+// whether every connection holds its Policy; and whether it is a session
+// rather than an install, or a Jump Server. A subquery has no name of its
+// own, so it takes the table's, and the same rules read either one.
+// device_connections is read twice, so its daemon row is named.
+const DeviceFrom = `(SELECT devices.*, daemon.id AS daemon_id, daemon.hostname, COALESCE(daemon.os, 'other') AS os, daemon.os_version,
+	COALESCE(daemon.arch, '') AS arch, daemon.desktop, daemon.vsmachine_version, daemon.public_key, COALESCE(daemon.installed, 0) AS installed,
+	COALESCE(daemon.run_as, 'user') AS run_as, daemon.public_ip, daemon.local_ips,
+	COALESCE((SELECT MIN(COALESCE(device_connections.policy_hash = policies.hash, 0)) FROM device_connections
+		WHERE device_connections.device_id = devices.id), 0) AS compliant,
+	COALESCE(daemon.installed = 0, 0) AS session,
+	COALESCE(daemon.installed = 1 AND COALESCE(policies.jump_server, 'off') <> 'off', 0) AS jump_server,
+	(SELECT json_group_array(json_object('id', ordered.id, 'name', ordered.name, 'protocol', ordered.protocol,
+		'address', ordered.address, 'port', ordered.port, 'jump_server_id', ordered.jump_server_id,
+		'online_since', ordered.online_since, 'offline_since', ordered.offline_since))
+		FROM (SELECT device_connections.* FROM device_connections WHERE device_connections.device_id = devices.id
+			ORDER BY device_connections.protocol <> 'daemon', device_connections.created_at, device_connections.id) AS ordered) AS connections
+	FROM devices LEFT JOIN device_connections AS daemon ON daemon.device_id = devices.id AND daemon.protocol = 'daemon'
+	LEFT JOIN policies ON policies.id = devices.policy_id) AS devices`
 
-// DeviceCols are a Device's columns as its routes answer them.
-const DeviceCols = "id,name,hostname,jump_server_id,address,port,protocol,os,os_version,arch,desktop,vsmachine_version,public_key,installed,run_as,policy_id,compliant,owner_id,segment_id,group_id,person_notes,agent_notes,public_ip,local_ips,online_since,offline_since,last_accessed_at,created_at"
+// DeviceCols are a Device's columns as its routes answer them. connections
+// is a JSON array, the daemon first and the rest as they were added
+// (Arrays reads it).
+const DeviceCols = "id,name,connections,hostname,os,os_version,arch,desktop,vsmachine_version,public_key,installed,run_as,policy_id,compliant,owner_id,segment_id,group_id,person_notes,agent_notes,public_ip,local_ips,online_since,offline_since,last_accessed_at,created_at"
 
 // NamedCols are a Group's or a Segment's columns.
 const NamedCols = "id,name,description,created_at,updated_at"
@@ -542,6 +559,7 @@ func (c *Caller) Reached(ctx context.Context, db Querier, deviceID string, invit
 	if m == nil {
 		return nil, NotFound("Device")
 	}
+	Arrays(m, "connections")
 	if call := From(ctx); call != nil {
 		call.Trailed = true
 		call.DeviceID = deviceID

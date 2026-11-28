@@ -60,6 +60,13 @@
 .railbtn.on{background:var(--band);color:var(--acc)}
 .railbtn:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .railgap{flex:1}
+/* The Device's connections, at the foot of the rail apart from the panels
+   above: each its mark, its name, and a dot for whether it answers. */
+.railconns{display:flex;flex-direction:column;align-items:center;gap:var(--s1);padding-top:var(--s2);
+  border-top:1px solid var(--line)}
+.railbtn.conn span{max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.railbtn.conn .dot{position:absolute;top:8px;right:14px;width:7px;height:7px;box-shadow:0 0 0 2px var(--panel)}
+.railbtn.connadd{height:36px;border:1px dashed var(--line)}
 .railbtn.more{display:none}
 .count{position:absolute;top:4px;right:8px;display:inline-flex;align-items:center;
   justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;
@@ -133,6 +140,7 @@
   .railbtn.on{background:transparent}
   .railbtn.extra,.railgap{display:none}
   .railbtn.more{display:flex}
+  .railconns{display:contents}
   .count{right:auto;left:50%;margin-left:6px}
 }
 

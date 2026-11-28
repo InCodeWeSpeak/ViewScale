@@ -59,17 +59,15 @@ func jumpTargetFrom(b common.Body, had jumpTarget) (jumpTarget, error) {
 }
 
 // checkJumpServer is whether c may send t through its Device: one c reaches, with
-// the software on it, on a Policy whose Jump Server is not Off. The Device
-// holds the same level and checks it again as each channel opens, Prompt asking
-// the person at it.
+// the software installed on it, on a Policy whose Jump Server is not Off. The
+// Device holds the same level and checks it again as each channel opens,
+// Prompt asking the person at it.
 func (m *Devices) checkJumpServer(ctx context.Context, c *common.Caller, t jumpTarget) (*common.Row, error) {
 	jumpServer, err := c.Reached(ctx, m.DB, t.jumpServer, false)
 	if err != nil {
 		return nil, err
 	}
-	installed, _ := jumpServer.Get("installed")
-	carried, _ := jumpServer.String("protocol")
-	if installed == nil || installed == int64(0) || installed == false || carried != "" {
+	if installed, _ := jumpServer.Get("installed"); installed != int64(1) {
 		return nil, common.Requires("jump_server_id", "an installed Device")
 	}
 	isJumpServer, err := data.DeviceIsJumpServer(ctx, m.DB, t.jumpServer)
@@ -82,7 +80,20 @@ func (m *Devices) checkJumpServer(ctx context.Context, c *common.Caller, t jumpT
 	return jumpServer, nil
 }
 
-// addJumpDevice is adding a Jump Device. It starts in the Segment of the Device
+// protocolNames name a connection until it is renamed.
+var protocolNames = map[string]string{"web": "Web", "ssh": "SSH", "rdp": "RDP"}
+
+// connectionName is the name a write gives a connection, or name when it
+// gives none.
+func connectionName(b common.Body, name string) (string, error) {
+	if !b.Has("name") {
+		return name, nil
+	}
+	return b.MustText("name", 60)
+}
+
+// addJumpDevice is adding a Jump Device: a Device with one Web, SSH or RDP
+// connection, named for its protocol. It starts in the Segment of the Device
 // carrying it, nobody's own, on the Policy named, one the caller is given, or
 // else on the carrying Device's, and is an ordinary row from then on.
 func (m *Devices) addJumpDevice(w http.ResponseWriter, r *http.Request) error {
@@ -125,9 +136,11 @@ func (m *Devices) addJumpDevice(w http.ResponseWriter, r *http.Request) error {
 		}
 		policy = *named
 	}
+	now := common.Now()
 	err = data.DeviceJumpDeviceCreate(ctx, m.DB, data.DeviceJumpDeviceNew{
-		ID: id, Name: name, JumpServer: t.jumpServer, Address: t.address, Port: t.port, Protocol: t.protocol,
-		Segment: segment, Policy: policy, CreatedAt: common.Now(),
+		ID: id, Name: name, Segment: segment, Policy: policy, CreatedAt: now,
+		First: data.DeviceConnectionNew{ID: common.NewID("con"), DeviceID: id, Name: protocolNames[t.protocol], Protocol: t.protocol,
+			Address: t.address, Port: t.port, JumpServer: t.jumpServer, CreatedAt: now},
 	})
 	if err := common.Unique(err, "Device name"); err != nil {
 		return err
@@ -136,34 +149,139 @@ func (m *Devices) addJumpDevice(w http.ResponseWriter, r *http.Request) error {
 	return common.JSON(w, http.StatusCreated, map[string]any{"id": id})
 }
 
-// changeJumpDevice is a write to where a Jump Device answers, put on p.
-func (m *Devices) changeJumpDevice(ctx context.Context, c *common.Caller, row *common.Row, b common.Body, p *common.Patch) error {
-	var had jumpTarget
-	had.jumpServer, _ = row.String("jump_server_id")
-	had.address, _ = row.String("address")
-	had.protocol, _ = row.String("protocol")
-	if v, _ := row.Get("port"); v != nil {
-		had.port, _ = v.(int64)
+// connections is POST /api/devices/:id/connections: a Web, SSH or RDP
+// connection added to the Device, a Power User's and up, through a Jump
+// Server they may send it through. A Device has one daemon at most, its
+// own, so a daemon is never added here.
+func (m *Devices) connections(w http.ResponseWriter, r *http.Request) error {
+	if r.Method != http.MethodPost {
+		return common.NotAllowed()
 	}
-	if had.protocol == "" {
-		return common.InState("Device", "not a Jump Device")
+	ctx := r.Context()
+	c, err := common.Require(ctx, m.DB, r, common.Power)
+	if err != nil {
+		return err
 	}
-	t, err := jumpTargetFrom(b, had)
+	row, err := c.Reached(ctx, m.DB, r.PathValue("device"), false)
+	if err != nil {
+		return err
+	}
+	b, err := common.ParseBody(common.From(ctx).Body)
+	if err != nil {
+		return err
+	}
+	for _, field := range []string{"jump_server_id", "address", "protocol"} {
+		if !b.Has(field) {
+			return common.Required(field)
+		}
+	}
+	t, err := jumpTargetFrom(b, jumpTarget{})
 	if err != nil {
 		return err
 	}
 	if _, err := m.checkJumpServer(ctx, c, t); err != nil {
 		return err
 	}
-	p.Put("jump_server_id", t.jumpServer)
-	// What the Policy held for it is, is the carrying Device's to say: one
-	// carried by another holds nothing yet.
-	if t.jumpServer != had.jumpServer {
-		p.Put("policy_hash", nil)
+	name, err := connectionName(b, protocolNames[t.protocol])
+	if err != nil {
+		return err
 	}
-	p.Put("address", t.address)
-	p.Put("hostname", t.address)
-	p.Put("port", t.port)
-	p.Put("protocol", t.protocol)
-	return nil
+	deviceID, _ := row.String("id")
+	id := common.NewID("con")
+	err = data.DeviceConnectionCreate(ctx, m.DB, data.DeviceConnectionNew{ID: id, DeviceID: deviceID, Name: name, Protocol: t.protocol,
+		Address: t.address, Port: t.port, JumpServer: t.jumpServer, CreatedAt: common.Now()})
+	if err := common.Unique(err, "Connection name"); err != nil {
+		return err
+	}
+	m.Hub.Settle(ctx, deviceID, t.jumpServer)
+	return common.JSON(w, http.StatusCreated, map[string]any{"id": id})
+}
+
+// connection is PATCH or DELETE /api/devices/:id/connections/:id. A daemon
+// takes a name alone: the rest is what it says about itself, and it goes
+// with Remove on the Device. Deleting a Jump Device's last connection deletes
+// the Device.
+func (m *Devices) connection(w http.ResponseWriter, r *http.Request) error {
+	if r.Method != http.MethodPatch && r.Method != http.MethodDelete {
+		return common.NotAllowed()
+	}
+	ctx := r.Context()
+	c, err := common.Require(ctx, m.DB, r, common.Power)
+	if err != nil {
+		return err
+	}
+	row, err := c.Reached(ctx, m.DB, r.PathValue("device"), false)
+	if err != nil {
+		return err
+	}
+	deviceID, _ := row.String("id")
+	had, err := data.DeviceConnectionOf(ctx, m.DB, deviceID, r.PathValue("connection"))
+	if err != nil {
+		return err
+	}
+	if had == nil {
+		return common.NotFound("Connection")
+	}
+	id, _ := had.String("id")
+	protocol, _ := had.String("protocol")
+	var before jumpTarget
+	before.jumpServer, _ = had.String("jump_server_id")
+	before.address, _ = had.String("address")
+	before.protocol = protocol
+	if v, _ := had.Get("port"); v != nil {
+		before.port, _ = v.(int64)
+	}
+	if r.Method == http.MethodDelete {
+		if protocol == "daemon" {
+			return common.InState("Connection", "a daemon")
+		}
+		if _, err := data.DeviceConnectionDelete(ctx, m.DB, deviceID, id); err != nil {
+			return err
+		}
+		m.Hub.Settle(ctx, deviceID, before.jumpServer)
+		return common.Empty(w)
+	}
+	b, err := common.ParseBody(common.From(ctx).Body)
+	if err != nil {
+		return err
+	}
+	var p common.Patch
+	name, err := connectionName(b, "")
+	if err != nil {
+		return err
+	}
+	if name != "" {
+		p.Put("name", name)
+	}
+	moved := b.Has("jump_server_id") || b.Has("address") || b.Has("port") || b.Has("protocol")
+	if moved && protocol == "daemon" {
+		return common.CannotChange("jump_server_id, address, port or protocol", "on a daemon")
+	}
+	after := before
+	if moved {
+		if after, err = jumpTargetFrom(b, before); err != nil {
+			return err
+		}
+		if _, err := m.checkJumpServer(ctx, c, after); err != nil {
+			return err
+		}
+		p.Put("jump_server_id", after.jumpServer)
+		p.Put("address", after.address)
+		p.Put("port", after.port)
+		p.Put("protocol", after.protocol)
+		// What the Policy held for it is, is the carrying Device's to say: one
+		// carried by another holds nothing yet.
+		if after.jumpServer != before.jumpServer {
+			p.Put("policy_hash", nil)
+		}
+	}
+	if len(p.Cols) == 0 {
+		return common.Empty(w)
+	}
+	err = data.DeviceConnectionUpdate(ctx, m.DB, id, p)
+	if err := common.Unique(err, "Connection name"); err != nil {
+		return err
+	}
+	m.Hub.Settle(ctx, deviceID, before.jumpServer, after.jumpServer)
+	return common.Empty(w)
 }

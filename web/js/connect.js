@@ -16,6 +16,9 @@ const GUEST_LINK=PATH_PARTS[1]==='guests'?{device:PATH_PARTS[2]||'',invite:PATH_
 const GUEST_TOKEN=GUEST_LINK?GUEST_LINK.token:'';
 const GUEST=GUEST_TOKEN?'':new URLSearchParams(location.search).get('guest')||'';
 const DEVICE_ID=GUEST_TOKEN?'':PATH_PARTS[2]||'';
+// The connection shown, /connect/<device>/<connection>: by default the
+// Device's daemon, or its first connection.
+let CONNECTION=GUEST_TOKEN?'':PATH_PARTS[3]||'';
 let DEVICE,POLICY=null,GROUP=null,BOOTED=false,FAULT='';
 // The account signed in, from readMe: chat and People tell its own from
 // everybody else's by it. A guest's is their invite, which the Device names
@@ -76,7 +79,7 @@ async function startGuest(){
   }else{
     try{
       const r=await guestRead();
-      DEVICE=asDevice(r.device);
+      DEVICE=onConnection(asDevice(r.device));
       POLICY=r.policy?asPolicy({...r.policy,id:'',name:''}):null;
       setInterval(reread,REREAD_EVERY);NEXT_READ=Date.now()+REREAD_EVERY;
       setInterval(()=>{const el=document.getElementById('retryin');if(el)el.textContent=retryWords()},1000);
@@ -96,7 +99,7 @@ async function start(){
     // The Device with its Policy, Group and Segment beside it.
     const one=await api(`/devices?`+qs({id:DEVICE_ID,resolve:true}));
     const row=(one.devices||[])[0];
-    DEVICE=row?asDevice(row):null;
+    DEVICE=row?onConnection(asDevice(row)):null;
     if(DEVICE){
       POLICY=row.policy?asPolicy(row.policy):null;
       GROUP=row.group?{id:row.group.id,name:row.group.name}:null;
@@ -130,7 +133,7 @@ async function reread(){
     const row=(r.devices||[])[0];
     if(!row||!DEVICE)return;
     const was=DEVICE.status;
-    DEVICE=asDevice(row);
+    DEVICE=onConnection(asDevice(row));
     if(was===DEVICE.status)return;
     const back=DEVICE.status==='online';
     // Back: the channel that could not open because it was offline opens again.
@@ -169,6 +172,151 @@ function declined(n){
   if(grp&&ackRefused('group',grp.id))return ['group',grp.id,grp.name];
   if(ackRefused('device',n.id))return ['device',n.id,n.name];
   return null;
+}
+
+// ---- the connections ----
+
+// The Device as the page shows it: as the connection shown, which is what the
+// channel opens on. A Web, SSH or RDP connection is a Jump Device's page,
+// login or desktop; the daemon is the Device's own Screen and Shell. Whether
+// it is online is that connection's.
+function onConnection(n){
+  const c=n.connections.find(x=>x.id===CONNECTION)||n.daemon||n.connections[0]||null;
+  if(!c)return n;
+  const jump=c.protocol!=='daemon';
+  return {...n,connection:c,status:c.status,protocol:jump?c.protocol:'',
+    address:jump?c.address:'',port:jump?c.port:'',jumpServer:jump?c.jumpServer:''};
+}
+
+// Another connection of the Device: the channel on this one closes, and one
+// opens on the next, as a page opened on it would.
+function connectTo(id){
+  if(!DEVICE||(DEVICE.connection&&DEVICE.connection.id===id))return;
+  CONNECTION=id;
+  showConnection(DEVICE);
+}
+// The Device n shown on the connection picked; when that is not the one
+// shown, the page moves to it.
+function showConnection(n){
+  const before=DEVICE&&DEVICE.connection?DEVICE.connection.id:'';
+  DEVICE=onConnection(n);
+  const now=DEVICE.connection?DEVICE.connection.id:'';
+  if(now===before)return render();
+  history.replaceState(null,'',`/connect/${encodeURIComponent(DEVICE_ID)}/${encodeURIComponent(now)}${location.search}`);
+  const link=LINK;
+  if(link){LINK=null;linkClose(link)}
+  clearTimeout(LINK_RETRY);LINK_RETRY=null;
+  screenOff(false);SCREEN_PAUSED=false;SCREEN_STOP='';
+  sessionReset();
+  RDP.form=false;RDP.ask=false;RDP.go=false;RDP.note='';
+  PEOPLE=[];LINK_STATE='';
+  if(['tools','screens','files','elevate','chat'].includes(CONNECT_OVERLAY))CONNECT_OVERLAY='';
+  render();
+}
+
+// A connection is added where the Device can be reached through a Jump
+// Server: a Jump Device, or a Device whose own Policy lets it be one. A Power
+// User's and up, as adding a Jump Device is.
+const mayEditConnections=()=>!GUEST&&!!DEVICE&&!DEVICE.sharedBy&&roleAt('power');
+const mayAddConnection=()=>mayEditConnections()&&(!DEVICE.daemon||DEVICE.jumpServerOn);
+
+// The connections at the foot of the rail, each one button: its mark, its
+// name and whether it answers. Pressing one shows it; double-clicking, or a
+// long press on a phone, opens its dialog.
+let CONN_PRESS=null;
+function connPressStart(id){clearTimeout(CONN_PRESS);CONN_PRESS=setTimeout(()=>{CONN_PRESS='held';connEdit(id)},600)}
+function connPressEnd(id){
+  const held=CONN_PRESS==='held';
+  clearTimeout(CONN_PRESS);CONN_PRESS=null;
+  if(!held)connectTo(id);
+}
+function connButtons(n){
+  if(!n.connections.length)return '';
+  const one=c=>`<button type="button" class="railbtn conn${n.connection&&n.connection.id===c.id?' on':''}"
+    aria-pressed="${n.connection&&n.connection.id===c.id}" title="${esc(c.protocol==='daemon'?c.name:`${c.name} · ${PROTOCOL_NAME[c.protocol]} · ${c.address}:${c.port}`)}"
+    onpointerdown="${call('connPressStart',c.id)}" onpointerup="${call('connPressEnd',c.id)}" onpointerleave="clearTimeout(CONN_PRESS);CONN_PRESS=null"
+    ondblclick="${mayEditConnections()?call('connEdit',c.id):''}" oncontextmenu="event.preventDefault()">
+    <i class="dot ${c.status==='online'?'ok':''}"></i>${connIcon(n,c)}<span>${esc(c.name)}</span></button>`;
+  return `<div class="railconns">${n.connections.map(one).join('')}${mayAddConnection()?`<button type="button" class="railbtn connadd extra"
+    aria-label="Add Connection" title="Add Connection" onclick="connAdd()">${I.plus}</button>`:''}</div>`;
+}
+
+// The Add Connection dialog, and a connection's own: Name, Jump Server,
+// IP or Hostname, and the protocol with its port beside it. A daemon's has its
+// name alone: the rest is what it says about itself. The Jump Server starts
+// as the one the Device already uses, or the Device itself where it is one.
+let CONN_EDIT=null,JUMP_SERVERS=null;
+async function jumpServersRead(){
+  try{JUMP_SERVERS=(await readAll('/devices','devices',{jump_server:true})).devices.map(r=>({id:r.id,name:r.name}))}
+  catch(e){JUMP_SERVERS=[]}
+  render();
+}
+function connAdd(){
+  const n=DEVICE;
+  const jumpServer=n.daemon?n.id:(n.connections.find(c=>c.jumpServer)||{}).jumpServer||'';
+  CONN_EDIT={id:'',name:'',jumpServer,address:'',protocol:'web',port:'',daemon:false};
+  if(!JUMP_SERVERS)jumpServersRead();
+  render();
+}
+function connEdit(id){
+  if(!mayEditConnections())return;
+  const c=DEVICE.connections.find(x=>x.id===id);
+  if(!c)return;
+  CONN_EDIT={id:c.id,name:c.name,jumpServer:c.jumpServer,address:c.address,protocol:c.protocol==='daemon'?'':c.protocol,
+    port:String(c.port||''),daemon:c.protocol==='daemon'};
+  if(!CONN_EDIT.daemon&&!JUMP_SERVERS)jumpServersRead();
+  render();
+}
+const connSet=(key,value)=>{if(CONN_EDIT)CONN_EDIT[key]=value};
+function connClose(){CONN_EDIT=null;render()}
+const connsPath=()=>`/devices/${encodeURIComponent(DEVICE_ID)}/connections`;
+async function connSave(){
+  const a=CONN_EDIT;
+  if(!a)return;
+  const body=a.daemon?{name:a.name}:{name:a.name||undefined,jump_server_id:a.jumpServer,address:a.address,protocol:a.protocol,port:Number(a.port)||undefined};
+  try{
+    const r=await api(a.id?`${connsPath()}/${encodeURIComponent(a.id)}`:connsPath(),{method:a.id?'PATCH':'POST',body});
+    CONN_EDIT=null;
+    if(r&&r.id)CONNECTION=r.id;
+    await connReread();
+  }catch(e){fail(e)}
+}
+async function connDelete(){
+  const a=CONN_EDIT;
+  if(!a||!a.id)return;
+  const last=DEVICE.connections.length===1;
+  try{await api(`${connsPath()}/${encodeURIComponent(a.id)}`,{method:'DELETE'})}
+  catch(e){return fail(e)}
+  CONN_EDIT=null;
+  if(last){location.href=consoleAt('devices');return}
+  if(CONNECTION===a.id)CONNECTION='';
+  await connReread();
+}
+// The Device read again after its connections changed, and shown on the
+// connection that is now picked.
+async function connReread(){
+  try{
+    const row=((await api(`/devices?`+qs({id:DEVICE_ID}))).devices||[])[0];
+    if(row)return showConnection(asDevice(row));
+  }catch(e){fail(e)}
+  render();
+}
+function connModal(a){
+  const typed=(key,attrs='')=>`<input id="conn_${key}" value="${esc(a[key])}" oninput="connSet('${key}',this.value)" ${attrs}>`;
+  const servers=JUMP_SERVERS?[...new Map([...JUMP_SERVERS,...(a.jumpServer&&!JUMP_SERVERS.some(s=>s.id===a.jumpServer)?[{id:a.jumpServer,name:a.jumpServer}]:[])].map(s=>[s.id,s])).values()]:null;
+  const body=a.daemon?panel(pickRow('Name',typed('name','required'))):panel(
+    pickRow('Name',typed('name',`placeholder="${esc(PROTOCOL_NAME[a.protocol]||'')}"`)),
+    pickRow('Jump Server',servers?`<select id="conn_jumpServer" onchange="connSet('jumpServer',this.value)">${pickOptions(servers,a.jumpServer)}</select>`:'<span class="spin"></span>'),
+    pickRow('IP or Hostname',typed('address','required spellcheck="false"')),
+    pickRow('Protocol',`<span class="row protoport"><select id="conn_protocol" onchange="connSet('protocol',this.value);render()">${pickOptions(Object.entries(PROTOCOL_NAME),a.protocol,PAIRS)}</select>${
+      typed('port',`class="port" type="number" min="1" max="65535" aria-label="Port" title="Port" placeholder="${PROTOCOL_PORT[a.protocol]}"`)}</span>`));
+  return `<dialog class="ask" oncancel="event.preventDefault();connClose()">
+    <form onsubmit="event.preventDefault();hold(this.querySelector('[type=submit]'),()=>connSave())">
+    <div class="mhead"><h2>${a.id?esc(a.name||'Connection'):'Add Connection'}</h2>${closeX('connClose()')}</div>
+    <div class="mbody">${body}</div>
+    <div class="mfoot">${a.id&&!a.daemon?btn('Delete','d','connDelete()'):''}<div class="right">${btn('Cancel','','connClose()')}
+      <button class="btn p" type="submit">${a.id?'Save':'Add'}</button></div></div>
+  </form></dialog>`;
 }
 
 // ---- the panels ----
@@ -250,8 +398,8 @@ function rail(n,pol){
   // A Jump Device has no software on it: nothing to talk in, move files with
   // or raise. A page or a remote desktop has the Screen's Tools and pop-out.
   // Who is on it is the faces in the top bar, and Details the i beside them.
-  if(n.protocol)return shownOnScreen(n)?`<nav class="accrail" aria-label="Panels">${item('tools','keys')}
-    ${pipShown()?pipButton('railbtn'):''}</nav>`:'';
+  if(n.protocol)return `<nav class="accrail" aria-label="Panels">${shownOnScreen(n)?item('tools','keys'):''}
+    ${shownOnScreen(n)&&pipShown()?pipButton('railbtn'):''}<span class="railgap"></span>${connButtons(n)}</nav>`;
   return `<nav class="accrail" aria-label="Panels">
     ${item('chat','chat',CHAT_UNREAD)}
     ${pol.files!=='off'?item('files','folder'):''}
@@ -264,6 +412,7 @@ function rail(n,pol){
     ${endable(n)?endButton('railbtn extra'):''}
     <button type="button" class="railbtn more${['tools','elevate','screens','more'].includes(CONNECT_OVERLAY)?' on':''}"
       onclick="connectPanel('more')">${I.more}<span>More</span></button>
+    ${connButtons(n)}
   </nav>`;
 }
 
@@ -273,7 +422,8 @@ function moreBody(){
   return `${row('tools','keys')}${elevateShown(DEVICE)?row('elevate','shield'):''}${SCREENS.length>1?row('screens','screen'):''}${
     pipShown()?pipButton('btn morebtn'):''}${
     installable(DEVICE)?installButton('btn morebtn'):''}${
-    endable(DEVICE)?endButton('btn morebtn'):''}`;
+    endable(DEVICE)?endButton('btn morebtn'):''}${
+    mayAddConnection()?`<button type="button" class="btn morebtn" onclick="connAdd()">${I.plus}Add Connection</button>`:''}`;
 }
 
 // Pop out: the screen in a window of its own that stays on top of other apps.
@@ -470,14 +620,17 @@ function metricsBody(){
 // What this Device is.
 function detailsBody(n,pol){
   const grp=R(n.group);
+  // The connection shown is changed from here, as by double-clicking it.
+  const edit=mayEditConnections()&&n.connection?`<div class="row">${btn('Edit '+esc(n.connection.name),'',call('connEdit',n.connection.id))}</div>`:'';
   if(n.protocol)return `<div class="rows">
+    ${fact('Connection',esc(n.connection.name))}
     ${fact('Status',n.status==='online'?'Online':'Offline')}
     ${fact('IP or Hostname',esc(n.address))}
     ${fact('Protocol',esc(n.protocol==='web'?'Web':n.protocol.toUpperCase()))}
     ${fact('Port',esc(String(n.port)))}
     ${GUEST?'':fact('Policy',esc(pol.name))}
     ${GUEST?'':fact('Group',grp?esc(grp.name):'<span class="m">—</span>')}
-  </div>`;
+  </div>${edit}`;
   return `<div class="rows">
     ${fact('Status',n.status==='online'?'Online':'Offline')}
     ${fact('OS',osi(n))}
@@ -490,7 +643,7 @@ function detailsBody(n,pol){
     ${GUEST?'':fact('Group',grp?esc(grp.name):'<span class="m">—</span>')}
     ${GUEST?'':fact('ViewScale Machine',esc(n.ver))}
   </div>
-  ${!mayDelete()?'':`<div class="row">${btn(deletes(n),'d','removeHere()')}</div>`}`;
+  ${edit}${!mayDelete()?'':`<div class="row">${btn(deletes(n),'d','removeHere()')}</div>`}`;
 }
 
 // The Devices dialog's Remove or End, from here: deleted, the Device is told
@@ -603,6 +756,7 @@ function render(){
   if(ASK)app.insertAdjacentHTML('beforeend',askModal(ASK));
   if(INSTALL&&!ASK)app.insertAdjacentHTML('beforeend',installModal(INSTALL));
   if(INVITING&&!ASK)app.insertAdjacentHTML('beforeend',inviteModal(INVITING));
+  if(CONN_EDIT&&!ASK)app.insertAdjacentHTML('beforeend',connModal(CONN_EDIT));
   app.querySelectorAll('dialog').forEach(d=>{if(!d.open)d.showModal()});
   copyable(app);
   paintBars(app);
@@ -1761,6 +1915,7 @@ async function channelAddress(deviceId){
   const at=GUEST?`/api/guests/${encodeURIComponent(GUEST)}/connect`:`/api/devices/${deviceId}/connect`;
   const url=new URL(at,location.href);
   url.protocol=url.protocol==='https:'?'wss:':'ws:';
+  if(DEVICE&&DEVICE.connection)url.searchParams.set('connection',DEVICE.connection.id);
   let viewer=null;
   if(SEALING){
     try{viewer=await newViewerKey();url.searchParams.set('viewerKey',viewer.pub)}catch(err){viewer=null}

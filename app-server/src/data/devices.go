@@ -44,7 +44,7 @@ func DeviceList(c *common.Caller, admin bool) common.ListOf {
 		(SELECT segments.name FROM segments WHERE segments.id=devices.segment_id) AS segment_name FROM `+common.DeviceFrom+") AS devices")
 	return common.ListOf{
 		Name: "devices", From: from.SQL, FromArgs: from.Args, Cols: strings.Join(cols, ","), Also: also,
-		Scope: scope, Sort: "name", Viewer: common.ViewerOf(c), Flags: []string{"session", "jump_server"},
+		Scope: scope, Sort: "name", Viewer: common.ViewerOf(c), Flags: []string{"session", "jump_server"}, Arrays: []string{"connections"},
 	}
 }
 
@@ -54,8 +54,8 @@ func DeviceList(c *common.Caller, admin bool) common.ListOf {
 // alone.
 func DeviceDeleteInactive(ctx context.Context, db *sql.DB, cutoff int64) error {
 	_, err := db.ExecContext(ctx, `DELETE FROM devices
-		WHERE installed=1 AND protocol IS NULL
-		AND COALESCE(offline_since,created_at)<? AND (online_since IS NULL OR online_since<COALESCE(offline_since,0))`, cutoff)
+		WHERE devices.id IN (SELECT device_connections.device_id FROM device_connections WHERE device_connections.protocol='daemon' AND device_connections.installed=1)
+		AND COALESCE(devices.offline_since,devices.created_at)<? AND (devices.online_since IS NULL OR devices.online_since<COALESCE(devices.offline_since,0))`, cutoff)
 	return err
 }
 
@@ -76,7 +76,8 @@ func DeviceDelete(ctx context.Context, db *sql.DB, id string) error {
 // DevicePersonalCount is how many live installed Devices userID owns: a
 // session or a Jump Device is not installed, and counts toward nothing.
 func DevicePersonalCount(ctx context.Context, db *sql.DB, userID string) (int64, error) {
-	return common.Count(ctx, db, "SELECT COUNT(*) FROM devices WHERE owner_id=? AND installed=1", userID)
+	return common.Count(ctx, db, `SELECT COUNT(*) FROM devices JOIN device_connections ON device_connections.device_id=devices.id
+		AND device_connections.protocol='daemon' AND device_connections.installed=1 WHERE devices.owner_id=?`, userID)
 }
 
 // ConnectOpened writes a client's channel opening in one transaction: its
@@ -138,15 +139,15 @@ func ConnectSettingsInstruction(ctx context.Context, db *sql.DB) (any, error) {
 
 // ConnectHoldClear clears the hold on the MCP session id.
 func ConnectHoldClear(ctx context.Context, db *sql.DB, id string) error {
-	_, err := db.ExecContext(ctx, "UPDATE mcp_sessions SET held_device_id=NULL,held_channel_id=NULL WHERE id=?", id)
+	_, err := db.ExecContext(ctx, "UPDATE mcp_sessions SET held_device_id=NULL,held_channel_id=NULL,held_connection_id=NULL WHERE id=?", id)
 	return err
 }
 
 // ConnectHold is the hold an agent's opening made. Channel is nil when no
 // channel opened.
 type ConnectHold struct {
-	WindowID, SessionID, DeviceID string
-	Channel                       any
+	WindowID, SessionID, DeviceID, Connection string
+	Channel                                   any
 }
 
 // ConnectAgentOpened writes an agent's opening in one transaction: its trail
@@ -168,8 +169,8 @@ func ConnectAgentOpened(ctx context.Context, db *sql.DB, call *common.Call, row 
 		}
 	}
 	if hold != nil {
-		if _, err := tx.ExecContext(ctx, "UPDATE mcp_sessions SET held_device_id=?,held_channel_id=?,last_used_at=? WHERE id=?",
-			hold.DeviceID, hold.Channel, now, hold.WindowID); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE mcp_sessions SET held_device_id=?,held_connection_id=?,held_channel_id=?,last_used_at=? WHERE id=?",
+			hold.DeviceID, hold.Connection, hold.Channel, now, hold.WindowID); err != nil {
 			return 0, err
 		}
 		if _, err := tx.ExecContext(ctx, "UPDATE sessions SET last_used_at=? WHERE id=?", now, hold.SessionID); err != nil {
@@ -281,18 +282,98 @@ func DeviceIsJumpServer(ctx context.Context, db *sql.DB, id string) (bool, error
 	return n > 0, err
 }
 
-// DeviceJumpDeviceNew is a Jump Device to write.
+// DeviceJumpDeviceNew is a Jump Device to write, with its first connection.
 type DeviceJumpDeviceNew struct {
-	ID, Name, JumpServer, Address, Protocol string
-	Port, CreatedAt                         int64
-	Segment, Policy                         any
+	ID, Name string
+	Segment, Policy any
+	CreatedAt       int64
+	First           DeviceConnectionNew
 }
 
-// DeviceJumpDeviceCreate writes a Jump Device: nothing on it reports, so what
-// the software would have said is left empty.
+// DeviceJumpDeviceCreate writes a Jump Device and its first connection
+// together: nothing on it reports, so it has no daemon.
 func DeviceJumpDeviceCreate(ctx context.Context, db *sql.DB, d DeviceJumpDeviceNew) error {
-	_, err := db.ExecContext(ctx, `INSERT INTO devices (id,name,hostname,os,arch,public_key,installed,run_as,jump_server_id,address,port,protocol,segment_id,policy_id,created_at)
-		VALUES (?,?,?,'other','','',0,'user',?,?,?,?,?,?,?)`,
-		d.ID, d.Name, d.Address, d.JumpServer, d.Address, d.Port, d.Protocol, d.Segment, d.Policy, d.CreatedAt)
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "INSERT INTO devices (id,name,segment_id,policy_id,created_at) VALUES (?,?,?,?,?)",
+		d.ID, d.Name, d.Segment, d.Policy, d.CreatedAt); err != nil {
+		return err
+	}
+	if err := deviceConnectionWrite(ctx, tx, d.First); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// DeviceConnectionNew is a Web, SSH or RDP connection to write.
+type DeviceConnectionNew struct {
+	ID, DeviceID, Name, Protocol, Address, JumpServer string
+	Port, CreatedAt                                   int64
+}
+
+// DeviceConnectionCreate writes a Web, SSH or RDP connection on a Device.
+func DeviceConnectionCreate(ctx context.Context, db *sql.DB, c DeviceConnectionNew) error {
+	return deviceConnectionWrite(ctx, db, c)
+}
+
+func deviceConnectionWrite(ctx context.Context, db common.Querier, c DeviceConnectionNew) error {
+	_, err := db.ExecContext(ctx, `INSERT INTO device_connections (id,device_id,name,protocol,address,port,jump_server_id,created_at)
+		VALUES (?,?,?,?,?,?,?,?)`, c.ID, c.DeviceID, c.Name, c.Protocol, c.Address, c.Port, c.JumpServer, c.CreatedAt)
 	return err
+}
+
+// DeviceConnectionOf is the connection id on the Device, or nil.
+func DeviceConnectionOf(ctx context.Context, db *sql.DB, deviceID, id string) (*common.Row, error) {
+	return common.One(ctx, db, `SELECT id,device_id,name,protocol,address,port,jump_server_id FROM device_connections
+		WHERE id=? AND device_id=?`, id, deviceID)
+}
+
+// DeviceConnectionUpdate writes p to the connection id. A connection carried
+// by another Jump Server than before holds no Policy until that one says.
+func DeviceConnectionUpdate(ctx context.Context, db *sql.DB, id string, p common.Patch) error {
+	_, err := db.ExecContext(ctx, "UPDATE device_connections SET "+p.Set()+" WHERE id=?", append(p.Args, id)...)
+	return err
+}
+
+// DeviceConnectionDelete deletes the connection id, and its Device with it
+// when that was the Device's last, together. It answers whether the Device
+// went.
+func DeviceConnectionDelete(ctx context.Context, db *sql.DB, deviceID, id string) (bool, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "DELETE FROM device_connections WHERE id=? AND device_id=?", id, deviceID); err != nil {
+		return false, err
+	}
+	left, err := common.Count(ctx, tx, "SELECT COUNT(*) FROM device_connections WHERE device_id=?", deviceID)
+	if err != nil {
+		return false, err
+	}
+	if left == 0 {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM devices WHERE id=?", deviceID); err != nil {
+			return false, err
+		}
+	} else if err := common.DevicesSeen(ctx, tx, "devices.id=?", deviceID); err != nil {
+		return false, err
+	}
+	return left == 0, tx.Commit()
+}
+
+// DeviceJumpServersOf are the Devices carrying the Device's connections.
+func DeviceJumpServersOf(ctx context.Context, db *sql.DB, deviceID string) ([]string, error) {
+	rows, err := common.Rows(ctx, db, "SELECT DISTINCT jump_server_id FROM device_connections WHERE device_id=? AND jump_server_id IS NOT NULL", deviceID)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, r := range rows {
+		id, _ := r.String("jump_server_id")
+		out = append(out, id)
+	}
+	return out, nil
 }

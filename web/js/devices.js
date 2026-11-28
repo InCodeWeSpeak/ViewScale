@@ -28,14 +28,10 @@ const segmentPicker=view=>{
 const deviceCols=view=>[sortTh(view,'name','Name'),
   sortTh(view,'policy_name','Policy'),
   sortTh(view,'group_name','Group'),
-  sortTh(view,'os','Type'),''];
+  'Connections',''];
 // What a Device is: its operating system, or a Jump Device and how it is
 // reached. Its line under the name is where it is, the same for either: the
 // hostname and address it reported, or a Jump Device's address and port.
-const PROTOCOL_NAME={ssh:'SSH',web:'Web',rdp:'RDP'};
-// The port each protocol answers on when none is given (common.Protocols).
-const PROTOCOL_PORT={ssh:22,web:443,rdp:3389};
-const typeName=n=>n.protocol?(PROTOCOL_NAME[n.protocol]||n.protocol)+' Jump Device':OS_NAME[n.os]||n.os;
 const whereLine=n=>n.protocol?`${esc(n.address)} · ${esc(String(n.port))}`:`${esc(n.host)} · ${esc(n.ip)}`;
 const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
     <td><div class="row">${dot(n)}${esc(n.name)}</div><span class="sub">${whereLine(n)}</span></td>
@@ -43,7 +39,7 @@ const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
       ?b(esc(n.policyName))
       :`<span class="b bad" title="Out of compliance: this Device is not running the Policy it was assigned.">${I.warn}${esc(n.policyName)}</span>`}</td>
     <td>${n.groupName?b(esc(n.groupName)):'<span class="m">—</span>'}</td>
-    <td><span title="${esc(typeName(n))}">${osIcon(n)}</span></td>
+    <td><div class="conns">${n.connections.map(c=>connChip(n,c)).join('')}</div></td>
     <td class="end pin"><a class="btn p" href="${connectUrl(n.id)}" onclick="event.stopPropagation()">Connect</a></td></tr>`;
 // The yellow table: what this person reaches for now rather than for good -- a
 // Device shared with them while its host is on, whatever Segment it is in, or
@@ -95,10 +91,10 @@ S.devices=()=>{
 // the Devices tab's own, as a row opens its Device there.
 S.personal=()=>listPage({view:'personal',total:TOTALS.personal,
   add:can.edit()&&{to:'devices/new',label:'Add a device'},
-  cols:[sortTh('personal','name','Name'),sortTh('personal','os','Type'),''],
+  cols:[sortTh('personal','name','Name'),'Connections',''],
   rows:PERSONAL.map(n=>`<tr class="link" onclick="${call('goTo','devices/'+n.id)}">
     <td><div class="row">${dot(n)}${esc(n.name)}</div><span class="sub">${whereLine(n)}</span></td>
-    <td><span title="${esc(typeName(n))}">${osIcon(n)}</span></td>
+    <td><div class="conns">${n.connections.map(c=>connChip(n,c)).join('')}</div></td>
     <td class="end pin"><a class="btn p" href="${connectUrl(n.id)}" onclick="event.stopPropagation()">Connect</a></td></tr>`)});
 
 // The Permanent Codes tab: the permanent codes. Each installs any number of
@@ -276,16 +272,15 @@ F.devices=id=>{
         fact('OS',osi(n)),
         fact('Account',acct(n)),
         fact('ViewScale Machine',esc(n.ver))])),
-    // Where it is on the network: the addresses it reported, or for an
-    // Jump Device the Device it is reached through and where it answers.
-    panel(...(n.protocol?[
-        fact('Jump Server',esc((N(n.jumpServer)||{}).name||'—')),
-        fact('IP or Hostname',esc(n.address)),
-        fact('Protocol',esc(PROTOCOL_NAME[n.protocol]||n.protocol)),
-        fact('Port',esc(String(n.port)))]:[
+    // Where it is on the network: the addresses its daemon reported, then
+    // each Web, SSH or RDP connection, where it answers. They are added and
+    // changed from the Connect page.
+    panel(...(n.daemon?[
         fact('Hostname',esc(n.host)),
         fact('Public IP',esc(n.ip)),
-        fact('Local IPs',n.localIps.length?esc(n.localIps.join(', ')):'<span class="m">—</span>')])),
+        fact('Local IPs',n.localIps.length?esc(n.localIps.join(', ')):'<span class="m">—</span>')]:[]),
+      ...n.connections.filter(c=>c.protocol!=='daemon').map(c=>
+        fact(esc(c.name),`${esc(PROTOCOL_NAME[c.protocol])} · ${esc(c.address)}:${esc(String(c.port))}`))),
     // Instructions are read before anything is done; notes are kept for
     // whoever comes next. Each tab has people's and agents' side by side.
     lazyView(DEVICE_SAID[n.id],said=>panel(
@@ -365,8 +360,8 @@ const jumpDeviceAdd=()=>{
       value="${esc(a.jumpServerQ)}" oninput="jumpServerSearch(this.value)">`),
     choices,
     pickRow('IP or Hostname',typed('address','required spellcheck="false"')),
-    pickRow('Protocol',`<select onchange="jumpDeviceSet('protocol',this.value);render()">${pickOptions(Object.entries(PROTOCOL_NAME),a.protocol,PAIRS)}</select>`),
-    pickRow('Port',typed('port',`type="number" min="1" max="65535" placeholder="Default (${PROTOCOL_PORT[a.protocol]})"`)),
+    pickRow('Protocol',`<span class="row protoport"><select onchange="jumpDeviceSet('protocol',this.value);render()">${pickOptions(Object.entries(PROTOCOL_NAME),a.protocol,PAIRS)}</select>${
+      typed('port',`class="port" type="number" min="1" max="65535" aria-label="Port" title="Port" placeholder="${PROTOCOL_PORT[a.protocol]}"`)}</span>`),
     pickRow('Policy',`<select onchange="jumpDeviceSet('policy',this.value)">${pickOptions(offered,a.policy)}</select>`))});
 };
 

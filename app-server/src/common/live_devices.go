@@ -38,7 +38,10 @@ type Hub struct {
 // Nothing is connected to a hub just made, so every Device reads offline from
 // now: a stop that wrote nothing for the sockets it held left them online.
 func New(db *sql.DB, log *slog.Logger) *Hub {
-	if _, err := db.Exec("UPDATE devices SET offline_since=? WHERE online_since>=COALESCE(offline_since,0)", time.Now().Unix()); err != nil {
+	if _, err := db.Exec("UPDATE device_connections SET offline_since=? WHERE online_since>=COALESCE(offline_since,0)", time.Now().Unix()); err != nil {
+		log.Error("Devices not marked offline", "err", err)
+	}
+	if err := DevicesSeen(context.Background(), db, "1"); err != nil {
 		log.Error("Devices not marked offline", "err", err)
 	}
 	return &Hub{db: db, log: log, devices: map[string]*Device{}}
@@ -788,7 +791,7 @@ func (h *Hub) Settle(ctx context.Context, deviceIDs ...string) {
 	go func() {
 		ids := deviceIDs
 		if len(ids) > 0 {
-			rows, err := Rows(ctx, h.db, "SELECT DISTINCT jump_server_id FROM devices WHERE id IN ("+Placeholders(len(ids))+") AND jump_server_id IS NOT NULL", Strings(ids)...)
+			rows, err := Rows(ctx, h.db, "SELECT DISTINCT jump_server_id FROM device_connections WHERE device_id IN ("+Placeholders(len(ids))+") AND jump_server_id IS NOT NULL", Strings(ids)...)
 			if err != nil {
 				h.log.Error("Jump Servers not read", "err", err)
 			}
@@ -1170,10 +1173,10 @@ func (h *Hub) ConnectDaemon(w http.ResponseWriter, r *http.Request, c Connect) e
 			}
 		}
 	}
-	res, err := h.db.ExecContext(ctx, `UPDATE devices SET installed=COALESCE(?,installed),run_as=COALESCE(?,run_as),
+	res, err := h.db.ExecContext(ctx, `UPDATE device_connections SET installed=COALESCE(?,installed),run_as=COALESCE(?,run_as),
 		vsmachine_version=COALESCE(?,vsmachine_version),os_version=COALESCE(?,os_version),
 		hostname=COALESCE(?,hostname),os=COALESCE(?,os),arch=COALESCE(?,arch),desktop=COALESCE(?,desktop),
-		online_since=?,public_ip=COALESCE(?,public_ip),local_ips=COALESCE(?,local_ips) WHERE id=?`,
+		online_since=?,public_ip=COALESCE(?,public_ip),local_ips=COALESCE(?,local_ips) WHERE device_id=? AND protocol='daemon'`,
 		installed, runAs, devicesCut(str(p["version"]), 40), devicesCut(str(p["os_version"]), 120), devicesCut(str(p["hostname"]), 120), orNil(osName),
 		devicesCut(str(p["arch"]), 40), desktop, time.Now().Unix(), orNil(c.IP), devicesCut(strings.Join(locals, ","), 400), c.DeviceID)
 	if err != nil {
@@ -1181,6 +1184,9 @@ func (h *Hub) ConnectDaemon(w http.ResponseWriter, r *http.Request, c Connect) e
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return NotFoundAs(http.StatusGone, "Device")
+	}
+	if err := DevicesSeen(ctx, h.db, "devices.id=?", c.DeviceID); err != nil {
+		return err
 	}
 
 	// Install from the Connect page lands here: the computer's own service
@@ -1363,7 +1369,11 @@ func (m *Device) closed(ctx context.Context, d *daemon) {
 	// Offline now, and so is every Jump Device it carries, which nothing else
 	// can reach.
 	now := time.Now().Unix()
-	if _, err := m.hub.db.ExecContext(ctx, "UPDATE devices SET offline_since=? WHERE id=? OR (jump_server_id=? AND online_since>=COALESCE(offline_since,0))", now, m.id, m.id); err != nil {
+	if _, err := m.hub.db.ExecContext(ctx, `UPDATE device_connections SET offline_since=?
+		WHERE (device_id=? AND protocol='daemon') OR (jump_server_id=? AND online_since>=COALESCE(offline_since,0))`, now, m.id, m.id); err != nil {
+		m.hub.log.Error("offline not written", "device", m.id, "err", err)
+	}
+	if err := DevicesSeen(ctx, m.hub.db, "devices.id=? OR devices.id IN (SELECT device_connections.device_id FROM device_connections WHERE device_connections.jump_server_id=?)", m.id, m.id); err != nil {
 		m.hub.log.Error("offline not written", "device", m.id, "err", err)
 	}
 	m.closeAll("Offline.")
@@ -1689,8 +1699,9 @@ func (m *Device) send(d *daemon, o Offer) {
 // updates was offered it already.
 func (m *Device) reported(ctx context.Context, d *daemon, holds string, accepts, offer bool) error {
 	var policyID, held, hash sql.NullString
-	err := m.hub.db.QueryRowContext(ctx, `SELECT devices.policy_id,devices.policy_hash,policies.hash FROM devices LEFT JOIN policies ON policies.id=devices.policy_id
-		WHERE devices.id=?`, m.id).Scan(&policyID, &held, &hash)
+	err := m.hub.db.QueryRowContext(ctx, `SELECT devices.policy_id,device_connections.policy_hash,policies.hash FROM devices
+		JOIN device_connections ON device_connections.device_id=devices.id AND device_connections.protocol='daemon'
+		LEFT JOIN policies ON policies.id=devices.policy_id WHERE devices.id=?`, m.id).Scan(&policyID, &held, &hash)
 	// A deleted Device has nothing written and nothing offered.
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
@@ -1699,7 +1710,7 @@ func (m *Device) reported(ctx context.Context, d *daemon, holds string, accepts,
 		return err
 	}
 	if holds != held.String || (holds == "") != !held.Valid {
-		if _, err := m.hub.db.ExecContext(ctx, "UPDATE devices SET policy_hash=? WHERE id=?", orNil(holds), m.id); err != nil {
+		if _, err := m.hub.db.ExecContext(ctx, "UPDATE device_connections SET policy_hash=? WHERE device_id=? AND protocol='daemon'", orNil(holds), m.id); err != nil {
 			return err
 		}
 	}

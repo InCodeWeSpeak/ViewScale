@@ -253,7 +253,8 @@ func MembersRemove(ctx context.Context, db *sql.DB, userID string) error {
 		sql  string
 		args []any
 	}{
-		{"DELETE FROM devices WHERE owner_id=? AND installed=0 AND protocol IS NULL", []any{userID}},
+		{`DELETE FROM devices WHERE devices.owner_id=? AND devices.id IN
+			(SELECT device_connections.device_id FROM device_connections WHERE device_connections.protocol='daemon' AND device_connections.installed=0)`, []any{userID}},
 		// Their personal Devices are reached by nobody else, so they go: each
 		// is told so once this commits, and takes itself off its computer.
 		{"DELETE FROM devices WHERE owner_id=? AND segment_id IS NULL", []any{userID}},

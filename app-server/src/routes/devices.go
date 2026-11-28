@@ -48,6 +48,8 @@ func (m *Devices) Register(handle common.Handle) {
 	})
 	handle("/api/devices/{device}", m.device)
 	handle("/api/devices/{device}/install", m.install)
+	handle("/api/devices/{device}/connections", m.connections)
+	handle("/api/devices/{device}/connections/{connection}", m.connection)
 }
 
 const (
@@ -218,8 +220,7 @@ func (m *Devices) change(w http.ResponseWriter, r *http.Request) error {
 	// is in no Segment and never moves into one. Any other Device moves
 	// between Segments the same way, and keeps its Policy when it does. Whose
 	// a Device is, is said at Install alone: owner_id is not taken here.
-	installed, _ := row.Get("installed")
-	if jumpDevice, _ := row.String("protocol"); installed == int64(0) && jumpDevice == "" && b.Has("segment_id") {
+	if session(row) && b.Has("segment_id") {
 		return common.Requires("segment_id on a session", "POST /api/devices/:id/install")
 	}
 	if segment, _ := row.String("segment_id"); segment == "" && b.Has("segment_id") {
@@ -245,24 +246,48 @@ func (m *Devices) change(w http.ResponseWriter, r *http.Request) error {
 		}
 		p.Put("segment_id", *v)
 	}
-	if b.Has("jump_server_id") || b.Has("address") || b.Has("port") || b.Has("protocol") {
-		if err := m.changeJumpDevice(ctx, c, row, b, &p); err != nil {
-			return err
-		}
-	}
 	if len(p.Cols) == 0 {
 		return common.Empty(w)
 	}
-	// A name is unique among the live Devices. A new Policy is offered to
-	// the Device now, a new Segment reaches who is on it, and what carries
-	// a Jump Device, before the change and after, hears of it.
+	// A name is unique among the Devices. A new Policy is offered to the
+	// Device now, a new Segment reaches who is on it, and what carries its
+	// connections hears of it.
 	err = data.DeviceUpdate(ctx, m.DB, id, p)
 	if err := common.Unique(err, "Device name"); err != nil {
 		return err
 	}
-	jumpServer, _ := row.String("jump_server_id")
-	m.Hub.Settle(ctx, id, jumpServer)
+	m.Hub.Settle(ctx, id)
 	return common.Empty(w)
+}
+
+// connectionsOf are the Device's connections, as row answers them.
+func connectionsOf(row *common.Row) []map[string]any {
+	v, _ := row.Get("connections")
+	list, _ := v.([]any)
+	var out []map[string]any
+	for _, x := range list {
+		if c, ok := x.(map[string]any); ok {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// daemonOf is the Device's daemon connection, or nil for a Jump Device.
+func daemonOf(row *common.Row) map[string]any {
+	for _, c := range connectionsOf(row) {
+		if c["protocol"] == "daemon" {
+			return c
+		}
+	}
+	return nil
+}
+
+// session is whether the Device is a temporary session: a daemon not
+// installed.
+func session(row *common.Row) bool {
+	installed, _ := row.Get("installed")
+	return daemonOf(row) != nil && installed == int64(0)
 }
 
 // personalFull is the refusal of one more Device of a member's own, with the
@@ -287,11 +312,14 @@ func (m *Devices) delete(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	id, _ := row.String("id")
+	carriers, err := data.DeviceJumpServersOf(ctx, m.DB, id)
+	if err != nil {
+		return err
+	}
 	if err := data.DeviceDelete(ctx, m.DB, id); err != nil {
 		return err
 	}
-	jumpServer, _ := row.String("jump_server_id")
-	m.Hub.Settle(ctx, id, jumpServer)
+	m.Hub.Settle(ctx, append([]string{id}, carriers...)...)
 	return common.Empty(w)
 }
 
@@ -320,7 +348,7 @@ func (m *Devices) install(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if v, _ := row.Get("installed"); v == int64(1) {
+	if !session(row) {
 		return common.InState("Device", "already installed")
 	}
 	if !Online(row) {
@@ -462,7 +490,7 @@ func channelAsked(r *http.Request) (string, error) {
 	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 		return "", common.ErrUpgrade
 	}
-	if err := common.Known(r.URL, "viewerKey"); err != nil {
+	if err := common.Known(r.URL, "viewerKey", "connection"); err != nil {
 		return "", err
 	}
 	viewerKey := r.URL.Query().Get("viewerKey")
@@ -473,13 +501,53 @@ func channelAsked(r *http.Request) (string, error) {
 	return viewerKey, nil
 }
 
+// carrier is where a channel to the Device's connection named opens: the
+// Device itself for its daemon, or the Jump Server carrying a Web, SSH or
+// RDP connection, with that connection's id, which the Jump Server holds it
+// under. Naming none is the daemon, or the Device's first connection.
+// online is whether that connection is reachable now.
+func carrier(m *common.Row, named string) (on, jumpDevice, picked string, online bool, err error) {
+	var conn map[string]any
+	for _, c := range connectionsOf(m) {
+		id, _ := c["id"].(string)
+		name, _ := c["name"].(string)
+		if id == named || (named != "" && name == named && conn == nil) || (named == "" && conn == nil) {
+			conn = c
+		}
+	}
+	if conn == nil {
+		return "", "", "", false, common.NotFound("Connection")
+	}
+	picked, _ = conn["id"].(string)
+	online = connectionOnline(conn)
+	if conn["protocol"] == "daemon" {
+		on, _ = m.String("id")
+		return on, "", picked, online, nil
+	}
+	on, _ = conn["jump_server_id"].(string)
+	return on, picked, picked, online, nil
+}
+
+// connectionOnline is whether a connection, as a Device's row answers it, is
+// reachable now.
+func connectionOnline(conn map[string]any) bool {
+	at := func(key string) sql.NullInt64 {
+		f, ok := conn[key].(float64)
+		return sql.NullInt64{Int64: int64(f), Valid: ok}
+	}
+	return common.Online(at("online_since"), at("offline_since"))
+}
+
 // open is the channel to Device m, read as err says, for a client who says
-// who is on it. An offline Device is refused. The opening, or its refusal, is
-// written either way.
+// who is on it, on the connection the request names (carrier). An offline
+// connection is refused. The opening, or its refusal, is written either way.
 func (c *Connect) open(w http.ResponseWriter, r *http.Request, m *common.Row, err error, client, viewerKey string, who func(*common.Open)) error {
 	ctx := r.Context()
+	var on, jumpDevice string
 	if err == nil {
-		if !Online(m) {
+		var online bool
+		on, jumpDevice, _, online, err = carrier(m, r.URL.Query().Get("connection"))
+		if err == nil && !online {
 			err = common.ErrOffline
 		}
 	}
@@ -499,12 +567,10 @@ func (c *Connect) open(w http.ResponseWriter, r *http.Request, m *common.Row, er
 	// Who is on it travels with it, and everybody on the Device sees who
 	// else is.
 	who(&open)
-	// A Jump Device has nothing of its own to open a channel on: the Device
-	// carrying it opens one, and holds it to this Device's Policy.
-	on := id
-	if jumpServer, _ := m.String("jump_server_id"); jumpServer != "" {
-		on, open.JumpDevice = jumpServer, id
-	}
+	// A Web, SSH or RDP connection has nothing of its own to open a channel
+	// on: the Device carrying it opens one, and holds it to this Device's
+	// Policy.
+	open.JumpDevice = jumpDevice
 	err = c.Hub.ViewerOn(on, w, r, open, func() { c.written(ctx, id, client, http.StatusSwitchingProtocols) })
 	if err != nil {
 		c.written(ctx, id, client, statusOf(err))
@@ -546,6 +612,8 @@ const HoldLife = 3600
 type Window struct {
 	ID, SessionID string
 	HeldDevice    sql.NullString
+	// HeldConnection is the connection of the held Device its channel is on.
+	HeldConnection sql.NullString
 	// HeldChannel is the window's channel to the Device it holds, kept open
 	// on the Device while the hold lasts.
 	HeldChannel sql.NullString
@@ -652,7 +720,7 @@ func (c *Connect) CloseHeld(w *Window) {
 // LetHoldGo clears the window's hold, on its row and as read.
 func (c *Connect) LetHoldGo(ctx context.Context, w *Window) error {
 	err := data.ConnectHoldClear(ctx, c.DB, w.ID)
-	w.HeldDevice, w.HeldChannel = sql.NullString{}, sql.NullString{}
+	w.HeldDevice, w.HeldChannel, w.HeldConnection = sql.NullString{}, sql.NullString{}, sql.NullString{}
 	return err
 }
 
@@ -662,7 +730,7 @@ func (c *Connect) LetHoldGo(ctx context.Context, w *Window) error {
 // Device, without a channel: a record change needs the hold and not the
 // Device, and a call that needs the Device is refused until the agent
 // connects again. It answers the Device it holds.
-func (c *Connect) Agent(ctx context.Context, caller *common.Caller, w *Window, device string) (*common.Row, error) {
+func (c *Connect) Agent(ctx context.Context, caller *common.Caller, w *Window, device, connection string) (*common.Row, error) {
 	call := common.From(ctx)
 	// The row below is this request's, so nothing else writes one for it.
 	call.Unrecorded = true
@@ -670,7 +738,7 @@ func (c *Connect) Agent(ctx context.Context, caller *common.Caller, w *Window, d
 		return nil, common.ErrSignIn
 	}
 	h := hold{status: http.StatusInternalServerError}
-	m, err := c.opened(ctx, caller, w, device, &h)
+	m, err := c.opened(ctx, caller, w, device, connection, &h)
 	if err != nil {
 		h.status = statusOf(err)
 	}
@@ -684,14 +752,14 @@ func (c *Connect) Agent(ctx context.Context, caller *common.Caller, w *Window, d
 
 // hold is how far an agent's opening got, for its one write.
 type hold struct {
-	deviceID string
+	deviceID, connection string
 	// agreed is that a hold is to be written, with channel.
 	agreed  bool
 	channel string
 	status  int
 }
 
-func (c *Connect) opened(ctx context.Context, caller *common.Caller, w *Window, device string, h *hold) (*common.Row, error) {
+func (c *Connect) opened(ctx context.Context, caller *common.Caller, w *Window, device, connection string, h *hold) (*common.Row, error) {
 	m, err := caller.DeviceNamed(ctx, c.DB, device)
 	if err != nil {
 		return nil, err
@@ -712,7 +780,12 @@ func (c *Connect) opened(ctx context.Context, caller *common.Caller, w *Window, 
 	}
 	h.agreed = true
 	c.CloseHeld(w)
-	if !Online(m) {
+	on, jumpDevice, picked, online, err := carrier(m, connection)
+	if err != nil {
+		return m, err
+	}
+	h.connection = picked
+	if !online {
 		h.status = http.StatusConflict
 		return m, nil
 	}
@@ -725,12 +798,10 @@ func (c *Connect) opened(ctx context.Context, caller *common.Caller, w *Window, 
 	open := common.Open{
 		Channel: channel, Audience: "agent", Client: "agent", UserID: caller.UserID, Session: caller.Session.ID, Who: who, Email: call.ActorEmail,
 	}
-	// A Jump Device's channel is opened by the Device carrying it, as a
-	// person's is, and held to the Jump Device's own Policy there.
-	on := h.deviceID
-	if jumpServer, _ := m.String("jump_server_id"); jumpServer != "" {
-		on, open.JumpDevice = jumpServer, h.deviceID
-	}
+	// A Web, SSH or RDP connection's channel is opened by the Device
+	// carrying it, as a person's is, and held to the Device's own Policy
+	// there.
+	open.JumpDevice = jumpDevice
 	// The app server is the agent's end of the channel: a refusal at the Device
 	// is this call's refusal.
 	if err := c.Hub.OpenAgent(ctx, on, open); err != nil {
@@ -757,7 +828,7 @@ func (c *Connect) writtenAgent(ctx context.Context, caller *common.Caller, w *Wi
 		if h.channel != "" {
 			channel = h.channel
 		}
-		agreed = &data.ConnectHold{WindowID: w.ID, SessionID: caller.Session.ID, DeviceID: h.deviceID, Channel: channel}
+		agreed = &data.ConnectHold{WindowID: w.ID, SessionID: caller.Session.ID, DeviceID: h.deviceID, Connection: h.connection, Channel: channel}
 	}
 	now, err := data.ConnectAgentOpened(ctx, c.DB, common.From(ctx), row, h.status == http.StatusSwitchingProtocols, agreed)
 	if err != nil {
@@ -765,6 +836,7 @@ func (c *Connect) writtenAgent(ctx context.Context, caller *common.Caller, w *Wi
 	}
 	if h.agreed {
 		w.HeldDevice = sql.NullString{String: h.deviceID, Valid: true}
+		w.HeldConnection = sql.NullString{String: h.connection, Valid: h.connection != ""}
 		w.HeldChannel = sql.NullString{String: h.channel, Valid: h.channel != ""}
 		w.LastUsedAt = now
 	}
