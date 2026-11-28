@@ -226,12 +226,6 @@ function screenToggle(){
   render();
 }
 
-function fullScreen(){
-  const el=document.documentElement;
-  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
-  else if(el.requestFullscreen)el.requestFullscreen().catch(()=>{});
-}
-
 const PANELS={
   chat:'Chat',files:'Files',people:'People',tools:'Tools',elevate:'Elevate',
   screens:'Screens',details:'Details',more:'More',
@@ -583,7 +577,6 @@ function page(n){
         aria-label="${state==='live'?'Pause':'Play'}"
         onclick="screenToggle()">${state==='connecting'?'<span class="spin"></span>'
           :state==='live'?I.pause:I.play}</button>`:''}
-      <button type="button" class="btn icon fs" aria-label="Full screen" onclick="fullScreen()">${I.expand}</button>
     </header>
     <div class="accmain">
       ${wall?'':rail(n,pol)}

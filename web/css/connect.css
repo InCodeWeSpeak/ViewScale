@@ -112,7 +112,6 @@
    and below this there is not room for both next to a picture worth seeing. */
 @media(max-width:760px){
   .acctop{gap:var(--s2);padding:0 var(--s3);padding-top:env(safe-area-inset-top,0px)}
-  .accname .b,.acctop .fs{display:none}
   .acctop #ctrlbtn span{display:none}
   .accmain{flex-direction:column}
   .accscreen{order:1}
