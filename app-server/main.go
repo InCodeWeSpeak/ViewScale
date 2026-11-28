@@ -32,6 +32,11 @@ func main() {
 		}
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	// Its log goes to whatever reads stderr, conmon under Podman. If that reader
+	// dies, Go ends a program on its next write to stderr unless SIGPIPE is
+	// handled: one log line would take the server down without a word. Ignored,
+	// the write fails and the server keeps serving.
+	signal.Ignore(syscall.SIGPIPE)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	// A second signal ends it at once.
 	context.AfterFunc(ctx, stop)
