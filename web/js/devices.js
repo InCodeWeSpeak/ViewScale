@@ -348,17 +348,17 @@ const jumpDeviceAdd=()=>{
   const offered=assignablePolicies();
   if(!offered.some(x=>x.id===a.policy))a.policy=offered.length?offered[0].id:'';
   const typed=(key,attrs='')=>`<input value="${esc(a[key])}" oninput="jumpDeviceSet('${key}',this.value)" ${attrs}>`;
-  // What the search found, until one is chosen: then its name is in the box.
+  // What the search found, until one is chosen, as a list dropped under the
+  // box: then its name is in the box and the list goes.
   const q=a.jumpServerQ.trim(),found=q&&JUMP_SERVER_FOUND&&JUMP_SERVER_FOUND.q===q?JUMP_SERVER_FOUND.rows:null;
-  const choices=q&&!a.jumpServer?(found?found.map(n=>`<label class="check"><input type="radio" name="jumpServer"
-      onchange="jumpServerChosen(${literal(n.id)})"><span>${esc(n.name)}</span></label>`).join('')
-      ||'<div class="r"><span class="m">None found.</span></div>':''):'';
+  const choices=q&&!a.jumpServer&&found?`<div class="suggest" role="listbox">${found.map(n=>`<button type="button" role="option"
+      onmousedown="event.preventDefault()" onclick="jumpServerChosen(${literal(n.id)})">${esc(n.name)}</button>`).join('')
+      ||'<span class="m">None found.</span>'}</div>`:'';
   return modal({title:'Add Jump Device',size:'medium',save:'Add',onsave:'saveJumpDevice()',close:'closeJumpDevice()',
     danger:`<a class="link" href="#" onclick="event.preventDefault();addType('installed')">Back to Installed Devices</a>`,body:panel(
     pickRow('Name',typed('name','required')),
-    pickRow('Jump Server',`<input id="jumpServerQuery" autocomplete="off" spellcheck="false" placeholder="Search…"
-      value="${esc(a.jumpServerQ)}" oninput="jumpServerSearch(this.value)">`),
-    choices,
+    pickRow('Jump Server',`<span class="suggestbox"><input id="jumpServerQuery" autocomplete="off" spellcheck="false" placeholder="Search…"
+      value="${esc(a.jumpServerQ)}" oninput="jumpServerSearch(this.value)">${choices}</span>`),
     pickRow('IP or Hostname',typed('address','required spellcheck="false"')),
     pickRow('Protocol',`<span class="row protoport"><select onchange="jumpDeviceSet('protocol',this.value);render()">${pickOptions(Object.entries(PROTOCOL_NAME),a.protocol,PAIRS)}</select>${
       typed('port',`class="port" type="number" min="1" max="65535" aria-label="Port" title="Port" placeholder="${PROTOCOL_PORT[a.protocol]}"`)}</span>`),
