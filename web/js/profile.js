@@ -73,8 +73,10 @@ function twoFactorCard(){
     pickRow('Authenticator Code',`<input id="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000"
       onkeydown="if(event.key==='Enter'){event.preventDefault();confirmTotp()}">`),
     right(btn('Set Up','p','confirmTotp()')));
-  return namedPanel('2FA',fact('Authenticator App',me.totp?'Set up.':'Not set up.'),
-    right(me.totp?btn('Reset','','removeTotp()'):btn('Set Up','p','addTotp()')));
+  // The row's own button says the state: Reset when it is set up, Set Up when
+  // it is not, as the member dialog's Sign-in row does.
+  return namedPanel('2FA',pickRow('Authenticator App',
+    `<span>${me.totp?btn('Reset','','removeTotp()'):btn('Set Up','p','addTotp()')}</span>`));
 }
 
 // What the app server says of this account, read again and drawn.
