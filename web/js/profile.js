@@ -14,14 +14,17 @@ function profileModal(){
   // account: the name is shown, and there is no password or 2FA here.
   const held=WAYS_IN.find(w=>w[0]===me.via&&w[0]!=='password');
   const mine=!held;
-  // A name is an Admin's to change, their own included.
+  // A name is an Admin's to change, their own included: below Admin it is
+  // shown, not offered as a field.
   const naming=can.admin();
-  const off=naming?'':'disabled';
+  const nameRows=naming?[
+      pickRow('First Name',`<input id="myFirstName" value="${esc(me.first_name||'')}">`),
+      pickRow('Last Name',`<input id="myLastName" value="${esc(me.last_name||'')}">`)]
+    :[fact('Name',esc(personName(me))||'<span class="m">—</span>')];
   const body=[
     panel(
       fact('Email',esc(me.email||named.email||'—')),
-      pickRow('First Name',`<input id="myFirstName" value="${esc(me.first_name||'')}" ${off}>`),
-      pickRow('Last Name',`<input id="myLastName" value="${esc(me.last_name||'')}" ${off}>`),
+      ...nameRows,
       ...(mine?[]:[`<div class="r"><span class="m">Managed by ${esc(held[1])}.</span></div>`]))
     +(mine?namedPanel('Password',
         pickRow('Current Password','<input id="myPassword" type="password" autocomplete="current-password">'),
@@ -98,15 +101,15 @@ function removeTotp(){
 // A name is what is shown beside an email, an Admin's to change, their own
 // included. A name is optional: blank is no name, and the address stands in.
 async function saveMyName(){
-  const first_name=val('myFirstName'),last_name=val('myLastName');
+  const me=ME_USER||{};
+  const renamed=can.admin()&&(val('myFirstName')!==(me.first_name||'')||val('myLastName')!==(me.last_name||''));
+  const first_name=renamed?val('myFirstName'):me.first_name||'',last_name=renamed?val('myLastName'):me.last_name||'';
   const password=val('myNewPassword');
   // Typed twice so a typo is not the new password; the server never sees the
   // second copy.
   if(password!==val('myConfirmPassword')){fail(new Error('Passwords do not match.'));return}
   try{
     // One change a call: the name, then the password if one was typed.
-    const me=ME_USER||{};
-    const renamed=can.admin()&&(first_name!==(me.first_name||'')||last_name!==(me.last_name||''));
     if(renamed)await api('/members/me',{method:'PATCH',body:{first_name,last_name}});
     if(password)await api('/members/me',{method:'PATCH',body:{password,current_password:val('myPassword')}});
     if(ME_USER)Object.assign(ME_USER,{first_name,last_name});
