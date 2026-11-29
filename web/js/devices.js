@@ -334,12 +334,12 @@ function jumpServerSearch(value){
     render();
   },250);
 }
-// Choosing one starts the Jump Device on its Policy, where that is one to give.
+// Choosing one puts its name in the box. The Policy is above it and already
+// chosen, so it is left as it is.
 function jumpServerChosen(id){
   const a=JUMP_DEVICE;if(!a||!JUMP_SERVER_FOUND)return;
   const n=JUMP_SERVER_FOUND.rows.find(x=>x.id===id);if(!n)return;
   a.jumpServer=n.id;a.jumpServerName=n.name;a.jumpServerQ=n.name;JUMP_SERVER_FOUND=null;
-  if(assignablePolicies().some(x=>x.id===n.policy))a.policy=n.policy;
   render();
 }
 const jumpDeviceAdd=()=>{
@@ -357,12 +357,12 @@ const jumpDeviceAdd=()=>{
   return modal({title:'Add Jump Device',size:'medium',save:'Add',onsave:'saveJumpDevice()',close:'closeJumpDevice()',
     danger:`<a class="link" href="#" onclick="event.preventDefault();addType('installed')">Back to Installed Devices</a>`,body:panel(
     pickRow('Name',typed('name','required')),
-    pickRow('Jump Server',`<span class="suggestbox"><input id="jumpServerQuery" autocomplete="off" spellcheck="false" placeholder="Search…"
-      value="${esc(a.jumpServerQ)}" oninput="jumpServerSearch(this.value)">${choices}</span>`),
     pickRow('IP or Hostname',typed('address','required spellcheck="false"')),
     pickRow('Protocol',`<span class="row protoport"><select onchange="jumpDeviceSet('protocol',this.value);render()">${pickOptions(Object.entries(PROTOCOL_NAME),a.protocol,PAIRS)}</select>${
       typed('port',`class="port" type="number" min="1" max="65535" aria-label="Port" title="Port" placeholder="${PROTOCOL_PORT[a.protocol]}"`)}</span>`),
-    pickRow('Policy',`<select onchange="jumpDeviceSet('policy',this.value)">${pickOptions(offered,a.policy)}</select>`))});
+    pickRow('Policy',`<select onchange="jumpDeviceSet('policy',this.value)">${pickOptions(offered,a.policy)}</select>`),
+    pickRow('Jump Server',`<span class="suggestbox"><input id="jumpServerQuery" autocomplete="off" spellcheck="false" placeholder="Search…"
+      value="${esc(a.jumpServerQ)}" oninput="jumpServerSearch(this.value)">${choices}</span>`)))});
 };
 
 async function saveJumpDevice(){
