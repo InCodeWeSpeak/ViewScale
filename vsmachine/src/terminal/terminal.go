@@ -51,13 +51,20 @@ const shellHub = ""
 // hub is the shared session for key: this Device's shell, or a Jump Device's.
 // Every session is kept with nobody on it, as a computer left signed in is:
 // the shell, an SSH login, a Web page and an RDP desktop stay as they were
-// left, shared by whoever comes next, until Clear session or the far end ends them.
+// left, shared by whoever comes next, until Clear session or the far end ends
+// them. A Web page's browser alone ends sooner, its profile kept.
 func (t *Terminal) hub(key string, protocol string) *Hub {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	h := t.hubs[key]
 	if h == nil {
 		h = &Hub{Pictures: wire.OnScreen(protocol)}
+		// A Web page's browser is hundreds of megabytes, so it ends after
+		// wire.AloneEnds with nobody on its page, keeping its profile: the
+		// next to open it starts a browser on the same sign-ins.
+		if protocol == "web" {
+			h.Alone = wire.AloneEnds
+		}
 		t.hubs[key] = h
 	}
 	return h
@@ -74,6 +81,15 @@ func (t *Terminal) Forget(id string) {
 		h.Close(wire.ErrDisconnected)
 	}
 	os.RemoveAll(t.jumpDevices.Browser(id))
+}
+
+// clearBrowser deletes a Web Jump Device's profile once its browser, just
+// ended, has let go of it: the browser is killed, not waited for, so what it
+// still writes as it dies is deleted again.
+func (t *Terminal) clearBrowser(id string) {
+	dir := t.jumpDevices.Browser(id)
+	jumpdevice.EndLeftovers(dir)
+	os.RemoveAll(dir)
 }
 
 // Line is one channel's place on a session: the session it is on, and
@@ -286,8 +302,8 @@ var ErrCleared = wire.InState(wire.CodeCleared, "Session", "cleared")
 
 // Clear is Clear session: the session ends for everybody on it, and what it
 // kept goes with it. A shell starts over, an SSH login signs out, a remote
-// desktop's connection closes, and a page's browser ends, its profile deleted
-// as the next one starts (openWeb), so the next to open it starts clean. The
+// desktop's connection closes, and a page's browser ends and its profile is
+// deleted, so the next to open it starts clean. The
 // Device's Shell is cleared from a channel on it; a Jump Device's from any
 // channel its Policy lets open it, so a page that will not draw can still be
 // cleared.
@@ -304,6 +320,9 @@ func (l *Line) Clear() (any, error) {
 		return nil, wire.RefusedBy(wire.InState("not_connected", "Session", "not open"))
 	}
 	h.Close(ErrCleared)
+	if r != nil && r.Protocol == "web" {
+		l.t.clearBrowser(r.ID)
+	}
 	audit.Line(l.client.Who(), onJumpDevice(r)+"Session cleared.")
 	return nil, nil
 }

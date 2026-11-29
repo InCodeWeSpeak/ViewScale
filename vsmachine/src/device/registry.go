@@ -188,12 +188,11 @@ func (d *Daemon) enforceCaps() {
 
 // ---- a temporary session alone ----
 
-// aloneEnds is how long a temporary session waits with nobody connected
-// before it ends itself: from when it joins, and again from whenever its last
-// channel closes, so a viewer who never comes and one who left and did not
-// come back end it the same way. A channel opening, a person's or an agent's,
-// stops the wait. An install waits for good.
-const aloneEnds = 10 * time.Minute
+// A temporary session waits wire.AloneEnds with nobody connected before it
+// ends itself: from when it joins, and again from whenever its last channel
+// closes, so a viewer who never comes and one who left and did not come back
+// end it the same way. A channel opening, a person's or an agent's, stops the
+// wait. An install waits for good.
 
 // aloneSince starts the wait again, with the registry's lock held. Nothing
 // waits on an install, nor on a daemon that is not serving.
@@ -203,7 +202,7 @@ func (d *Daemon) aloneSince() {
 		return
 	}
 	turn := d.reg.aloneTurn
-	d.reg.alone = time.AfterFunc(aloneEnds, func() { d.aloneTooLong(turn) })
+	d.reg.alone = time.AfterFunc(wire.AloneEnds, func() { d.aloneTooLong(turn) })
 }
 
 // notAlone stops the wait, with the registry's lock held: somebody connected.

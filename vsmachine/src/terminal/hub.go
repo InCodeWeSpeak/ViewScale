@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
@@ -51,6 +52,9 @@ type Hub struct {
 	// Pictures is a page: what it shows is whole pictures, and a viewer joining
 	// needs only the last one. Otherwise it is a terminal's bytes.
 	Pictures bool
+	// Alone is how long the session runs with nobody on it before it ends
+	// itself, zero for never.
+	Alone time.Duration
 
 	starting sync.Mutex
 	mu       sync.Mutex
@@ -62,6 +66,10 @@ type Hub struct {
 	// partial is the start of a character the output has not finished yet.
 	screen  vt10x.Terminal
 	partial []byte
+	// alone is the wait for somebody to join, while the session runs with
+	// nobody on it; aloneTurn tells a wait stopped since from the live one.
+	alone     *time.Timer
+	aloneTurn uint64
 }
 
 type viewer struct {
@@ -92,6 +100,7 @@ func (h *Hub) Join(id string, send func([]byte) error, ended func(error), start 
 		h.viewers = map[string]viewer{}
 	}
 	h.viewers[id] = viewer{send: send, ended: ended}
+	h.notAlone()
 	if len(h.replay) > 0 {
 		send(append([]byte(nil), h.replay...))
 	}
@@ -121,8 +130,40 @@ func (h *Hub) ensure(start Start) error {
 	h.mu.Lock()
 	made, h.session = session, session
 	h.fit()
+	if len(h.viewers) == 0 {
+		h.aloneSince()
+	}
 	h.mu.Unlock()
 	return nil
+}
+
+// aloneSince starts the wait for somebody to join, with h.mu held: run out,
+// the session ends, as if the far end had ended it, and the next to join
+// starts another.
+func (h *Hub) aloneSince() {
+	h.notAlone()
+	if h.Alone <= 0 || h.session == nil {
+		return
+	}
+	turn, session := h.aloneTurn, h.session
+	h.alone = time.AfterFunc(h.Alone, func() {
+		h.mu.Lock()
+		if turn != h.aloneTurn || h.session != session || len(h.viewers) > 0 {
+			h.mu.Unlock()
+			return
+		}
+		h.mu.Unlock()
+		h.Close(wire.ErrDisconnected)
+	})
+}
+
+// notAlone stops the wait, with h.mu held.
+func (h *Hub) notAlone() {
+	h.aloneTurn++
+	if h.alone != nil {
+		h.alone.Stop()
+		h.alone = nil
+	}
 }
 
 // fit sizes the screen to the session's, with h.mu held.
@@ -181,6 +222,9 @@ func (h *Hub) shown(made *Session) func([]byte) {
 				dropped = append(dropped, v)
 			}
 		}
+		if len(dropped) > 0 && len(h.viewers) == 0 {
+			h.aloneSince()
+		}
 		h.mu.Unlock()
 		for _, v := range dropped {
 			v.ended(wire.ErrDisconnected)
@@ -198,6 +242,7 @@ func (h *Hub) gone(made *Session) func(error) {
 			return
 		}
 		h.session, h.replay, h.screen, h.partial = nil, nil, nil, nil
+		h.notAlone()
 		viewers := h.viewers
 		h.viewers = nil
 		h.mu.Unlock()
@@ -208,11 +253,15 @@ func (h *Hub) gone(made *Session) func(error) {
 }
 
 // Leave takes id off the session, which goes on with nobody on it: a shell,
-// a login, a page or a desktop stays as it was left, signed in, until Reset
-// or the far end ends it, as a computer left unlocked does.
+// a login, a page or a desktop stays as it was left, signed in, until Clear
+// session or the far end ends it, as a computer left unlocked does; a session
+// with Alone set ends after that long with nobody on it.
 func (h *Hub) Leave(id string) {
 	h.mu.Lock()
 	delete(h.viewers, id)
+	if len(h.viewers) == 0 {
+		h.aloneSince()
+	}
 	h.mu.Unlock()
 }
 
@@ -221,6 +270,7 @@ func (h *Hub) Close(why error) {
 	h.mu.Lock()
 	closing, viewers := h.session, h.viewers
 	h.session, h.replay, h.viewers, h.screen, h.partial = nil, nil, nil, nil, nil
+	h.notAlone()
 	h.mu.Unlock()
 	if closing != nil {
 		closing.Close()
