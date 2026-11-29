@@ -28,8 +28,13 @@
 .face{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;margin-left:-8px;
   background:var(--acc);color:var(--on-acc);font-size:var(--fs1);font-weight:700;border:2px solid var(--panel)}
 .face:first-child{margin-left:0}
-.face.agent,.face.more{background:var(--band);color:var(--fg)}
-.face svg{width:14px;height:14px}
+.face.more{background:var(--band);color:var(--fg)}
+/* An agent is AI in the attention colour, as on the computer's window; with
+   its person, smaller and tucked behind their face. */
+.face.agent{background:var(--warn);color:#fff;font-size:10px}
+.facepair{display:inline-flex;align-items:center;margin-left:-8px}
+.facepair:first-child{margin-left:0}
+.facepair .face.agent{width:20px;height:20px;margin-left:0;margin-right:-10px}
 /* Screen or Shell, while the Device has both. */
 .acctop .accmodes{align-self:center;flex:none}
 .acctop .accmodes button{padding:6px var(--s3)}

@@ -1396,15 +1396,21 @@ function peopleRows(){
   return [...by.values()].map(r=>({who:r.who,mine:r.mine,
     on:CLIENTS.filter(([c])=>r.on.has(c)).map(([,label])=>label).join(', ')||'Person'}));
 }
-// Everybody else on it, as faces beside the name: initials, or an agent's
-// mark for an account here only as an agent. Three at most, two on a phone,
-// then +N; none when nobody else is. Pressing them opens who is on it.
+// Everybody else on it, as faces beside the name, as the window on the
+// computer draws them: initials, AI for an account here only as an agent, and
+// a person with their agent as one entry, the AI face tucked behind theirs.
+// Three at most, two on a phone, then +N; none when nobody else is. Pressing
+// them opens who is on it.
 const facesShown=()=>matchMedia('(max-width:760px)').matches?2:3;
 function faces(){
   const others=peopleRows().filter(r=>!r.mine);
   if(!others.length)return '';
-  const face=r=>r.on==='Agent'?`<span class="face agent">${I.agents}</span>`
-    :`<span class="face">${esc(faceLetters(r.who))}</span>`;
+  const face=r=>{
+    const on=r.on.split(', ');
+    if(on.length===1&&on[0]==='Agent')return '<span class="face agent">AI</span>';
+    const mine=`<span class="face">${esc(faceLetters(r.who))}</span>`;
+    return on.includes('Agent')?`<span class="facepair"><span class="face agent">AI</span>${mine}</span>`:mine;
+  };
   const shown=facesShown(),more=others.length-shown;
   return `<button type="button" class="faces${CONNECT_OVERLAY==='people'?' on':''}" onclick="connectPanel('people')"
     aria-label="People" title="${esc(others.map(r=>r.who).join(', '))}">${others.slice(0,shown).map(face).join('')}${

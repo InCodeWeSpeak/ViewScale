@@ -70,7 +70,7 @@ function twoFactorCard(){
   if(TOTP_SETUP)return namedPanel('2FA',`<div class="r"><img class="qr" src="${esc(TOTP_SETUP.qr)}" alt="QR code"></div>`,
     fact('Secret',`<span class="code mono">${esc(TOTP_SETUP.secret)}</span>`),
     // Enter here is this code's, not the dialog's Save.
-    pickRow('Authenticator Code',`<input id="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7"
+    pickRow('Authenticator Code',`<input id="totpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000"
       onkeydown="if(event.key==='Enter'){event.preventDefault();confirmTotp()}">`),
     right(btn('Set Up','p','confirmTotp()')));
   return namedPanel('2FA',fact('Authenticator App',me.totp?'Set up.':'Not set up.'),
