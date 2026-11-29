@@ -34,7 +34,7 @@ const deviceCols=view=>[sortTh(view,'name','Name'),
 // hostname and address it reported, or a Jump Device's address and port.
 const whereLine=n=>n.protocol?`${esc(n.address)} · ${esc(String(n.port))}`:`${esc(n.host)} · ${esc(n.ip)}`;
 const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
-    <td><div class="row">${esc(n.name)}</div><span class="sub">${whereLine(n)}</span></td>
+    <td><div class="row">${dot(n)}${esc(n.name)}</div><span class="sub">${whereLine(n)}</span></td>
     <td>${n.compliant
       ?b(esc(n.policyName))
       :`<span class="b bad" title="Out of compliance: this Device is not running the Policy it was assigned.">${I.warn}${esc(n.policyName)}</span>`}</td>
@@ -50,7 +50,7 @@ const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
 // no: End for a session, to whoever may end one, and Decline for an
 // invite, which ends it for the member invited.
 const nowRow=n=>`<tr${n.session?` class="link" onclick="${open(n.id)}"`:''}>
-    <td><div class="row">${esc(n.name)}</div></td>
+    <td><div class="row">${dot(n)}${esc(n.name)}</div></td>
     <td>${n.session?'Session':'Invite'}</td>
     <td class="end pin" onclick="event.stopPropagation()"><div class="row">${n.session
       ?(can.edit()?btn('End','d',call('endNowSession',n.id)):'')
@@ -93,7 +93,7 @@ S.personal=()=>listPage({view:'personal',total:TOTALS.personal,
   add:can.edit()&&{to:'devices/new',label:'Add a device'},
   cols:[sortTh('personal','name','Name'),'Connections',''],
   rows:PERSONAL.map(n=>`<tr class="link" onclick="${call('goTo','devices/'+n.id)}">
-    <td><div class="row">${esc(n.name)}</div><span class="sub">${whereLine(n)}</span></td>
+    <td><div class="row">${dot(n)}${esc(n.name)}</div><span class="sub">${whereLine(n)}</span></td>
     <td>${connChips(n)}</td>
     <td class="end pin"><a class="btn p" href="${connectUrl(n.id)}" onclick="event.stopPropagation()">Connect</a></td></tr>`)});
 
@@ -297,7 +297,7 @@ F.devices=id=>{
   ][Math.min(TAB,4)];
   // A Limited member reads it all and changes none of it. The Audit tab is
   // left out of that, so its pager still turns.
-  return modal({title:esc(n.name),
+  return modal({title:`${dot(n)}${esc(n.name)}`,
     tabs:['Details','Network','Instructions','Notes','Audit'],body,
     readOnly:!can.edit()&&TAB<4,
     onsave:call('saveDevice',n.id),

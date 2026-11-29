@@ -481,8 +481,15 @@ const N=id=>devices.find(n=>n.id===id)||DEVICE_ONE[id]||undefined;
 const U=id=>users[id]||{name:'System',email:''};
 const initials=name=>(name||'').split(' ').filter(Boolean)
   .map(x=>x[0]).join('').slice(0,2).toUpperCase();
-// A Device's connections as chips, each with whether it answers.
-const connChips=n=>`<div class="conns">${n.connections.map(c=>connChip(n,c)).join('')}</div>`;
+// A Device's status, Online while any connection is (asDevice).
+const statusB=n=>b(n.status==='online'?'Online':'Offline',n.status==='online'?'ok':'');
+// A Device's connections as chips on one line: the first two, then a count
+// of the rest with their names in its tooltip, so a row stays one line high.
+const connChips=n=>{
+  const all=n.connections,rest=all.slice(2);
+  return `<div class="conns">${all.slice(0,2).map(c=>connChip(n,c)).join('')}${rest.length
+    ?`<span class="m" title="${esc(rest.map(c=>c.name).join(', '))}">+${rest.length}</span>`:''}</div>`;
+};
 
 // A picker whose choices have not arrived: the same control, empty and still.
 const readingPick=label=>`<select aria-label="${esc(label)}" disabled><option></option></select>`;
@@ -1028,9 +1035,9 @@ function namedSection(o){
     const body=[
       details(g),
       someTable(key,rows=>rows.length
-        ?table(['Device',o.column,'Connections'],rows.map(n=>`<tr class="link"
+        ?table(['Device',o.column,'Status'],rows.map(n=>`<tr class="link"
             onclick="${go('devices/'+n.id)}"><td>${esc(n.name)}</td>
-            <td>${o.cell(n)}</td><td>${connChips(n)}</td></tr>`).join(''))
+            <td>${o.cell(n)}</td><td>${statusB(n)}</td></tr>`).join(''))
         :stateLine('empty'))
     ][at];
     return modal({title:esc(g.name),tabs:['Details','Devices'],body,readOnly:!mayWrite(),

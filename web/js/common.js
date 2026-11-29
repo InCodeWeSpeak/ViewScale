@@ -269,6 +269,9 @@ const asDevice=n=>{
   // False where an installed Device said it has no desktop: the Shell alone.
   desktop:n.desktop!==0,ver:n.vsmachine_version||'?',installed:n.installed,
   runAs:n.run_as,
+    // Shown as online while any connection is: the page's own reading, since
+    // only a connection has a status at the app server.
+    status:connections.some(c=>c.status==='online')?'online':'offline',
   agentNotes:n.agent_notes||'',
   accessed:n.last_accessed_at||0,ip:n.public_ip||'—',
   localIps:(n.local_ips||'').split(',').filter(Boolean),

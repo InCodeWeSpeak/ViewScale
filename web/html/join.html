@@ -31,6 +31,7 @@
       </div>
       <div class="code cmd" id="command"><span id="commandLine"></span><button
         class="btn copy" type="button" id="copyCommand">Copy</button></div>
+      <p class="hint centre" id="commandWhere"></p>
     </div>
   </div>
   <p class="m centre beside"><a href="/login" class="link">Sign In</a></p>
@@ -83,6 +84,8 @@ function refresh(){
   hint.hidden=!next.hidden;
   if(next.hidden)return;
   commandLine.textContent=scriptFor(c);
+  // Where it is pasted: the curl.exe line is PowerShell's, not cmd's.
+  document.getElementById('commandWhere').textContent=JOIN_OS==='windows'?'Run in PowerShell.':'Run in a terminal.';
 }
 // Typed as digits; the dashes go in after every third one, up to the nine of
 // a permanent code.

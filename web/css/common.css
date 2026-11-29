@@ -690,7 +690,7 @@ body{touch-action:manipulation}
 
 /* A Device's connections on its row: each its mark, its name and whether it
    answers. */
-.conns{display:flex;flex-wrap:wrap;gap:var(--s1)}
+.conns{display:flex;flex-wrap:nowrap;align-items:center;gap:var(--s1);white-space:nowrap}
 .conn{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px 0 6px;border:1px solid var(--line);
   border-radius:6px;font-size:var(--fs2);white-space:nowrap;color:var(--fg)}
 .conn svg{width:14px;height:14px}
