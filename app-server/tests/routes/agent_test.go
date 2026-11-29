@@ -437,7 +437,6 @@ func TestAnAgentOnAJumpDevice(t *testing.T) {
 	// Its Jump Server says the port answers.
 	connection := w.firstConnection(w.owner, id)["id"].(string)
 	w.db.Exec("UPDATE device_connections SET online_since=?, offline_since=NULL WHERE id=?", time.Now().Unix(), connection)
-	w.db.Exec("UPDATE devices SET online_since=?, offline_since=NULL WHERE id=?", time.Now().Unix(), id)
 
 	_, token := w.signIn("devices:read devices:run")
 	access := token["access_token"].(string)

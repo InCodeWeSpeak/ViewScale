@@ -385,7 +385,7 @@ func TestOfflineAndSessions(t *testing.T) {
 	}
 	var offline int64
 	for i := 0; i < 100 && offline == 0; i++ {
-		w.db.QueryRow("SELECT COALESCE(offline_since,0) FROM devices WHERE id=?", id).Scan(&offline)
+		w.db.QueryRow("SELECT COALESCE(offline_since,0) FROM device_connections WHERE device_id=? AND protocol='daemon'", id).Scan(&offline)
 		time.Sleep(10 * time.Millisecond)
 	}
 	if offline == 0 {

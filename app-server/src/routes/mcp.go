@@ -272,7 +272,7 @@ func notConnected(m *common.Row, why string) error {
 // in the clear. A channel the Device no longer has is the connection gone:
 // the hold goes with it.
 func (t *turn) ask(m *common.Row, method string, params map[string]any) (Args, error) {
-	if !Online(m) {
+	if !connectionOnline(connectionNamed(m, t.w.HeldConnection.String)) {
 		return nil, common.ErrOffline
 	}
 	if !t.w.HeldChannel.Valid {
@@ -1337,9 +1337,12 @@ func connectTool(t *turn, a Args, _ *common.Row) (any, error) {
 	if err := t.agentMay(seen, "connect"); err != nil {
 		return nil, err
 	}
-	offline, _ := seen.Get("offline_since")
-	at, _ := offline.(int64)
-	if !Online(seen) && at > common.Now()-reconnectWindow {
+	_, _, picked, online, err := carrier(seen, mcpText(a["connection"]))
+	if err != nil {
+		return nil, err
+	}
+	at, _ := connectionNamed(seen, picked)["offline_since"].(float64)
+	if !online && int64(at) > common.Now()-reconnectWindow {
 		// A socket can drop without a word and the daemon be back in about
 		// two seconds, so a Device that went offline just now is given
 		// one wait before it is held without a channel; the gate reads it

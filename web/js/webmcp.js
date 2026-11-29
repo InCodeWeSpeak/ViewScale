@@ -45,12 +45,13 @@
         return {shown:page};
       },read,['page']);
 
-    tool('list_devices','The Devices: id, name, hostname, OS, whether it is online, and whether it is installed or a temporary session. Narrowed by a search when one is given.',
+    tool('list_devices','The Devices: id, name, hostname, OS, each connection with its protocol and status, and whether it is installed or a temporary session. Narrowed by a search when one is given.',
       {search:{type:'string',description:'Words in the name, hostname or Group.'}},
       async({search})=>{
         const r=await readAll(`/devices`,'devices',{...(search?{q:search}:{})});
         return (r.devices||[]).map(asDevice).map(m=>({id:m.id,name:m.name,hostname:m.host,os:m.osn,
-          status:m.status,mode:m.installed?'installed':'session',version:m.ver}));
+          connections:m.connections.map(c=>({id:c.id,name:c.name,protocol:c.protocol,status:c.status})),
+          mode:m.installed?'installed':'session',version:m.ver}));
       },read);
 
     tool('open_device','Open a Device\'s Connect page: its screen, chat, terminal and files.',
@@ -75,11 +76,11 @@
     const panels=Object.keys(PANELS).filter(p=>p!=='more');
     const ready=()=>linkOpen()?null:linkWord();
 
-    tool('device_status','This Device as the page has it: name, OS, whether it is online, how the channel travels, the screen, and who else is on it.',
+    tool('device_status','This Device as the page has it: name, OS, the connection open and its status, how the channel travels, the screen, and who else is on it.',
       {},
       ()=>{
         const n=DEVICE||{};
-        return {id:DEVICE_ID,name:n.name,os:n.osn,status:n.status,mode:n.installed?'installed':'session',
+        return {id:DEVICE_ID,name:n.name,os:n.osn,connection:n.connection?n.connection.name:'',status:n.status,mode:n.installed?'installed':'session',
           channel:linkOpen()?routeOf(LINK):(LINK_STATE||'closed'),screen:screenState(),
           elevated:Boolean(ELEVATED||n.runAs==='system'),people:linkOpen()?peopleRows():[]};
       },read);

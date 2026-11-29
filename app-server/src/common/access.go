@@ -478,7 +478,7 @@ const DeviceFrom = `(SELECT devices.*, daemon.id AS daemon_id, daemon.hostname, 
 // DeviceCols are a Device's columns as its routes answer them. connections
 // is a JSON array, the daemon first and the rest as they were added
 // (Arrays reads it).
-const DeviceCols = "id,name,connections,hostname,os,os_version,arch,desktop,vsmachine_version,public_key,installed,run_as,policy_id,compliant,owner_id,segment_id,group_id,person_notes,agent_notes,public_ip,local_ips,online_since,offline_since,last_accessed_at,created_at"
+const DeviceCols = "id,name,connections,hostname,os,os_version,arch,desktop,vsmachine_version,public_key,installed,run_as,policy_id,compliant,owner_id,segment_id,group_id,person_notes,agent_notes,public_ip,local_ips,last_accessed_at,created_at"
 
 // NamedCols are a Group's or a Segment's columns.
 const NamedCols = "id,name,description,created_at,updated_at"

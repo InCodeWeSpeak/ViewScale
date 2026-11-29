@@ -1302,15 +1302,20 @@ func TestDeviceDeleteInactive(t *testing.T) {
 		{"on", 1, now - 1*day, now - 20*day},
 		{"recent", 1, now - 20*day, now - 2*day},
 		{"session", 0, now - 20*day, now - 10*day},
+		{"mixed", 1, now - 20*day, now - 10*day},
 	} {
-		w.exec("INSERT INTO devices (id,name,segment_id,created_at,online_since,offline_since) VALUES (?,?,?,?,?,?)",
-			"mch_"+d.id, d.id, seg, now-40*day, d.online, d.offline)
+		w.exec("INSERT INTO devices (id,name,segment_id,created_at) VALUES (?,?,?,?)",
+			"mch_"+d.id, d.id, seg, now-40*day)
 		w.exec(`INSERT INTO device_connections (id,device_id,name,protocol,hostname,arch,public_key,installed,os,created_at,online_since,offline_since)
 			VALUES (?,?,'Daemon','daemon','h','x',?,?,'linux',?,?,?)`, "con_"+d.id, "mch_"+d.id, "k"+d.id, d.installed, now-40*day, d.online, d.offline)
 	}
+	// Its daemon long offline, but its SSH online: a Device is as its
+	// connections are, so it stays.
+	w.exec(`INSERT INTO device_connections (id,device_id,name,protocol,address,port,jump_server_id,created_at,online_since)
+		VALUES ('con_mixed_ssh','mch_mixed','SSH','ssh','10.0.0.9',22,'mch_on',?,?)`, now-40*day, now-1*day)
 	w.exec("INSERT INTO audit (ts,method,path,status,device_id) VALUES (?,'GET','/x',200,'mch_gone')", now)
 	w.want(200, "", o, "GET", w.path("/devices"), nil)
-	for id, want := range map[string]int{"mch_gone": 0, "mch_on": 1, "mch_recent": 1, "mch_session": 1} {
+	for id, want := range map[string]int{"mch_gone": 0, "mch_on": 1, "mch_recent": 1, "mch_session": 1, "mch_mixed": 1} {
 		var n int
 		w.db.QueryRow("SELECT COUNT(*) FROM devices WHERE id=?", id).Scan(&n)
 		if n != want {

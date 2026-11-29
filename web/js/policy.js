@@ -72,7 +72,7 @@ F.policy=id=>{
     controlTab(p),
     agentTab(p),
     someTable('policy:'+p.id,used=>used.length
-      ?table(['Device','Runs As','Status'],used.map(n=>`<tr class="link" onclick="${go('devices/'+n.id)}"><td>${esc(n.name)}</td><td>${acct(n)}</td><td>${statusB(n)}</td></tr>`).join(''))
+      ?table(['Device','Runs As','Connections'],used.map(n=>`<tr class="link" onclick="${go('devices/'+n.id)}"><td>${esc(n.name)}</td><td>${acct(n)}</td><td>${connChips(n)}</td></tr>`).join(''))
       :stateLine('empty'))
   ][Math.min(TAB,3)];
   return modal({title:esc(p.name),readOnly:!can.admin(),

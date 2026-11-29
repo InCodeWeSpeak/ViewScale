@@ -48,14 +48,16 @@ func DeviceList(c *common.Caller, admin bool) common.ListOf {
 	}
 }
 
-// DeviceDeleteInactive deletes every installed Device that is offline and
-// has been since before cutoff, or was never online and was made before it,
-// as Delete does: its activity stays. A Jump Device and a session are left
-// alone.
+// DeviceDeleteInactive deletes every installed Device whose every connection
+// is offline and has been since before cutoff, a connection never online
+// counting from when it was made, as Delete does: its activity stays. A Jump
+// Device and a session are left alone.
 func DeviceDeleteInactive(ctx context.Context, db *sql.DB, cutoff int64) error {
 	_, err := db.ExecContext(ctx, `DELETE FROM devices
 		WHERE devices.id IN (SELECT device_connections.device_id FROM device_connections WHERE device_connections.protocol='daemon' AND device_connections.installed=1)
-		AND COALESCE(devices.offline_since,devices.created_at)<? AND (devices.online_since IS NULL OR devices.online_since<COALESCE(devices.offline_since,0))`, cutoff)
+		AND NOT EXISTS (SELECT 1 FROM device_connections WHERE device_connections.device_id=devices.id
+			AND (device_connections.online_since>=COALESCE(device_connections.offline_since,0)
+				OR COALESCE(device_connections.offline_since,device_connections.created_at)>=?))`, cutoff)
 	return err
 }
 
@@ -358,8 +360,6 @@ func DeviceConnectionDelete(ctx context.Context, db *sql.DB, deviceID, id string
 		if _, err := tx.ExecContext(ctx, "DELETE FROM devices WHERE id=?", deviceID); err != nil {
 			return false, err
 		}
-	} else if err := common.DevicesSeen(ctx, tx, "devices.id=?", deviceID); err != nil {
-		return false, err
 	}
 	return left == 0, tx.Commit()
 }

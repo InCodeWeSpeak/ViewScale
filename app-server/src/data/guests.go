@@ -75,7 +75,7 @@ func GuestSessionCreate(ctx context.Context, db *sql.DB, s GuestSessionNew) erro
 // is the last column.
 func GuestDevice(ctx context.Context, db *sql.DB, deviceID string) (*common.Row, error) {
 	m, err := common.One(ctx, db, `SELECT devices.id,devices.name,devices.connections,devices.hostname,devices.os,devices.os_version,
-		devices.arch,devices.installed,devices.run_as,devices.online_since,devices.offline_since,devices.policy_id
+		devices.arch,devices.installed,devices.run_as,devices.policy_id
 		FROM `+common.DeviceFrom+` WHERE devices.id=?`, deviceID)
 	common.Arrays(m, "connections")
 	return m, err

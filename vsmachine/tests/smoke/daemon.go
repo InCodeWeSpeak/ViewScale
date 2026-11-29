@@ -239,7 +239,7 @@ func (d *inProcess) until(within time.Duration, what string, ok func(row map[str
 		}
 	}
 	return fmt.Errorf("not %s within %v: online_since %v, offline_since %v, compliant %v",
-		what, within, last["online_since"], last["offline_since"], last["compliant"])
+		what, within, firstConnection(last)["online_since"], firstConnection(last)["offline_since"], last["compliant"])
 }
 
 // remove stops the daemon and deletes what the run made for it, through the
@@ -282,10 +282,25 @@ func joinCodeOf(v any) string {
 	return fmt.Sprint(v)
 }
 
-// online is a Device row saying it is connected now.
+// firstConnection is a Device row's first connection: its daemon, or a Jump
+// Device's first. Only a connection has a status.
+func firstConnection(row map[string]any) map[string]any {
+	list, _ := row["connections"].([]any)
+	if len(list) == 0 {
+		return map[string]any{}
+	}
+	c, _ := list[0].(map[string]any)
+	if c == nil {
+		return map[string]any{}
+	}
+	return c
+}
+
+// online is a Device row's first connection connected now.
 func online(row map[string]any) bool {
-	on, _ := row["online_since"].(float64)
-	off, _ := row["offline_since"].(float64)
+	c := firstConnection(row)
+	on, _ := c["online_since"].(float64)
+	off, _ := c["offline_since"].(float64)
 	return on > 0 && on >= off
 }
 

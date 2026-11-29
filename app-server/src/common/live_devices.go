@@ -41,9 +41,6 @@ func New(db *sql.DB, log *slog.Logger) *Hub {
 	if _, err := db.Exec("UPDATE device_connections SET offline_since=? WHERE online_since>=COALESCE(offline_since,0)", time.Now().Unix()); err != nil {
 		log.Error("Devices not marked offline", "err", err)
 	}
-	if err := DevicesSeen(context.Background(), db, "1"); err != nil {
-		log.Error("Devices not marked offline", "err", err)
-	}
 	return &Hub{db: db, log: log, devices: map[string]*Device{}}
 }
 
@@ -1185,9 +1182,6 @@ func (h *Hub) ConnectDaemon(w http.ResponseWriter, r *http.Request, c Connect) e
 	if n, _ := res.RowsAffected(); n == 0 {
 		return NotFoundAs(http.StatusGone, "Device")
 	}
-	if err := DevicesSeen(ctx, h.db, "devices.id=?", c.DeviceID); err != nil {
-		return err
-	}
 
 	// Install from the Connect page lands here: the computer's own service
 	// connecting as this Device, installed. Where it goes is written now and
@@ -1371,9 +1365,6 @@ func (m *Device) closed(ctx context.Context, d *daemon) {
 	now := time.Now().Unix()
 	if _, err := m.hub.db.ExecContext(ctx, `UPDATE device_connections SET offline_since=?
 		WHERE (device_id=? AND protocol='daemon') OR (jump_server_id=? AND online_since>=COALESCE(offline_since,0))`, now, m.id, m.id); err != nil {
-		m.hub.log.Error("offline not written", "device", m.id, "err", err)
-	}
-	if err := DevicesSeen(ctx, m.hub.db, "devices.id=? OR devices.id IN (SELECT device_connections.device_id FROM device_connections WHERE device_connections.jump_server_id=?)", m.id, m.id); err != nil {
 		m.hub.log.Error("offline not written", "device", m.id, "err", err)
 	}
 	m.closeAll("Offline.")

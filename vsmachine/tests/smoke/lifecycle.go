@@ -42,7 +42,7 @@ func (x *target) onlineWithin(id string, wait time.Duration) error {
 			}
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("%s not online within %v (online_since %v, offline_since %v)", id, wait, last["online_since"], last["offline_since"])
+			return fmt.Errorf("%s not online within %v (online_since %v, offline_since %v)", id, wait, firstConnection(last)["online_since"], firstConnection(last)["offline_since"])
 		}
 	}
 }

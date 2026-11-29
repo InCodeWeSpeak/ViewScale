@@ -104,7 +104,7 @@ func (x *target) network2() {
 	const group = "Network"
 	x.check(group, "the network dropped and back", []string{"device", "ssh"}, func() error {
 		x.refresh()
-		was := toFloat(x.row["online_since"])
+		was := toFloat(firstConnection(x.row)["online_since"])
 		if err := x.netDrop(30); err != nil {
 			return err
 		}
@@ -120,7 +120,7 @@ func (x *target) network2() {
 			})
 			if err == nil {
 				x.refresh()
-				if toFloat(x.row["online_since"]) > was {
+				if toFloat(firstConnection(x.row)["online_since"]) > was {
 					return note("connected again after the drop")
 				}
 				return note("the connection rode out the drop")

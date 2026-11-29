@@ -234,10 +234,10 @@ async function api(path,options={}){
   return b;
 }
 
-// The app server answers the devices table as it is, so whether a Device is online
-// is read here from its two timestamps, each written when it happens: the
-// newer wins. A tie is online, as at the app server: a restart closes and
-// reconnects in one second.
+// Only a connection has a status: a Device is as each of its connections
+// is. Whether one is online is read from its two timestamps, each written
+// when it happens: the newer wins. A tie is online, as at the app server: a
+// restart closes and reconnects in one second.
 const isOnline=n=>{
   const on=n.online_since||0;
   return on>0&&on>=(n.offline_since||0);
@@ -268,7 +268,7 @@ const asDevice=n=>{
   os:n.os,osn:n.os_version||n.os,
   // False where an installed Device said it has no desktop: the Shell alone.
   desktop:n.desktop!==0,ver:n.vsmachine_version||'?',installed:n.installed,
-  runAs:n.run_as,status:deviceStatus(n),since:sinceOf(n),
+  runAs:n.run_as,
   agentNotes:n.agent_notes||'',
   accessed:n.last_accessed_at||0,ip:n.public_ip||'—',
   localIps:(n.local_ips||'').split(',').filter(Boolean),

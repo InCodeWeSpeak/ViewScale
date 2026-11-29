@@ -262,31 +262,25 @@ func TestJumpDeviceStateWrittenOnlyWhenItChanges(t *testing.T) {
 	report := func() {
 		d.say(map[string]any{"jsonrpc": "2.0", "method": "jump_devices.state", "params": map[string]any{"online": []any{connection}, "offline": []any{}}})
 	}
-	read := func() (conn, device int64) {
+	read := func() (conn int64) {
 		w.db.QueryRow("SELECT COALESCE(online_since,0) FROM device_connections WHERE id=?", connection).Scan(&conn)
-		w.db.QueryRow("SELECT COALESCE(online_since,0) FROM devices WHERE id=?", id).Scan(&device)
 		return
 	}
 	report()
-	for i := 0; i < 100; i++ {
-		if c, dev := read(); c > 0 && dev > 0 {
-			break
-		}
+	for i := 0; i < 100 && read() == 0; i++ {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if c, dev := read(); c == 0 || dev == 0 {
-		t.Fatalf("online: connection %d, Device %d", c, dev)
+	if c := read(); c == 0 {
+		t.Fatalf("online: connection %d", c)
 	}
-	// Marked by hand, apart, so a write of either shows: working the Device
-	// out again would give it its connection's 7.
+	// Marked by hand, so a write shows.
 	w.exec("UPDATE device_connections SET online_since=7 WHERE id=?", connection)
-	w.exec("UPDATE devices SET online_since=9 WHERE id=?", id)
 	report()
 	// A message after it, answered, so the report has been handled.
 	d.say(map[string]any{"jsonrpc": "2.0", "method": "policy.get", "params": map[string]any{}})
 	d.next("jump_devices.set")
 	d.next("policy.set")
-	if c, dev := read(); c != 7 || dev != 9 {
-		t.Fatalf("the same report wrote: connection %d, Device %d", c, dev)
+	if c := read(); c != 7 {
+		t.Fatalf("the same report wrote: connection %d", c)
 	}
 }

@@ -273,6 +273,16 @@ func connectionsOf(row *common.Row) []map[string]any {
 	return out
 }
 
+// connectionNamed is the Device's connection with id, or nil.
+func connectionNamed(row *common.Row, id string) map[string]any {
+	for _, c := range connectionsOf(row) {
+		if c["id"] == id {
+			return c
+		}
+	}
+	return nil
+}
+
 // daemonOf is the Device's daemon connection, or nil for a Jump Device.
 func daemonOf(row *common.Row) map[string]any {
 	for _, c := range connectionsOf(row) {
@@ -351,7 +361,7 @@ func (m *Devices) install(w http.ResponseWriter, r *http.Request) error {
 	if !session(row) {
 		return common.InState("Device", "already installed")
 	}
-	if !Online(row) {
+	if d := daemonOf(row); d == nil || !connectionOnline(d) {
 		return common.ErrOffline
 	}
 	b, err := common.ParseBody(common.From(ctx).Body)
@@ -426,16 +436,6 @@ func (m *Devices) install(w http.ResponseWriter, r *http.Request) error {
 }
 
 var devicesNoRoute = common.NotFound("Endpoint")
-
-// Online is whether the Device in row is reachable now.
-func Online(row *common.Row) bool {
-	at := func(col string) sql.NullInt64 {
-		v, _ := row.Get(col)
-		n, ok := v.(int64)
-		return sql.NullInt64{Int64: n, Valid: ok}
-	}
-	return common.Online(at("online_since"), at("offline_since"))
-}
 
 // Connect is a Device's channel.
 type Connect struct {
@@ -530,8 +530,12 @@ func carrier(m *common.Row, named string) (on, jumpDevice, picked string, online
 }
 
 // connectionOnline is whether a connection, as a Device's row answers it, is
-// reachable now.
+// reachable now. Only a connection has a status: a Device is as each of its
+// connections is.
 func connectionOnline(conn map[string]any) bool {
+	if conn == nil {
+		return false
+	}
 	at := func(key string) sql.NullInt64 {
 		f, ok := conn[key].(float64)
 		return sql.NullInt64{Int64: int64(f), Valid: ok}

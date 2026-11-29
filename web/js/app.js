@@ -481,8 +481,8 @@ const N=id=>devices.find(n=>n.id===id)||DEVICE_ONE[id]||undefined;
 const U=id=>users[id]||{name:'System',email:''};
 const initials=name=>(name||'').split(' ').filter(Boolean)
   .map(x=>x[0]).join('').slice(0,2).toUpperCase();
-const statusWord=n=>n.status==='online'?'Online':'Offline';
-const statusB=n=>b(statusWord(n),n.status==='online'?'ok':'');
+// A Device's connections as chips, each with whether it answers.
+const connChips=n=>`<div class="conns">${n.connections.map(c=>connChip(n,c)).join('')}</div>`;
 
 // A picker whose choices have not arrived: the same control, empty and still.
 const readingPick=label=>`<select aria-label="${esc(label)}" disabled><option></option></select>`;
@@ -1028,9 +1028,9 @@ function namedSection(o){
     const body=[
       details(g),
       someTable(key,rows=>rows.length
-        ?table(['Device',o.column,'Status'],rows.map(n=>`<tr class="link"
+        ?table(['Device',o.column,'Connections'],rows.map(n=>`<tr class="link"
             onclick="${go('devices/'+n.id)}"><td>${esc(n.name)}</td>
-            <td>${o.cell(n)}</td><td>${statusB(n)}</td></tr>`).join(''))
+            <td>${o.cell(n)}</td><td>${connChips(n)}</td></tr>`).join(''))
         :stateLine('empty'))
     ][at];
     return modal({title:esc(g.name),tabs:['Details','Devices'],body,readOnly:!mayWrite(),
