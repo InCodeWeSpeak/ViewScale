@@ -72,7 +72,8 @@
 .railbtn.conn span{max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .railbtn.conn .dot{position:absolute;top:8px;right:14px;width:7px;height:7px;box-shadow:0 0 0 2px var(--panel)}
 .railbtn.connadd{height:36px;border:1px dashed var(--line)}
-.railbtn.more{display:none}
+.railbtn.more,.railbtn.phone{display:none}
+.railbtn.na{opacity:.35;cursor:default}
 .count{position:absolute;top:4px;right:8px;display:inline-flex;align-items:center;
   justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;
   background:var(--acc);color:var(--on-acc);font-size:var(--fs1);font-weight:700}
@@ -102,6 +103,8 @@
 .drawbody h3{margin:var(--s2) 0 0;font-size:var(--fs2);color:var(--fg2);font-weight:600}
 .drawbody .keys{grid-template-columns:repeat(2,minmax(0,1fr))}
 .morebtn{justify-content:flex-start;height:48px}
+.moreconn small{margin-left:auto}
+.moreconn.on{background:var(--band);font-weight:600}
 /* Screen and Terminal in More, the one shown marked; set apart from the rest. */
 .moremodes{display:flex;flex-direction:column;gap:var(--s1);padding-bottom:var(--s2);margin-bottom:var(--s1);border-bottom:1px solid var(--line)}
 .moremode.on{border-color:var(--acc);color:var(--acc)}
@@ -144,8 +147,8 @@
   .railbtn{flex:1 1 0;width:auto;height:64px;border-radius:0}
   .railbtn.on{background:transparent}
   .railbtn.extra,.railgap{display:none}
-  .railbtn.more{display:flex}
-  .railconns{display:contents}
+  .railbtn.more,.railbtn.phone{display:flex}
+  .railconns{display:none}
   .count{right:auto;left:50%;margin-left:6px}
 }
 

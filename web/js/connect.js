@@ -389,41 +389,56 @@ const modesOf=(n,pol)=>n.protocol
   ?[shownOnScreen(n)?['screen','screen','Screen']:['terminal','command','Shell']]
   :[pol.view!=='off'&&n.desktop?['screen','screen','Screen']:null,pol.commands!=='off'?['terminal','command','Shell']:null].filter(Boolean);
 
-// The rail's buttons.
+// The rail's buttons. On a phone it is the same four on every connection,
+// Chat, Files, Tools and More, so switching changes only the picture: one
+// that does not apply is greyed in place (phoneOnly), and the connections are
+// in More.
 function rail(n,pol){
   const item=(key,icon,count,extra)=>`<button type="button" class="railbtn${
     CONNECT_OVERLAY===key?' on':''}${extra?' extra':''}" aria-pressed="${CONNECT_OVERLAY===key}"
     onclick="${call('connectPanel',key)}">${I[icon]}<span>${PANELS[key]}</span>${
     count?`<span class="count">${count}</span>`:''}</button>`;
+  const greyed=(key,icon)=>`<button type="button" class="railbtn phone na" disabled>${I[icon]}<span>${PANELS[key]}</span></button>`;
+  const more=`<button type="button" class="railbtn more${['elevate','screens','more'].includes(CONNECT_OVERLAY)?' on':''}"
+      onclick="connectPanel('more')">${I.more}<span>More</span></button>`;
   // A Jump Device has no software on it: nothing to talk in, move files with
   // or raise. A page or a remote desktop has the Screen's Tools and pop-out.
   // Who is on it is the faces in the top bar, and Details the i beside them.
-  if(n.protocol)return `<nav class="accrail" aria-label="Panels">${shownOnScreen(n)?item('tools','keys'):''}
-    ${shownOnScreen(n)&&pipShown()?pipButton('railbtn'):''}<span class="railgap"></span>${connButtons(n)}</nav>`;
+  if(n.protocol)return `<nav class="accrail" aria-label="Panels">${greyed('chat','chat')}${greyed('files','folder')}
+    ${shownOnScreen(n)?item('tools','keys'):greyed('tools','keys')}
+    ${shownOnScreen(n)&&pipShown()?pipButton('railbtn extra'):''}<span class="railgap"></span>${more}${connButtons(n)}</nav>`;
   return `<nav class="accrail" aria-label="Panels">
     ${item('chat','chat',CHAT_UNREAD)}
-    ${pol.files!=='off'?item('files','folder'):''}
-    ${item('tools','keys',0,true)}
+    ${pol.files!=='off'?item('files','folder'):greyed('files','folder')}
+    ${item('tools','keys')}
     ${elevateShown(n)?item('elevate','shield',0,true):''}
     ${SCREENS.length>1?item('screens','screen',0,true):''}
     ${pipShown()?pipButton('railbtn extra'):''}
     <span class="railgap"></span>
     ${installable(n)?installButton('railbtn extra'):''}
     ${endable(n)?endButton('railbtn extra'):''}
-    <button type="button" class="railbtn more${['tools','elevate','screens','more'].includes(CONNECT_OVERLAY)?' on':''}"
-      onclick="connectPanel('more')">${I.more}<span>More</span></button>
+    ${more}
     ${connButtons(n)}
   </nav>`;
 }
 
-// On a phone, the rail's extras as a list.
+// On a phone, More: the connections first, each with its dot and where it
+// answers, the one shown marked; a tap switches, a long press edits, and Add
+// Connection ends the list. Then what the Device has beside them. No Pop Out:
+// a floating copy on a phone is watch-only.
 function moreBody(){
+  const n=DEVICE;
   const row=(key,icon)=>`<button type="button" class="btn morebtn" onclick="${call('connectPanel',key)}">${I[icon]}${PANELS[key]}</button>`;
-  return `${row('tools','keys')}${elevateShown(DEVICE)?row('elevate','shield'):''}${SCREENS.length>1?row('screens','screen'):''}${
-    pipShown()?pipButton('btn morebtn'):''}${
-    installable(DEVICE)?installButton('btn morebtn'):''}${
-    endable(DEVICE)?endButton('btn morebtn'):''}${
-    mayAddConnection()?`<button type="button" class="btn morebtn" onclick="connAdd()">${I.plus}Add Connection</button>`:''}`;
+  const conn=c=>`<button type="button" class="btn morebtn moreconn${n.connection&&n.connection.id===c.id?' on':''}"
+    aria-pressed="${n.connection&&n.connection.id===c.id}"
+    onpointerdown="${call('connPressStart',c.id)}" onpointerup="${call('connPressEnd',c.id)};connectPanel(null)" onpointerleave="clearTimeout(CONN_PRESS);CONN_PRESS=null"
+    oncontextmenu="event.preventDefault()"><i class="dot ${c.status==='online'?'ok':''}"></i>${connIcon(n,c)}<span>${esc(c.name)}</span><small class="m">${
+    esc(c.protocol==='daemon'?OS_NAME[n.os]||n.os||'':`${c.address}:${c.port}`)}</small></button>`;
+  const device=`${elevateShown(n)?row('elevate','shield'):''}${SCREENS.length>1?row('screens','screen'):''}${
+    installable(n)?installButton('btn morebtn'):''}${endable(n)?endButton('btn morebtn'):''}`;
+  return `<h3>Connections</h3>${n.connections.map(conn).join('')}${
+    mayAddConnection()?`<button type="button" class="btn morebtn" onclick="connAdd()">${I.plus}Add Connection</button>`:''}${
+    device?`<h3>Device</h3>${device}`:''}`;
 }
 
 // Pop out: the screen in a window of its own that stays on top of other apps.

@@ -162,9 +162,9 @@ function revokeApiKey(id){
 
 // This browser.
 function signOut(){fetch('/api/sessions/current',{method:'DELETE'}).then(()=>location.reload())}
-// Every browser and every agent of yours; API keys stay.
+// Every browser and every agent of yours; API keys are unaffected.
 function signOutEveryone(){
-  ask({title:'Sign Out Everywhere?',body:'Every browser and every agent. API keys stay.',
+  ask({title:'Sign Out Everywhere?',body:'Every browser and every agent. API keys unaffected.',
     ok:'Sign Out Everywhere',danger:true,
     go:()=>fetch('/api/members/me/sessions',{method:'DELETE'}).then(()=>location.reload())});
 }
