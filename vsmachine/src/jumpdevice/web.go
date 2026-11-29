@@ -20,6 +20,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
 )
@@ -380,8 +381,41 @@ func (s *webSession) scroll(notch float64) {
 		"deltaX": 0, "deltaY": -notch * 100, "modifiers": s.mods})
 }
 
+// typeText types text a character at a time as keys, each down and up, as a
+// keyboard does: Input.insertText fires no key events, and a page that reads
+// them, a terminal or a VNC console in it, saw nothing typed. A letter or a
+// digit carries its key's code, a capital Shift with it; a line break is
+// Enter.
 func (s *webSession) typeText(text string) {
-	s.send("Input.insertText", map[string]any{"text": text})
+	s.in.Lock()
+	defer s.in.Unlock()
+	for _, r := range text {
+		if r == '\r' {
+			continue
+		}
+		ch := string(r)
+		k, _ := pageKey(strings.ToLower(ch))
+		switch r {
+		case '\n':
+			k, ch = pageKeys["enter"], "\r"
+		case ' ':
+			k = pageKeys["space"]
+		case '\t':
+			k, ch = pageKeys["tab"], "\t"
+		}
+		name := k.key
+		if r != '\n' && r != '\t' {
+			name = string(r)
+		}
+		mods := s.mods &^ 8
+		if unicode.IsUpper(r) {
+			mods |= 8
+		}
+		s.send("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": name, "code": k.code, "text": ch, "unmodifiedText": ch,
+			"windowsVirtualKeyCode": k.vk, "nativeVirtualKeyCode": k.vk, "modifiers": mods})
+		s.send("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": name, "code": k.code,
+			"windowsVirtualKeyCode": k.vk, "nativeVirtualKeyCode": k.vk, "modifiers": mods})
+	}
 }
 
 // key is one key down or up. Ctrl, Alt, Shift and Win are held on the keys
