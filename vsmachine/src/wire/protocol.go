@@ -152,6 +152,20 @@ type JumpDeviceSignInParams struct {
 	HostKeyFingerprint string `json:"host_key_fingerprint,omitempty"`
 }
 
+// terminal.run: a command typed into the shared shell, answered with what it
+// printed once it ends.
+type TerminalRunParams struct {
+	Command string `json:"command"`
+}
+
+// terminal.run answered: what the command printed and its exit code, or,
+// still running when the wait ran out, what it printed so far.
+type TerminalRunResult struct {
+	Output   string `json:"output"`
+	ExitCode *int   `json:"exit_code,omitempty"`
+	Running  bool   `json:"running,omitempty"`
+}
+
 // terminal.read answered: what the Terminal shows, as text.
 type SessionReadResult struct {
 	Text string `json:"text"`

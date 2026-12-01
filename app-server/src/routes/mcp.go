@@ -816,6 +816,23 @@ var toolOrder = []*tool{
 	},
 	// Working on the held Device: each is one ask on its channel.
 	{
+		name:  "terminal_run",
+		desc:  "terminal.run: command into the Device's one shared shell, then its output and exit_code once it ends. Waits up to 20 seconds; still running, answers running true with the output so far, and terminal_read and terminal_type take over. POSIX shell, or PowerShell on a Windows Device's own shell.",
+		args:  []arg{deviceArg, must("command", "command, at most 8 KB.")},
+		scope: "devices:run",
+		held:  true,
+		run: func(t *turn, a Args, m *common.Row) (any, error) {
+			if err := t.agentMay(m, "commands"); err != nil {
+				return nil, err
+			}
+			command := mcpText(a["command"])
+			if common.Length(command) > typedMost {
+				return nil, common.Exceeds("command", "8 KB")
+			}
+			return t.ask(m, "terminal.run", map[string]any{"command": command})
+		},
+	},
+	{
 		name: "terminal_type",
 		desc: "terminal.type: text, then key, into the Device's one shared shell. Answers at once; terminal_read shows the result. key: ctrl+a to ctrl+z (ctrl+c interrupts, ctrl+d ends input), esc, tab, enter, backspace, delete, up, down, left, right, home, end, pageup, pagedown.",
 		args: []arg{deviceArg, s("text", "text, at most 8 KB."),

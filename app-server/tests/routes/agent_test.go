@@ -202,7 +202,7 @@ func TestToolsGoThroughTheRoutes(t *testing.T) {
 	}
 	_, listed := w.rpc(access, win, map[string]any{"id": 1, "method": "tools/list"})
 	tools := listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 50 {
+	if len(tools) != 51 {
 		t.Fatalf("%d tools", len(tools))
 	}
 	// Each is <resource>_<verb>, or connect; a _list and a _read are
@@ -212,7 +212,7 @@ func TestToolsGoThroughTheRoutes(t *testing.T) {
 		name := tl["name"].(string)
 		hints := tl["annotations"].(map[string]any)
 		verb := name[strings.LastIndex(name, "_")+1:]
-		if name != "connect" && !slices.Contains([]string{"list", "read", "create", "update", "delete", "type", "use"}, verb) {
+		if name != "connect" && !slices.Contains([]string{"list", "read", "create", "update", "delete", "type", "run", "use"}, verb) {
 			t.Fatalf("tool %s", name)
 		}
 		if hints["readOnlyHint"] != (verb == "list" || verb == "read") || hints["destructiveHint"] != (verb == "delete") {

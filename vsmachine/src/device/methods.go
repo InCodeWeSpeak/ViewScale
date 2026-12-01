@@ -234,6 +234,9 @@ func methodTable() map[string]method {
 		"terminal.type": {jumpDevice: true, needs: need(wire.KindCommands), ask: onAsk(func(d *Daemon, c *Channel, p wire.SessionTypeParams) (any, error) {
 			return d.terminal.Type(c.logWho(), c.JumpDevice, p)
 		})},
+		"terminal.run": {jumpDevice: true, needs: need(wire.KindCommands), ask: onAsk(func(d *Daemon, c *Channel, p wire.TerminalRunParams) (any, error) {
+			return d.terminal.Run(c.logWho(), c.JumpDevice, p)
+		})},
 		"terminal.read": {jumpDevice: true, needs: need(wire.KindCommands), ask: onAsk(func(d *Daemon, c *Channel, _ struct{}) (any, error) {
 			return d.terminal.Read(c.JumpDevice)
 		})},

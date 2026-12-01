@@ -70,6 +70,10 @@ type Hub struct {
 	// nobody on it; aloneTurn tells a wait stopped since from the live one.
 	alone     *time.Timer
 	aloneTurn uint64
+	// taps are handed the output as it comes, without being on the session:
+	// a command run for an agent waiting for its end.
+	taps    map[uint64]func([]byte)
+	lastTap uint64
 }
 
 type viewer struct {
@@ -215,6 +219,9 @@ func (h *Hub) shown(made *Session) func([]byte) {
 				h.replay = append(h.replay[:0], h.replay[over:]...)
 			}
 		}
+		for _, tap := range h.taps {
+			tap(b)
+		}
 		var dropped []viewer
 		for id, v := range h.viewers {
 			if v.send(append([]byte(nil), b...)) != nil {
@@ -305,6 +312,24 @@ func (h *Hub) Resize(cols, rows int) {
 		h.fit()
 	}
 	h.mu.Unlock()
+}
+
+// Tap hands tap the output from now on, until untap. tap is called with the
+// Hub's lock held, so it only keeps what it is given.
+func (h *Hub) Tap(tap func([]byte)) (untap func()) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.taps == nil {
+		h.taps = map[uint64]func([]byte){}
+	}
+	h.lastTap++
+	id := h.lastTap
+	h.taps[id] = tap
+	return func() {
+		h.mu.Lock()
+		delete(h.taps, id)
+		h.mu.Unlock()
+	}
 }
 
 // Session is what runs, or nil: for what only one kind of session does.

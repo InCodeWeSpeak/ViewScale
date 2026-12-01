@@ -132,10 +132,25 @@ func agentRuns(agent caller, device string) error {
 		}
 		raw, _ := json.Marshal(read)
 		if strings.Count(string(raw), mark) >= 2 {
-			return nil
+			return agentRunsOnce(agent, device)
 		}
 	}
 	return errors.New("what the agent typed did not run")
+}
+
+// agentRunsOnce has an agent holding device run a command and get back only
+// what it printed and its exit code.
+func agentRunsOnce(agent caller, device string) error {
+	mark := "smoke-run-" + lower(6)
+	ran, err := agent.tool("terminal_run", map[string]any{"device": device, "command": "echo " + mark + "; (exit 3)"})
+	if err != nil {
+		return fmt.Errorf("terminal_run: %w", err)
+	}
+	raw, _ := json.Marshal(ran)
+	if !strings.Contains(string(raw), `"output":"`+mark+`"`) || !strings.Contains(string(raw), `"exit_code":3`) {
+		return fmt.Errorf("terminal_run answered %s", raw)
+	}
+	return nil
 }
 
 func (x *target) policy() {

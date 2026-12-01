@@ -579,7 +579,7 @@ func apiChecks(t *table, acc *account) {
 
 // ---- MCP ----
 
-var toolName = regexp.MustCompile(`^[a-z]+(_[a-z]+)*_(list|create|update|delete|read|use|type)$|^connect$`)
+var toolName = regexp.MustCompile(`^[a-z]+(_[a-z]+)*_(list|create|update|delete|read|use|type|run)$|^connect$`)
 
 func mcpChecks(t *table, acc *account) {
 	const group = "MCP"
