@@ -362,7 +362,7 @@ const jumpDeviceAdd=()=>{
       typed('port',`class="port" type="number" min="1" max="65535" aria-label="Port" title="Port" placeholder="${PROTOCOL_PORT[a.protocol]}"`)}</span>`),
     pickRow('Policy',`<select onchange="jumpDeviceSet('policy',this.value)">${pickOptions(offered,a.policy)}</select>`),
     pickRow('Jump Server',`<span class="suggestbox"><input id="jumpServerQuery" autocomplete="off" spellcheck="false" placeholder="Search…"
-      value="${esc(a.jumpServerQ)}" oninput="jumpServerSearch(this.value)">${choices}</span>`)))});
+      value="${esc(a.jumpServerQ)}" oninput="jumpServerSearch(this.value)">${choices}</span>`))});
 };
 
 async function saveJumpDevice(){
