@@ -43,8 +43,6 @@ type webSession struct {
 	end     func()
 	dir     string
 	conn    *ws.Conn
-	target  string
-	port    int
 	out     func([]byte)
 	closed  func(error)
 	next    atomic.Int64
@@ -104,7 +102,7 @@ func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, wire.Failed("browser_not_started", "Browser start", "browser directory not created")
 	}
-	s := &webSession{dir: dir, target: t.Address, port: t.Port, out: out, closed: closed}
+	s := &webSession{dir: dir, out: out, closed: closed}
 	fail := func(err error) (Session, error) {
 		s.ending.Store(true)
 		s.stop()
@@ -118,7 +116,6 @@ func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
 		"--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
 		"--disable-sync", "--disable-extensions", "--disable-background-networking",
 		"--disable-component-update", "--ignore-certificate-errors",
-		"--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE "+t.Address,
 		"--user-data-dir="+dir, "--remote-debugging-port=0", "about:blank")
 	if err := lowerRights(s.cmd, dir); err != nil {
 		return fail(err)
@@ -144,8 +141,8 @@ func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
 	go s.read()
 	address := Scheme(t.Address, t.Port) + "://" + net.JoinHostPort(t.Address, strconv.Itoa(t.Port)) + "/"
 	s.send("Page.enable", nil)
-	// Everything it asks for is looked at, so a page reaches nothing but its own
-	// Device, and a new window opens in this one's whole tab, which is the one
+	// Everything it asks for is looked at, so a page reaches the web and
+	// nothing on the Jump Server itself, and a new window opens in this one's whole tab, which is the one
 	// being watched. A target naming one of the page's own frames -- an old
 	// switch's menu loading into the frame beside it -- is left to that frame.
 	s.send("Fetch.enable", map[string]any{"patterns": []map[string]any{{"urlPattern": "*"}}})
@@ -282,29 +279,19 @@ func (s *webSession) read() {
 	}
 }
 
-// allowed is whether the page may ask for u: its own Device, or nothing at all.
+// allowed is whether the page may ask for u: anything on the web, from its
+// own Device to a sign-in it is sent to, and nothing on the Jump Server's own
+// disk or in the browser's own pages.
 func (s *webSession) allowed(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil {
 		return false
 	}
 	switch u.Scheme {
-	case "data", "blob", "about":
+	case "data", "blob", "about", "http", "https", "ws", "wss":
 		return true
-	case "http", "https", "ws", "wss":
-		return strings.EqualFold(u.Hostname(), s.target) && effectivePort(u) == s.port
 	}
 	return false
-}
-
-func effectivePort(u *url.URL) int {
-	if p, err := strconv.Atoi(u.Port()); err == nil {
-		return p
-	}
-	if u.Scheme == "https" || u.Scheme == "wss" {
-		return 443
-	}
-	return 80
 }
 
 // ---- what is done on the page ----
