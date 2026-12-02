@@ -392,22 +392,12 @@ func (t *Terminal) Type(who string, r *wire.JumpDevice, p wire.SessionTypeParams
 	if err := h.Write([]byte(text)); err != nil {
 		return nil, wire.RefusedBy(err)
 	}
-	// The window on the computer is about the computer: what is typed into a
-	// Jump Device is the log's alone.
-	note := func(m wire.ChatMessage) {
-		if r == nil {
-			t.chat.Note(m)
-		}
-	}
+	// What is typed is a line in the log, never in the window on the computer.
 	if p.Text != "" || p.Key == "" {
-		shown := audit.OneLine(p.Text, 300)
-		audit.Line(who, onJumpDevice(r)+"Typed: "+shown)
-		note(wire.ChatMessage{Text: "Typed: " + shown, Outcome: "ok", Command: p.Text})
+		audit.Line(who, onJumpDevice(r)+"Typed: "+audit.OneLine(p.Text, 300))
 	}
 	if p.Key != "" {
-		pressed := "Pressed: " + KeyName(p.Key)
-		audit.Line(who, onJumpDevice(r)+pressed)
-		note(wire.ChatMessage{Text: pressed, Outcome: "ok"})
+		audit.Line(who, onJumpDevice(r)+"Pressed: "+KeyName(p.Key))
 	}
 	return map[string]any{"typed": true}, nil
 }

@@ -25,7 +25,7 @@ void vsgtk_card(int shown, int command, const char *icon, const char *title, con
 	const char *text, const char *chip, const char *allow, const char *session);
 void vsgtk_timer(double fraction, int low, const char *secs);
 void vsgtk_list_clear(void);
-void vsgtk_list_line(int kind, const char *who, int agent, const char *text, const char *when, int ok, const char *command);
+void vsgtk_list_line(int kind, const char *who, int agent, const char *text, const char *when);
 void vsgtk_list_done(int empty);
 void vsgtk_pin(void);
 void vsgtk_allowed(int shown);
@@ -131,21 +131,20 @@ func gtkListClear() { C.vsgtk_list_clear() }
 
 // The kinds of line gtk_linux.c draws.
 const (
-	gtkTheirs  = 0
-	gtkMine    = 1
-	gtkSystem  = 2
-	gtkOutcome = 3
-	gtkDay     = 4
+	gtkTheirs = 0
+	gtkMine   = 1
+	gtkSystem = 2
+	gtkDay    = 3
 )
 
-func gtkListLine(kind int, who string, agent bool, text, when string, ok bool, command string) {
-	words := []*C.char{gtkString(who), gtkString(text), gtkString(when), gtkString(command)}
+func gtkListLine(kind int, who string, agent bool, text, when string) {
+	words := []*C.char{gtkString(who), gtkString(text), gtkString(when)}
 	defer func() {
 		for _, w := range words {
 			C.free(unsafe.Pointer(w))
 		}
 	}()
-	C.vsgtk_list_line(C.int(kind), words[0], cBool(agent), words[1], words[2], cBool(ok), words[3])
+	C.vsgtk_list_line(C.int(kind), words[0], cBool(agent), words[1], words[2])
 }
 
 func gtkListDone(empty bool) { C.vsgtk_list_done(cBool(empty)) }

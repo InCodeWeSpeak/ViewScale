@@ -119,8 +119,8 @@ func (x *target) agentOn(device, window string) (caller, error) {
 }
 
 // agentRuns has an agent holding device type a command and waits to read
-// what it printed.
-func agentRuns(agent caller, device string) error {
+// what it printed; windows is PowerShell's shell rather than a POSIX one.
+func agentRuns(agent caller, device string, windows bool) error {
 	mark := "smoke-agent-" + lower(6)
 	if _, err := agent.tool("terminal_type", map[string]any{"device": device, "text": "echo " + mark}); err != nil {
 		return fmt.Errorf("terminal_type: %w", err)
@@ -132,7 +132,7 @@ func agentRuns(agent caller, device string) error {
 		}
 		raw, _ := json.Marshal(read)
 		if strings.Count(string(raw), mark) >= 2 {
-			return agentRunsOnce(agent, device)
+			return agentRunsOnce(agent, device, windows)
 		}
 	}
 	return errors.New("what the agent typed did not run")
@@ -140,9 +140,13 @@ func agentRuns(agent caller, device string) error {
 
 // agentRunsOnce has an agent holding device run a command and get back only
 // what it printed and its exit code.
-func agentRunsOnce(agent caller, device string) error {
+func agentRunsOnce(agent caller, device string, windows bool) error {
 	mark := "smoke-run-" + lower(6)
-	ran, err := agent.tool("terminal_run", map[string]any{"device": device, "command": "echo " + mark + "; (exit 3)"})
+	command := "echo " + mark + "; (exit 3)"
+	if windows {
+		command = "echo " + mark + "; cmd /c exit 3"
+	}
+	ran, err := agent.tool("terminal_run", map[string]any{"device": device, "command": command})
 	if err != nil {
 		return fmt.Errorf("terminal_run: %w", err)
 	}
@@ -244,7 +248,7 @@ func (x *target) policySwap(group string, names []string) {
 		if err != nil {
 			return fmt.Errorf("connect: %v", err)
 		}
-		return agentRuns(agent, x.id)
+		return agentRuns(agent, x.id, x.v.windows())
 	})
 
 	step(names[3], func() error {
@@ -333,7 +337,7 @@ func (x *target) policySwap(group string, names []string) {
 		if err != nil {
 			return fmt.Errorf("connect: %v", err)
 		}
-		if err := agentRuns(agent, x.id); err != nil {
+		if err := agentRuns(agent, x.id, x.v.windows()); err != nil {
 			return err
 		}
 		if x.v.Desktop {
@@ -464,7 +468,7 @@ func (x *target) policyPrompts() {
 			if err != nil {
 				return fmt.Errorf("connect: %v", err)
 			}
-			return allow(func() error { return agentRuns(agent, t.id) }, "An agent acting for", "y", "Allow")
+			return allow(func() error { return agentRuns(agent, t.id, x.v.windows()) }, "An agent acting for", "y", "Allow")
 		}},
 		{name: "prompt: an agent's screenshot is asked about at the computer", screen: true, test: func(t *temp) error {
 			agent, err := x.agentOn(t.id, "prompt-screen")

@@ -73,11 +73,7 @@ func (t *Terminal) Run(who string, r *wire.JumpDevice, p wire.TerminalRunParams)
 	if err := h.Write([]byte(Wrap(cmd, nonce, r == nil && runtime.GOOS == "windows") + "\r")); err != nil {
 		return nil, wire.RefusedBy(err)
 	}
-	shown := audit.OneLine(cmd, 300)
-	audit.Line(who, onJumpDevice(r)+"Ran: "+shown)
-	if r == nil {
-		t.chat.Note(wire.ChatMessage{Text: "Ran: " + shown, Outcome: "ok", Command: cmd})
-	}
+	audit.Line(who, onJumpDevice(r)+"Ran: "+audit.OneLine(cmd, 300))
 	timer := time.NewTimer(runWait)
 	defer timer.Stop()
 	select {

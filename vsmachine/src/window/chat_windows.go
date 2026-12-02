@@ -12,7 +12,6 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
 	"golang.org/x/sys/windows"
@@ -1532,10 +1531,6 @@ func (w *chatWindow) layoutRows(lines []chatLine, width int) ([]row, int) {
 			tw, th := measure(dc, text, w.fontOf(12, regular), inner*94/100, true)
 			r.words = box{w.px(16) + (inner-tw)/2, w.px(4), tw, th}
 			r.h = th + w.px(8)
-		case lineOutcome:
-			_, th := measure(dc, "Ag", w.fontOf(12, regular), inner, false)
-			r.bubble = box{w.px(16), w.px(4), inner, th + w.px(12)}
-			r.h = r.bubble.h + w.px(8)
 		case lineTheirs, lineMine:
 			tw, th := measure(dc, l.text, w.fontOf(14, regular), most-w.px(24), true)
 			bw, bh := tw+w.px(24), th+w.px(16)
@@ -1662,27 +1657,6 @@ func (w *chatWindow) paintRow(c *canvas, r row, ox, top, width int) {
 			text += "  " + clock(l.at)
 		}
 		c.text(text, w.fontOf(12, regular), p.muted, ox+r.words.x, top+r.words.y, r.words.w, r.words.h, dtCenter|dtWordBreak|dtEditCtl)
-	case lineOutcome:
-		b := r.bubble
-		x, y := float64(ox+b.x), float64(top+b.y)
-		c.framed(x, y, float64(b.w), float64(b.h), even(w.pxf(8)), p.raised, p.line, 1)
-		mark, markColor := "✓", p.ok
-		if !l.ok {
-			mark, markColor = "✕", p.no
-		}
-		at := ox + b.x + w.px(10)
-		lineY, lineH := top+b.y+w.px(6), b.h-w.px(12)
-		markW, _ := w.textSize(mark, w.fontOf(12, bold))
-		c.text(mark, w.fontOf(12, bold), markColor, at, lineY, markW, lineH, dtSingleLine|dtVCenter)
-		at += markW + w.px(6)
-		labelW, _ := w.textSize(l.text, w.fontOf(12, regular))
-		c.text(l.text, w.fontOf(12, regular), p.ink, at, lineY, labelW, lineH, dtSingleLine|dtVCenter)
-		at += labelW + w.px(4)
-		when := clock(l.at)
-		whenW, _ := w.textSize(when, w.fontOf(11, regular))
-		end := ox + b.x + b.w - w.px(10)
-		c.text(when, w.fontOf(11, regular), p.muted, end-whenW, lineY, whenW, lineH, dtSingleLine|dtVCenter)
-		c.text(audit.OneLine(l.command, 300), w.monoOf(12, regular), p.ink, at, lineY, max(end-whenW-w.px(8)-at, 0), lineH, dtSingleLine|dtVCenter|dtEndEllipsis)
 	case lineTheirs, lineMine:
 		b := r.bubble
 		x, y := float64(ox+b.x), float64(top+b.y)

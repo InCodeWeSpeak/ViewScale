@@ -749,8 +749,8 @@ void vsgtk_list_clear(void) { clear(chat_list); }
 
 // vsgtk_list_line adds one line at the foot: kind 0 somebody else's, with
 // their name over it, the agent's colour for an agent; 1 the person's own;
-// 2 ViewScale's, centred; 3 an outcome, ok or not, with its command; 4 a day.
-void vsgtk_list_line(int kind, const char *who, int agent, const char *text, const char *when, int ok, const char *command) {
+// 2 ViewScale's, centred; 3 a day.
+void vsgtk_list_line(int kind, const char *who, int agent, const char *text, const char *when) {
 	void *line;
 	switch (kind) {
 	case 0:
@@ -773,24 +773,6 @@ void vsgtk_list_line(int kind, const char *who, int agent, const char *text, con
 		p_gtk_label_set_text(when_label, when);
 		if (kind == 1) p_gtk_label_set_xalign(when_label, 1.0f);
 		p_gtk_box_pack_start(line, when_label, 0, 0, 0);
-		break;
-	}
-	case 3: {
-		line = box(HORIZONTAL, 6, "outcome");
-		void *mark = label(ok ? "mark ok" : "mark no", 0);
-		p_gtk_label_set_text(mark, ok ? "\xe2\x9c\x93" : "\xe2\x9c\x95"); // check and cross
-		p_gtk_box_pack_start(line, mark, 0, 0, 0);
-		void *words = label(NULL, 0);
-		p_gtk_label_set_text(words, text);
-		p_gtk_box_pack_start(line, words, 0, 0, 0);
-		void *cmd = label("mono", 0);
-		p_gtk_label_set_text(cmd, command);
-		p_gtk_label_set_selectable(cmd, 1);
-		p_gtk_widget_set_can_focus(cmd, 0);
-		p_gtk_box_pack_start(line, cmd, 1, 1, 0);
-		void *when_label = label("time", 0);
-		p_gtk_label_set_text(when_label, when);
-		p_gtk_box_pack_end(line, when_label, 0, 0, 0);
 		break;
 	}
 	default: {

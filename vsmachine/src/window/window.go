@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
 )
@@ -50,8 +49,6 @@ const (
 	lineMine
 	// ViewScale's own, centred and grey: who joined, a file put here.
 	lineSystem
-	// What was decided about a command, in a box with a mark.
-	lineOutcome
 	// The day the lines under it were said, where they cross a day.
 	lineDay
 )
@@ -65,9 +62,6 @@ type chatLine struct {
 	who   string
 	agent bool
 	text  string
-	// An outcome: ok for one that let the command run, and the command.
-	ok      bool
-	command string
 	// A join line: everybody it is about, one line for people who arrived
 	// together.
 	joined []string
@@ -130,8 +124,6 @@ func (c *conversation) add(m wire.ChatMessage) {
 	switch {
 	case m.Joined != "":
 		c.joined(m.Joined, at)
-	case m.Outcome != "":
-		c.lines = append(c.lines, chatLine{kind: lineOutcome, at: at, text: outcomeLabel(m), ok: m.Outcome == "ok", command: m.Command})
 	case m.Side == chat.FromSystem:
 		c.lines = append(c.lines, chatLine{kind: lineSystem, at: at, text: m.Text})
 	case m.Side == chat.FromDevice:
@@ -237,13 +229,6 @@ func listed(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
-// outcomeLabel is an outcome line's words before its command: the line as the
-// service wrote it, less the command.
-func outcomeLabel(m wire.ChatMessage) string {
-	label, _, _ := strings.Cut(m.Text, ":")
-	return label + ":"
-}
-
 // transcript is the conversation as text, for Copy: the time, then who, then
 // what, one line each. newline is the clipboard's own.
 func transcript(lines []chatLine, newline string) string {
@@ -262,10 +247,6 @@ func transcript(lines []chatLine, newline string) string {
 			b.WriteString(l.who + ": ")
 		case lineMine:
 			b.WriteString("You: ")
-		case lineOutcome:
-			b.WriteString(l.text + " ")
-			b.WriteString(audit.OneLine(l.command, 1<<20))
-			continue
 		}
 		b.WriteString(l.text)
 	}

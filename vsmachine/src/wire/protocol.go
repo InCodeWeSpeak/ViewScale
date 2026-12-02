@@ -776,11 +776,6 @@ type ChatMessage struct {
 	// Joined is who a "joined." line is about, by name alone, so the window on
 	// the computer keeps one such line for each person.
 	Joined string `json:"joined,omitempty"`
-	// What was decided about a command, on a line only the window on the
-	// computer is given: ok for one that ran, no for one that did not, and the
-	// command as it was asked.
-	Outcome string `json:"outcome,omitempty"`
-	Command string `json:"command,omitempty"`
 }
 
 // PresentOn is one account on this Device as the window's strip shows it:

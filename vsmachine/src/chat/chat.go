@@ -106,9 +106,6 @@ func (l *Log) Record(m wire.ChatMessage, windowOnly bool) (wire.ChatMessage, boo
 	}
 	// A copy, so a line cut short does not keep the whole of what was sent alive.
 	m.Text = strings.Clone(text)
-	if len(m.Command) > MaxText {
-		m.Command = strings.Clone(m.Command[:MaxText])
-	}
 	m.At = time.Now().Unix()
 	m.Who = strings.TrimSpace(m.Who)
 
@@ -145,7 +142,7 @@ func (q *listener) put(m wire.ChatMessage) {
 	q.lines = append(q.lines, m)
 }
 
-func lineSize(m wire.ChatMessage) int { return len(m.Who) + len(m.Text) + len(m.Command) }
+func lineSize(m wire.ChatMessage) int { return len(m.Who) + len(m.Text) }
 
 // queued is how many bytes of lines a queue holds.
 func queued(q []wire.ChatMessage) int {

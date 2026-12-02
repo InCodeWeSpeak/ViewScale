@@ -61,9 +61,6 @@ const layoutStyle = `
 .vs .time { font-size: 11px; margin: 0 4px; }
 .vs .sys { font-size: 12px; }
 .vs .empty { font-size: 13px; }
-.vs .outcome { border-style: solid; border-width: 1px; border-radius: 8px; padding: 6px 10px; font-size: 12px; }
-.vs .mark { font-weight: 700; }
-.vs .mono { font-family: monospace; }
 .vs .allowed { border-radius: 8px; padding: 7px 10px; margin: 0 16px 8px 16px; font-size: 12px; }
 .vs .composer { padding: 12px 16px; }
 .vs entry.field { border-style: solid; border-width: 1px; border-radius: 18px; padding: 7px 14px; box-shadow: none;
@@ -116,9 +113,6 @@ SCOPE button.b label { color: INK; }
 SCOPE button.b:focus { box-shadow: 0 0 0 2px RAISED, 0 0 0 4px ACCENT; }
 SCOPE .bubble { background-color: RAISED; border-color: LINE; color: INK; }
 SCOPE .bubble.me { background-color: ACCENT; border-color: ACCENT; color: ACCENTINK; }
-SCOPE .outcome { background-color: RAISED; border-color: LINE; color: INK; }
-SCOPE .mark.ok { color: OKAY; }
-SCOPE .mark.no { color: REFUSED; }
 SCOPE .allowed { background-color: ACCENTSOFT; color: INK; }
 SCOPE .composer { border-top: 1px solid LINE; }
 SCOPE entry.field { background-color: RAISED; border-color: LINE; color: INK; }

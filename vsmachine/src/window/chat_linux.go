@@ -13,7 +13,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
 )
 
@@ -201,15 +200,13 @@ func (w *chatWindow) draw() {
 		for _, l := range lines {
 			switch l.kind {
 			case lineTheirs:
-				gtkListLine(gtkTheirs, l.who, l.agent, l.text, clock(l.at), false, "")
+				gtkListLine(gtkTheirs, l.who, l.agent, l.text, clock(l.at))
 			case lineMine:
-				gtkListLine(gtkMine, "", false, l.text, clock(l.at), false, "")
-			case lineOutcome:
-				gtkListLine(gtkOutcome, "", false, l.text, clock(l.at), l.ok, audit.OneLine(l.command, 300))
+				gtkListLine(gtkMine, "", false, l.text, clock(l.at))
 			case lineDay:
-				gtkListLine(gtkDay, "", false, l.text, "", false, "")
+				gtkListLine(gtkDay, "", false, l.text, "")
 			default:
-				gtkListLine(gtkSystem, "", false, l.text+"  "+clock(l.at), "", false, "")
+				gtkListLine(gtkSystem, "", false, l.text+"  "+clock(l.at), "")
 			}
 		}
 		gtkListDone(len(lines) == 0)
