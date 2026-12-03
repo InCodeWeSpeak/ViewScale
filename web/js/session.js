@@ -39,7 +39,7 @@ function sessionLine(){
   switch(sessionState()){
     case 'live':return '';
     case 'connecting':return 'Connecting…';
-    case 'stopped':return SESSION.note;
+    case 'stopped':return '';
     default:return '';
   }
 }
@@ -137,7 +137,7 @@ function sessionConnect(){
 // on the Screen opens again new. It says so in the status line, under
 // everybody.
 function sessionClear(){
-  linkCall('session.clear',{}).catch(e=>pageShown()?screenSaid('screen.stopped',{reason:e.message,final:true}):sessionNote(e.message));
+  linkCall('session.clear',{}).catch(fail);
 }
 
 // Another connection shown: whatever this one showed is let go, and the
@@ -163,6 +163,9 @@ function sessionShut(why){
     SESSION.box.hidden=true;
     if(SESSION.term){SESSION.term.dispose();SESSION.term=null;SESSION.fit=null}
     SESSION.box.textContent='';
+    // Why, once, as the Device said it; a channel that only dropped says
+    // Connecting… as it comes back, and nothing else.
+    if(why&&!/^Disconnected\.?$/.test(why))toast(why);
     sessionNote(why||'');
   }
   render();

@@ -166,8 +166,10 @@ app, the API and MCP, so it is the technical one.
 - **API names.** A field or value is named as the API names it
   (`archive_inactive_days must be between 0 and 3650.`), never by its label in
   the web app.
-- **Shown as code.** Every failure in the web app is one dialog titled "Error",
-  with the message in a code block like the payload in the Audit dialog.
+- **Shown as code, in a toast.** Every failure in the web app is one toast at
+  the foot of the window, the message in the code face. It blocks nothing,
+  goes after 8 seconds unless hovered, and × dismisses it. A status line says
+  a state ("Connecting…", "Offline.", "View Only") and never an error.
 - **MCP is technical too.** Tool names, descriptions and answers use API
   names, with no friendly prose.
 

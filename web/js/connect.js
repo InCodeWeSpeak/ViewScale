@@ -208,7 +208,7 @@ function showConnection(n){
   clearTimeout(LINK_RETRY);LINK_RETRY=null;
   screenOff(false);SCREEN_PAUSED=false;SCREEN_STOP='';
   sessionReset();
-  RDP.form=false;RDP.ask=false;RDP.go=false;RDP.note='';
+  RDP.form=false;RDP.ask=false;RDP.go=false;
   PEOPLE=[];LINK_STATE='';
   if(['tools','screens','files','elevate','chat'].includes(CONNECT_OVERLAY))CONNECT_OVERLAY='';
   render();
@@ -375,10 +375,9 @@ const sessionShown=n=>!!n&&modeOf(n)==='terminal';
 // software behind it, the size of the space it is shown in.
 const pageShown=()=>Boolean(DEVICE)&&shownOnScreen(DEVICE);
 // An RDP desktop's sign-in (rdpBuild): the kept form, whether it is shown,
-// whether it waits on the person, whether the next start carries it, and why
-// the last sign-in failed. The form stays up until a sign-in starts the
-// desktop; a failure is said on it, not on the Screen's line.
-const RDP={host:null,form:false,ask:false,go:false,note:''};
+// whether it waits on the person, and whether the next start carries it. The
+// form stays up until a sign-in starts the desktop; a failure is a toast.
+const RDP={host:null,form:false,ask:false,go:false};
 function setMode(m){
   if(m===MODE||(DEVICE&&DEVICE.protocol))return;
   MODE=m;
@@ -1309,7 +1308,7 @@ const filesUpload=()=>filesMay()&&FILES_AT&&!FILES_MOVING?`<input type="file" id
 // a channel dropping or the capture failing until it is pressed again. The
 // sound comes as it is asked for, as the screen's pictures do: frames are
 // kept asked for ahead, and a Device with none asked for sends none.
-let SOUND_ON=false,SOUND_NOTE='',SOUND_CTX=null,SOUND_RATE=24000,SOUND_AT=0,SOUND_NOTED=null,
+let SOUND_ON=false,SOUND_NOTE='',SOUND_CTX=null,SOUND_RATE=24000,SOUND_AT=0,
     // Asking again after the capture failed under it, and how many times since
     // sound last came.
     SOUND_AGAIN=null,SOUND_TRIES=0,
@@ -1342,12 +1341,10 @@ function soundStart(){
     e=>soundSaid('audio.stopped',{reason:e.message,final:!e.passing}));
 }
 
-// A refusal shows in the line at the top for a few seconds, and stays in
-// Details and on the button.
+// A refusal is a toast, and stays in Details and on the button.
 function soundNote(text){
   SOUND_ON=false;SOUND_AT=0;SOUND_NOTE=text;
-  clearTimeout(SOUND_NOTED);
-  SOUND_NOTED=setTimeout(()=>{SOUND_NOTED=null;paintStatus()},5000);
+  toast(text);
   render();
 }
 
@@ -1929,7 +1926,7 @@ const FRAME_MESSAGE=1,FRAME_PICTURE=2,FRAME_FILE=3,FRAME_AUDIO=5;
 let LINK=null,LINK_STATE='',LINK_TRIES=0,LINK_RETRY=null,LINK_NOTE='';
 const linkOpen=()=>Boolean(LINK&&LINK.keys&&LINK.ws&&LINK.ws.readyState===1);
 // For a panel that needs it open.
-const linkWord=()=>({offline:'Offline.',refused:'Connection is not end-to-end encrypted.'})[LINK_STATE]||LINK_NOTE||'Connecting…';
+const linkWord=()=>({offline:'Offline.',waiting:'Waiting for approval…',refused:'',declined:''})[LINK_STATE]??'Connecting…';
 
 // A channel that drops is asked for again, sooner at first, then less often.
 const backoff=tries=>Math.min(30000,2000*Math.pow(1.6,Math.min(tries,8)));
@@ -1997,6 +1994,7 @@ function linkDeclined(){
   if(link){LINK=null;linkClose(link)}
   LINK_STATE='declined';LINK_NOTE=LINK_NOTE||'Approval timed out.';
   screenOff(false);SCREEN_PAUSED=true;SCREEN_STOP=LINK_NOTE;
+  toast(LINK_NOTE);
   render();
 }
 
@@ -2060,6 +2058,7 @@ function linkRefused(){
   if(link){LINK=null;linkClose(link)}
   LINK_STATE='refused';
   screenOff(false);SCREEN_PAUSED=true;SCREEN_STOP='Connection is not end-to-end encrypted.';
+  toast(SCREEN_STOP);
   render();
 }
 
@@ -2515,7 +2514,6 @@ function rdpBuild(){
   host.innerHTML=`<form class="jumpform" onsubmit="event.preventDefault();rdpConnect()">
     ${pickRow('Username','<input id="rdpUser" autocomplete="off" required>')
       +pickRow('Password','<input id="rdpPass" type="password" autocomplete="off">')}
-    <pre class="code" id="rdpNote" hidden></pre>
     <div class="row"><button class="btn p" id="rdpGo" type="submit">Connect</button></div>
   </form>`;
   RDP.host=host;
@@ -2526,24 +2524,24 @@ function rdpMount(){
   if(slot)slot.append(rdpBuild());
   rdpPaint();
 }
-// The form's note and button: the last failure, and Connecting… while a
-// sign-in is on its way.
+// The form's button: Connecting… while a sign-in is on its way. A failure is
+// a toast, and the form stays as it was typed.
 function rdpPaint(){
   if(!RDP.host)return;
-  const note=RDP.host.querySelector('#rdpNote'),go=RDP.host.querySelector('#rdpGo');
-  note.textContent=RDP.note;note.hidden=!RDP.note;
+  const go=RDP.host.querySelector('#rdpGo');
   go.disabled=!RDP.ask;go.textContent=RDP.ask?'Connect':'Connecting…';
 }
 function rdpConnect(){
-  RDP.ask=false;RDP.go=true;RDP.note='';
+  RDP.ask=false;RDP.go=true;
   SCREEN_PAUSED=false;SCREEN_STOP='';SCREEN_TRIES=0;
   rdpPaint();
   render();
 }
 // The sign-in failed, or nobody is signed in: the form waits on the person
-// again, with why.
-function rdpAsk(note){
-  RDP.form=true;RDP.ask=true;RDP.note=note;
+// again. Why it failed, where it did, is a toast.
+function rdpAsk(why){
+  if(why)toast(why);
+  RDP.form=true;RDP.ask=true;
   screenOff(false);
   rdpPaint();
   render();
@@ -2562,9 +2560,6 @@ function rdpSignIn(){
 // it (ask.waiting), until the Device answers: screen.started, screen.stopped
 // or screen.control.
 let SCREEN_WAITING=false;
-// Why Control was not given, said on the screen's line until it is asked for
-// again.
-let CONTROL_NOTE='';
 
 // The Device holds something for approval: the person at the computer is
 // asked, and the screen or the file list says so meanwhile. A command says so
@@ -2596,14 +2591,15 @@ function screenState(){
   return screenWanted()&&LINK_STATE!=='offline'?'connecting':'idle';
 }
 
+// What the screen says while it is not simply showing: a state and nothing
+// else, in the screen's place, or on the picture while it shows. Why
+// something failed is said once, in a toast.
 function screenLine(){
   switch(screenState()){
-    case 'connecting':return SCREEN_WAITING?'Waiting for approval…':LINK_NOTE||'Connecting…';
-    case 'live':return SCREEN_WAITING?'Waiting for approval…'
-      :SCREEN_SECURE?'UAC prompt or lock screen.'
-      :[SOUND_NOTED?SOUND_NOTE:'',CAN_CONTROL?'':CONTROL_NOTE||'View Only'].filter(Boolean).join(' · ');
-    case 'stopped':return SCREEN_STOP;
-    default:return SCREEN_PAUSED?'Paused.':'';
+    case 'connecting':return SCREEN_WAITING||LINK_STATE==='waiting'?'Waiting for approval…':'Connecting…';
+    case 'live':return SCREEN_WAITING?'Waiting for approval…':SCREEN_SECURE?'UAC prompt or lock screen.'
+      :CAN_CONTROL?'':'View Only';
+    default:return SCREEN_PAUSED&&!SCREEN_STOP?'Paused.':'';
   }
 }
 
@@ -2662,7 +2658,7 @@ function screenStart(){
   clearTimeout(SCREEN_RETRY);SCREEN_RETRY=null;
   SCREEN_ON=true;SCREEN_SEEN=0;SCREEN_FRAMES=0;SCREEN_FPS='';SCREEN_SECURE=false;
   SCREEN_LAST=Date.now();
-  CAN_CONTROL=false;CONTROL_ASKED=false;CONTROL_NOTE='';SCREEN_WAITING=false;
+  CAN_CONTROL=false;CONTROL_ASKED=false;SCREEN_WAITING=false;
   const wrap=document.getElementById('screenwrap');
   if(wrap)wrap.style.display='block';
   // Timed ahead of the start, which takes its own while in the same queue.
@@ -2790,13 +2786,13 @@ function screenSaid(method,q){
       // Whether Control is given now. Where the Policy asks first, it is asked
       // for when Control is pressed (askControl).
       CAN_CONTROL=Boolean(devicePolicy(DEVICE).control!=='off'&&q.input);
-      if(CAN_CONTROL){CONTROL_NOTE='';takeControl()}
+      if(CAN_CONTROL)takeControl();
       // Asked as soon as the screen starts rather than when somebody presses the
       // button, because whether the button is there at all is the answer. A
       // page is one screen.
       if(!pageShown())askScreens();
       // Signed in: the desktop takes the form's place.
-      if(RDP.form){RDP.form=false;RDP.note=''}
+      if(RDP.form)RDP.form=false;
       // A remote desktop's Clear session is in the top bar once signed in to,
       // and only a render draws the bar.
       if(pageShown())return render();
@@ -2810,12 +2806,13 @@ function screenSaid(method,q){
       // changing, the capture failing -- is asked for again on its own.
       if(!q.final)return screenGaveUp();
       screenOff(false);SCREEN_PAUSED=true;
-      const r=String(q.reason||'Stopped.');
-      SCREEN_STOP=r.charAt(0).toUpperCase()+r.slice(1)+(/[.!?]$/.test(r)?'':'.');
-      // An RDP desktop that ended needs a sign-in to open again: the form,
-      // saying why. A page cleared opens again, new, as a browser does.
-      if(DEVICE&&DEVICE.protocol==='rdp')return rdpAsk(SCREEN_STOP);
+      SCREEN_STOP=String(q.reason||'Stopped.');
+      // A page cleared opens again, new, as a browser does, and says nothing.
       if(DEVICE&&DEVICE.protocol==='web'&&q.code==='cleared'){SCREEN_PAUSED=false;SCREEN_STOP='';return screenStart()}
+      // Why it stopped, once, as the Device said it.
+      toast(SCREEN_STOP);
+      // An RDP desktop that ended needs a sign-in to open again.
+      if(DEVICE&&DEVICE.protocol==='rdp')return rdpAsk();
       render();
       return;
     }
@@ -2828,8 +2825,8 @@ function screenSaid(method,q){
       // either way.
       CONTROL_ASKED=false;SCREEN_WAITING=false;
       if(!SCREEN_ON)return;
-      if(q.input){CAN_CONTROL=true;CONTROL_NOTE='';takeControl()}
-      else{CONTROL_NOTE=String(q.reason||'');toolsSaid(CONTROL_NOTE,'var(--warn)')}
+      if(q.input){CAN_CONTROL=true;takeControl()}
+      else toast(String(q.reason||''));
       paintStatus();paintControl();
       return;
     case 'channel.size':{
@@ -3461,7 +3458,7 @@ function toggleControl(){
 let CONTROL_ASKED=false;
 function askControl(){
   if(!SCREEN_ON||!linkOpen()||CONTROL_ASKED||devicePolicy(DEVICE).control==='off')return;
-  CONTROL_ASKED=true;CONTROL_NOTE='';
+  CONTROL_ASKED=true;
   linkCall('screen.control').then(q=>screenSaid('screen.control',q),e=>screenSaid('screen.control',{reason:e.message}));
   paintStatus();
 }

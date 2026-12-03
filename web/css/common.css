@@ -698,3 +698,18 @@ body{touch-action:manipulation}
 .suggest>button{text-align:left;padding:8px 10px;border:0;border-radius:6px;background:transparent;color:var(--fg);cursor:pointer;font:inherit}
 .suggest>button:hover,.suggest>button:focus-visible{background:var(--band)}
 .suggest>.m{padding:8px 10px}
+
+/* A failure, said once at the foot of the window over whatever is there,
+   without stopping anything (toast). The message is the server's, in the
+   code face. */
+.toast{position:fixed;left:50%;bottom:calc(var(--s4) + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:1000;
+  display:flex;align-items:center;gap:var(--s2);width:max-content;max-width:min(560px,calc(100vw - 32px));
+  padding:var(--s2) var(--s2) var(--s2) var(--s3);border-radius:var(--r);
+  background:var(--panel);border:1px solid var(--line2);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.toast>svg{color:var(--bad)}
+.toast code{font-family:var(--mono);font-size:var(--fs2);color:var(--fg);overflow-wrap:anywhere;min-width:0}
+.toast .x{display:inline-flex;padding:4px;border:0;border-radius:6px;background:transparent;color:var(--fg2);cursor:pointer}
+.toast .x:hover{color:var(--fg)}
+.toast .x svg{width:14px;height:14px}
+@media(prefers-reduced-motion:no-preference){.toast{animation:toastIn .2s ease-out}}
+@keyframes toastIn{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}

@@ -572,9 +572,25 @@ function askGo(){
   ASK=null;render();
   if(a.go)a.go(given,chosen);
 }
-// Every failure is one dialog, Error, with the message as the server said it,
-// set as the Audit dialog sets a payload.
-const fail=e=>ask({title:'Error',code:e.message});
+// Every failure is one toast, with the message as the server said it, in the
+// code face. It blocks nothing: it sits at the foot of the window over the
+// page, goes after 8 seconds unless the pointer is on it, and × takes it
+// away. A newer one takes an older one's place.
+function toast(text){
+  if(!text)return;
+  document.querySelector('.toast')?.remove();
+  const t=document.createElement('div');
+  t.className='toast';t.setAttribute('role','alert');
+  t.innerHTML=`${I.warn}<code>${esc(text)}</code><button type="button" class="x" aria-label="Dismiss">${I.x}</button>`;
+  let timer=null;
+  const go=()=>t.remove(),wait=()=>{clearTimeout(timer);timer=setTimeout(go,8000)};
+  t.querySelector('.x').onclick=go;
+  t.onmouseenter=()=>clearTimeout(timer);
+  t.onmouseleave=wait;
+  document.body.append(t);
+  wait();
+}
+const fail=e=>toast(e&&e.message||String(e));
 
 // Deleting a Device takes it off the computer too: a temporary session ends,
 // an install uninstalls, a Jump Device is no longer carried. Its activity
