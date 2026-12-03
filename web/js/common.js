@@ -629,3 +629,20 @@ function paintBars(root=document){
 
 const fact=(label,value)=>`<div class="r"><span class="m">${label}</span>
   <span class="row right">${value}</span></div>`;
+
+// A search's results sit under its box, over whatever follows (.suggest):
+// placed again as anything scrolls or the window resizes, and above the box
+// where there is no room under it.
+function placeSuggests(){
+  for(const list of document.querySelectorAll('.suggest')){
+    const box=list.parentElement.querySelector('input:not([type=hidden])');
+    if(!box)continue;
+    const r=box.getBoundingClientRect(),room=innerHeight-r.bottom-8;
+    list.style.left=r.left+'px';list.style.width=r.width+'px';
+    list.style.maxHeight=Math.min(240,Math.max(room,r.top-8))+'px';
+    if(room>=Math.min(240,list.scrollHeight)||room>=r.top){list.style.top=(r.bottom+4)+'px';list.style.bottom=''}
+    else{list.style.bottom=(innerHeight-r.top+4)+'px';list.style.top=''}
+  }
+}
+addEventListener('scroll',placeSuggests,{passive:true,capture:true});
+addEventListener('resize',placeSuggests);

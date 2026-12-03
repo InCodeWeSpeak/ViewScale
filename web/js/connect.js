@@ -241,34 +241,58 @@ function connButtons(n){
     aria-label="Add Connection" title="Add Connection" onclick="connAdd()">${I.plus}</button>`:''}</div>`;
 }
 
-// The Add Connection dialog, and a connection's own: Name, Jump Server,
-// IP or Hostname, and the protocol with its port beside it. A daemon's has its
-// name alone: the rest is what it says about itself. The Jump Server starts
-// as the one the Device already uses, or the Device itself where it is one.
-let CONN_EDIT=null,JUMP_SERVERS=null;
-async function jumpServersRead(){
-  try{JUMP_SERVERS=(await readAll('/devices','devices',{jump_server:true})).devices.map(r=>({id:r.id,name:r.name}))}
-  catch(e){JUMP_SERVERS=[]}
+// The Add Connection dialog, and a connection's own: Name, IP or Hostname,
+// the protocol with its port beside it, and last the Jump Server. A daemon's
+// has its name alone: the rest is what it says about itself. The Jump Server
+// starts as the one the Device already uses, or the Device itself where it is
+// one, and is searched for as on Add Jump Device: there can be hundreds.
+let CONN_EDIT=null,CONN_FOUND=null,CONN_TYPING=null;
+function connOpen(a){
+  CONN_EDIT=a;CONN_FOUND=null;
+  if(!a.daemon&&a.jumpServer){
+    if(a.jumpServer===DEVICE.id)a.jumpServerQ=DEVICE.name;
+    else api('/devices?'+qs({id:a.jumpServer})).then(r=>{
+      const row=(r.devices||[])[0];
+      if(row&&CONN_EDIT===a&&a.jumpServerQ===''){a.jumpServerQ=row.name;render()}
+    },()=>{});
+  }
   render();
 }
 function connAdd(){
   const n=DEVICE;
   const jumpServer=n.daemon?n.id:(n.connections.find(c=>c.jumpServer)||{}).jumpServer||'';
-  CONN_EDIT={id:'',name:'',jumpServer,address:'',protocol:'web',port:'',daemon:false};
-  if(!JUMP_SERVERS)jumpServersRead();
-  render();
+  connOpen({id:'',name:'',jumpServer,jumpServerQ:'',address:'',protocol:'web',port:'',daemon:false});
 }
 function connEdit(id){
   if(!mayEditConnections())return;
   const c=DEVICE.connections.find(x=>x.id===id);
   if(!c)return;
-  CONN_EDIT={id:c.id,name:c.name,jumpServer:c.jumpServer,address:c.address,protocol:c.protocol==='daemon'?'':c.protocol,
-    port:String(c.port||''),daemon:c.protocol==='daemon'};
-  if(!CONN_EDIT.daemon&&!JUMP_SERVERS)jumpServersRead();
+  connOpen({id:c.id,name:c.name,jumpServer:c.jumpServer,jumpServerQ:'',address:c.address,protocol:c.protocol==='daemon'?'':c.protocol,
+    port:String(c.port||''),daemon:c.protocol==='daemon'});
+}
+// Typing lets go of the Jump Server chosen; the Devices found are those whose
+// Policy lets them carry a connection, by name.
+function connServerSearch(value){
+  const a=CONN_EDIT;if(!a)return;
+  a.jumpServerQ=value;a.jumpServer='';
+  clearTimeout(CONN_TYPING);
+  const q=value.trim();
+  if(!q){CONN_FOUND=null;render();return}
+  CONN_TYPING=setTimeout(async()=>{
+    let rows=[];
+    try{rows=(await api('/devices?'+qs({q,jump_server:true,sort:'name',limit:20}))).devices}catch(e){}
+    if(CONN_EDIT===a&&a.jumpServerQ.trim()===q)CONN_FOUND={q,rows:rows.map(n=>({id:n.id,name:n.name}))};
+    render();
+  },250);
+}
+function connServerChosen(id){
+  const a=CONN_EDIT;if(!a||!CONN_FOUND)return;
+  const n=CONN_FOUND.rows.find(x=>x.id===id);if(!n)return;
+  a.jumpServer=n.id;a.jumpServerQ=n.name;CONN_FOUND=null;
   render();
 }
 const connSet=(key,value)=>{if(CONN_EDIT)CONN_EDIT[key]=value};
-function connClose(){CONN_EDIT=null;render()}
+function connClose(){CONN_EDIT=null;CONN_FOUND=null;render()}
 const connsPath=()=>`/devices/${encodeURIComponent(DEVICE_ID)}/connections`;
 async function connSave(){
   const a=CONN_EDIT;
@@ -303,13 +327,18 @@ async function connReread(){
 }
 function connModal(a){
   const typed=(key,attrs='')=>`<input id="conn_${key}" value="${esc(a[key])}" oninput="connSet('${key}',this.value)" ${attrs}>`;
-  const servers=JUMP_SERVERS?[...new Map([...JUMP_SERVERS,...(a.jumpServer&&!JUMP_SERVERS.some(s=>s.id===a.jumpServer)?[{id:a.jumpServer,name:a.jumpServer}]:[])].map(s=>[s.id,s])).values()]:null;
+  // What the search found, until one is chosen, laid over what follows.
+  const q=(a.jumpServerQ||'').trim(),found=q&&!a.jumpServer&&CONN_FOUND&&CONN_FOUND.q===q?CONN_FOUND.rows:null;
+  const choices=found?`<div class="suggest" role="listbox">${found.map(n=>`<button type="button" role="option"
+      onmousedown="event.preventDefault()" onclick="connServerChosen(${literal(n.id)})">${esc(n.name)}</button>`).join('')
+      ||'<span class="m">None found.</span>'}</div>`:'';
   const body=a.daemon?panel(pickRow('Name',typed('name','required'))):panel(
     pickRow('Name',typed('name',`placeholder="${esc(PROTOCOL_NAME[a.protocol]||'')}"`)),
-    pickRow('Jump Server',servers?`<select id="conn_jumpServer" onchange="connSet('jumpServer',this.value)">${pickOptions(servers,a.jumpServer)}</select>`:'<span class="spin"></span>'),
     pickRow('IP or Hostname',typed('address','required spellcheck="false"')),
     pickRow('Protocol',`<span class="row protoport"><select id="conn_protocol" onchange="connSet('protocol',this.value);render()">${pickOptions(Object.entries(PROTOCOL_NAME),a.protocol,PAIRS)}</select>${
-      typed('port',`class="port" type="number" min="1" max="65535" aria-label="Port" title="Port" placeholder="${PROTOCOL_PORT[a.protocol]}"`)}</span>`));
+      typed('port',`class="port" type="number" min="1" max="65535" aria-label="Port" title="Port" placeholder="${PROTOCOL_PORT[a.protocol]}"`)}</span>`),
+    pickRow('Jump Server',`<span class="suggestbox"><input id="conn_jumpServerQuery" autocomplete="off" spellcheck="false" placeholder="Search…"
+      value="${esc(a.jumpServerQ)}" oninput="connServerSearch(this.value)">${choices}</span>`));
   return `<dialog class="ask" oncancel="event.preventDefault();connClose()">
     <form onsubmit="event.preventDefault();hold(this.querySelector('[type=submit]'),()=>connSave())">
     <div class="mhead"><h2>${a.id?esc(a.name||'Connection'):'Add Connection'}</h2>${closeX('connClose()')}</div>
@@ -772,6 +801,7 @@ function render(){
   if(CONN_EDIT&&!ASK)app.insertAdjacentHTML('beforeend',connModal(CONN_EDIT));
   app.querySelectorAll('dialog').forEach(d=>{if(!d.open)d.showModal()});
   copyable(app);
+  placeSuggests();
   paintBars(app);
   if(!n)return;
   document.title=n.name+' · ViewScale';
