@@ -1216,7 +1216,7 @@ function render(){
 
   const shown=form&&onDevices&&arg&&arg!=='new'?arg:'';
   const onDevice=!!shown;
-  if(onDevice&&TAB===4)deviceAudit(shown);
+  if(onDevice&&TAB===3)deviceAudit(shown);
   bar();
   // A list drawn with its rows goes back to where this entry was scrolled to,
   // once.

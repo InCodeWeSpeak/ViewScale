@@ -246,7 +246,7 @@ F.devices=id=>{
   const policy=drafted('ndPolicy',n.policy),segment=drafted('ndSegment',n.segment),group=drafted('ndGroup',n.group);
   // A personal Device is in no Segment, and stays there.
   const personal=!n.session&&!n.segment;
-  if(TAB===2)readDeviceSaid(n.id);
+  if(TAB===1)readDeviceSaid(n.id);
   const body=[
     panel(
         pickRow('Name',`<input id="ndName" value="${esc(drafted('ndName',n.name))}">`),
@@ -268,19 +268,17 @@ F.devices=id=>{
         // Each connection's own status: a Device is as its connections are.
         ...n.connections.map(c=>fact(esc(c.name),`${dot(c)}${esc(statusSince(c))}`)),
         fact('Last Accessed',ago(n.accessed)),
-        ...(n.protocol?[]:[fact('Mode',mode(n)),
-        fact('OS',osi(n)),
-        fact('Account',acct(n)),
-        fact('ViewScale Machine',esc(n.ver))])),
-    // Where it is on the network: the addresses its daemon reported, then
-    // each Web, SSH or RDP connection, where it answers. They are added and
-    // changed from the Connect page.
-    panel(...(n.daemon?[
+        ...(n.protocol?[]:[fact('OS',osi(n)),
+        fact('ViewScale Machine',esc(n.ver))]))
+    // Under it, where it is on the network: the addresses its daemon
+    // reported, then each Web, SSH or RDP connection, where it answers. They
+    // are added and changed from the Connect page.
+    +((n.daemon||n.connections.some(c=>c.protocol!=='daemon'))?panel(...(n.daemon?[
         fact('Hostname',esc(n.host)),
         fact('Public IP',esc(n.ip)),
         fact('Local IPs',n.localIps.length?esc(n.localIps.join(', ')):'<span class="m">—</span>')]:[]),
       ...n.connections.filter(c=>c.protocol!=='daemon').map(c=>
-        fact(esc(c.name),`${esc(PROTOCOL_NAME[c.protocol])} · ${esc(c.address)}:${esc(String(c.port))}`))),
+        fact(esc(c.name),`${esc(PROTOCOL_NAME[c.protocol])} · ${esc(c.address)}:${esc(String(c.port))}`))):''),
     // Instructions are read before anything is done; notes are kept for
     // whoever comes next. Each tab has people's and agents' side by side.
     lazyView(DEVICE_SAID[n.id],said=>panel(
@@ -294,15 +292,15 @@ F.devices=id=>{
         ?table(['When','Method','Path','Status','Operator'],trail.rows.map(a=>auditRow(a,false)).join(''))+dialogPager(trailPages(trail))
         :stateLine('empty'),
       {failed:e=>`<div class="empty"><b>Could Not Read This Device's Audit</b>${esc(e)}</div>`})
-  ][Math.min(TAB,4)];
+  ][Math.min(TAB,3)];
   // A Limited member reads it all and changes none of it. The Audit tab is
   // left out of that, so its pager still turns.
   return modal({title:`${dot(n)}${esc(n.name)}`,
-    tabs:['Details','Network','Instructions','Notes','Audit'],body,
-    readOnly:!can.edit()&&TAB<4,
+    tabs:['Details','Instructions','Notes','Audit'],body,
+    readOnly:!can.edit()&&TAB<3,
     onsave:call('saveDevice',n.id),
     danger:!can.edit()?'':btn(deletes(n),'d',call('removeDevice',n.id)),
-    save:TAB<4&&TAB!==1&&can.edit()?'Save':null});
+    save:TAB<3&&can.edit()?'Save':null});
 };
 // Which kind of Device the Add dialog is adding. Installed is a join code, as
 // it always was; a Jump Device is one reached through an Installed Device. The
