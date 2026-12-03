@@ -370,9 +370,10 @@ func (s *webSession) scroll(notch float64) {
 
 // typeText types text a character at a time as keys, each down and up, as a
 // keyboard does: Input.insertText fires no key events, and a page that reads
-// them, a terminal or a VNC console in it, saw nothing typed. A letter or a
-// digit carries its key's code, a capital Shift with it; a line break is
-// Enter.
+// them, a terminal or a VNC or KVM console in it, saw nothing typed. Every
+// character a US keyboard types carries the key that types it, with Shift
+// where that key needs it: a KVM console sends the key on as a scancode, and
+// a symbol with no key reached it as nothing. A line break is Enter.
 func (s *webSession) typeText(text string) {
 	s.in.Lock()
 	defer s.in.Unlock()
@@ -395,7 +396,7 @@ func (s *webSession) typeText(text string) {
 			name = string(r)
 		}
 		mods := s.mods &^ 8
-		if unicode.IsUpper(r) {
+		if _, _, shift := PageChar(r); shift {
 			mods |= 8
 		}
 		s.send("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": name, "code": k.code, "text": ch, "unmodifiedText": ch,
@@ -484,8 +485,50 @@ func pageKey(part string) (cdpKey, bool) {
 	case c >= '0' && c <= '9':
 		return cdpKey{part, "Digit" + part, int(c), part}, true
 	}
+	if u, ok := pageSymbols[c]; ok {
+		return cdpKey{part, u.code, u.vk, part}, true
+	}
 	return cdpKey{part, "", 0, part}, true
 }
+
+// PageChar is the key that types r on a US keyboard, as a page knows it, and
+// whether Shift is held for it.
+func PageChar(r rune) (code string, vk int, shift bool) {
+	k, _ := pageKey(strings.ToLower(string(r)))
+	return k.code, k.vk, unicode.IsUpper(r) || pageSymbols[r].shift
+}
+
+// pageSymbol is the key on a US keyboard that types a symbol, as a page
+// knows it, and whether Shift is held for it. RDP's are scancodes (usKeys).
+type pageSymbol struct {
+	code  string
+	vk    int
+	shift bool
+}
+
+// pageSymbols is every symbol a US keyboard types, by its key: each pair is a
+// key's character and its character with Shift.
+var pageSymbols = func() map[rune]pageSymbol {
+	keys := map[rune]pageSymbol{}
+	for _, k := range []struct {
+		pair string
+		code string
+		vk   int
+	}{
+		{"`~", "Backquote", 192}, {"-_", "Minus", 189}, {"=+", "Equal", 187},
+		{"[{", "BracketLeft", 219}, {"]}", "BracketRight", 221}, {`\|`, "Backslash", 220},
+		{";:", "Semicolon", 186}, {`'"`, "Quote", 222},
+		{",<", "Comma", 188}, {".>", "Period", 190}, {"/?", "Slash", 191},
+		{"1!", "Digit1", 49}, {"2@", "Digit2", 50}, {"3#", "Digit3", 51}, {"4$", "Digit4", 52},
+		{"5%", "Digit5", 53}, {"6^", "Digit6", 54}, {"7&", "Digit7", 55}, {"8*", "Digit8", 56},
+		{"9(", "Digit9", 57}, {"0)", "Digit0", 48},
+	} {
+		r := []rune(k.pair)
+		keys[r[0]] = pageSymbol{k.code, k.vk, false}
+		keys[r[1]] = pageSymbol{k.code, k.vk, true}
+	}
+	return keys
+}()
 
 // Selected is what is selected on the page, which is what a computer's
 // clipboard would hold once it was copied: the page's own clipboard is shut
