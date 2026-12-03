@@ -116,7 +116,9 @@ func rdpRefusal(err error) error {
 	switch {
 	case strings.HasPrefix(said, "[dial err]"):
 		return wire.NoResponse("did_not_answer", "Target")
-	case strings.Contains(said, "access denied"), strings.Contains(said, "logon failure"):
+	// 0xC000006D is NTSTATUS's logon failure, which NLA refuses a wrong
+	// password with.
+	case strings.Contains(said, "access denied"), strings.Contains(said, "logon failure"), strings.Contains(said, "0xC000006D"):
 		return wire.PeerRefused("sign_in_refused", "RDP", "authentication failed")
 	}
 	return wire.Failed(wire.CodeFailed, "RDP connection", strings.NewReplacer("[", "", "]", "").Replace(said))

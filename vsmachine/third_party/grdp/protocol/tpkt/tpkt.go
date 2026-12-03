@@ -203,6 +203,11 @@ func (t *TPKT) recvChallenge(data []byte) error {
 	// get pubkey
 	pubkey, err := t.Conn.TlsPubKey()
 	slog.Debug("recvChallenge", "pubkey", core.Hex(pubkey))
+	// A server that will not go on answers with an error code and no
+	// challenge.
+	if len(tsreq.NegoTokens) == 0 {
+		return tsreq.Refused("challenge")
+	}
 
 	authMsg, ntlmSec := t.ntlm.GetAuthenticateMessage(tsreq.NegoTokens[0].Data)
 	t.ntlmSec = ntlmSec
@@ -235,6 +240,9 @@ func (t *TPKT) recvPubKeyInc(data []byte) error {
 		return err
 	}
 	slog.Debug("PubKeyAuth", "key", core.Hex(tsreq.PubKeyAuth))
+	if len(tsreq.PubKeyAuth) == 0 {
+		return tsreq.Refused("authentication")
+	}
 	//ignore
 	pubkey := t.ntlmSec.GssDecrypt([]byte(tsreq.PubKeyAuth))
 	slog.Debug("GssDecrypy", "pubkey", core.Hex(pubkey))

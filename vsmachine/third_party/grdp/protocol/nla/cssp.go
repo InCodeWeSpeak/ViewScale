@@ -2,6 +2,7 @@ package nla
 
 import (
 	"encoding/asn1"
+	"fmt"
 	"log/slog"
 )
 
@@ -14,7 +15,18 @@ type TSRequest struct {
 	NegoTokens []NegoToken `asn1:"optional,explicit,tag:1"`
 	AuthInfo   []byte      `asn1:"optional,explicit,tag:2"`
 	PubKeyAuth []byte      `asn1:"optional,explicit,tag:3"`
-	//ErrorCode  int         `asn1:"optional,explicit,tag:4"`
+	// ErrorCode is the NTSTATUS a server that refuses says why with, in
+	// place of a token (CredSSP version 3 and later).
+	ErrorCode int64 `asn1:"optional,explicit,tag:4"`
+}
+
+// Refused is the reply of a server that sent no token: an error naming the
+// NTSTATUS it gave, where it gave one.
+func (t *TSRequest) Refused(step string) error {
+	if t.ErrorCode != 0 {
+		return fmt.Errorf("NLA %s refused: NTSTATUS 0x%08X", step, uint32(t.ErrorCode))
+	}
+	return fmt.Errorf("NLA %s refused", step)
 }
 
 type TSCredentials struct {
