@@ -506,7 +506,7 @@ func channelAsked(r *http.Request) (string, error) {
 // Device itself for its daemon, or the Jump Server carrying a Web, SSH or
 // RDP connection, with that connection's id, which the Jump Server holds it
 // under. Naming none is the daemon, or the Device's first connection.
-// online is whether that connection is reachable now.
+// online is whether a channel to it is tried (tried).
 func carrier(m *common.Row, named string) (on, jumpDevice, picked string, online bool, err error) {
 	var conn map[string]any
 	for _, c := range connectionsOf(m) {
@@ -520,13 +520,21 @@ func carrier(m *common.Row, named string) (on, jumpDevice, picked string, online
 		return "", "", "", false, common.NotFound("Connection")
 	}
 	picked, _ = conn["id"].(string)
-	online = connectionOnline(conn)
+	online = tried(conn)
 	if conn["protocol"] == "daemon" {
 		on, _ = m.String("id")
 		return on, "", picked, online, nil
 	}
 	on, _ = conn["jump_server_id"].(string)
 	return on, picked, picked, online, nil
+}
+
+// tried is whether a channel to a connection is tried: a daemon's while it is
+// online, and a Web, SSH or RDP connection's always, since the minute-old
+// check of its port is no reason not to try it now. Its Jump Server's own
+// link decides, and the Jump Server says what the port answered.
+func tried(conn map[string]any) bool {
+	return conn != nil && (conn["protocol"] != "daemon" || connectionOnline(conn))
 }
 
 // connectionOnline is whether a connection, as a Device's row answers it, is

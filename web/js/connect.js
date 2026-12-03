@@ -695,7 +695,7 @@ const clearable=(n,slot,online,wall)=>online&&!wall
 function page(n){
   const pol=devicePolicy(n);
   const wall=declined(n);
-  const online=n.status==='online';
+  const online=tryable(n);
   // The Shell, or a Jump Device's page or terminal, is drawn in the screen's
   // place: sessionMount puts it in.
   const sessioned=sessionShown(n);
@@ -789,9 +789,13 @@ function render(){
   if(linkOpen()&&!SCREEN_ON&&!SCREEN_RETRY&&screenWanted())screenStart();
 }
 
+// Whether a channel to the connection shown is tried: its daemon while it is
+// online, and a Web, SSH or RDP connection always, whatever its port said a
+// minute ago. Its Jump Server answers, as the app server does, if it is not.
+const tryable=n=>n.status==='online'||Boolean(n.protocol);
 // Whether anything on this Device may be shown now: what is written for a
 // person agreed to, and the Device there.
-const connectAllowed=n=>!ACK&&!declined(n)&&n.status==='online';
+const connectAllowed=n=>!ACK&&!declined(n)&&tryable(n);
 
 // ---- chat ----
 // Chat rides the channel, which opens with the page, because a line can arrive
@@ -1923,8 +1927,8 @@ async function channelAddress(deviceId){
 }
 
 async function startLink(deviceId){
-  const device=N(deviceId);
-  if(device&&device.status!=='online'){LINK_STATE='offline';render();return}
+  const device=DEVICE&&DEVICE.id===deviceId?DEVICE:N(deviceId);
+  if(device&&!tryable(device)){LINK_STATE='offline';render();return}
   const link={ws:null,keys:null,may:{commands:'off',view:'off',control:'off',files:'off',elevate:'off'},feed:null,timer:null,waited:false,
     ice:[],direct:null,directTries:0,setups:0,again:null,urgent:[],bulk:[],pumping:false,wake:null,calls:new Map(),called:0};
   LINK=link;LINK_STATE='opening';

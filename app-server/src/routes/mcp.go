@@ -272,7 +272,7 @@ func notConnected(m *common.Row, why string) error {
 // in the clear. A channel the Device no longer has is the connection gone:
 // the hold goes with it.
 func (t *turn) ask(m *common.Row, method string, params map[string]any) (Args, error) {
-	if !connectionOnline(connectionNamed(m, t.w.HeldConnection.String)) {
+	if !tried(connectionNamed(m, t.w.HeldConnection.String)) {
 		return nil, common.ErrOffline
 	}
 	if !t.w.HeldChannel.Valid {
