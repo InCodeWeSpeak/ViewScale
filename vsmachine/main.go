@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"time"
@@ -324,6 +325,7 @@ func runMode(appServer string) {
 	if held == nil {
 		stop("Nothing is installed here.")
 	}
+	keepCrashes(keys.Dir)
 	// An elevated session's service, before it starts drawing anything: it
 	// stays in the session it was elevated from.
 	if held.ElevatedSession {
@@ -337,6 +339,28 @@ func runMode(appServer string) {
 	work := func() { os.Exit(serve(keys, held, seed, appServer, device.Installed)) }
 	if !service.RunAsService(work, kids) {
 		work()
+	}
+}
+
+// keepCrashes has a crash's stack written to crash.log in dir. A service's
+// stderr goes nowhere, so without it a crash leaves only "terminated
+// unexpectedly" in the system's log. Each start is a line, and a file grown
+// past 1 MB starts over.
+func keepCrashes(dir string) {
+	if dir == "" {
+		return
+	}
+	path, flags := filepath.Join(dir, "crash.log"), os.O_WRONLY|os.O_CREATE|os.O_APPEND
+	if info, err := os.Stat(path); err == nil && info.Size() > 1<<20 {
+		flags |= os.O_TRUNC
+	}
+	f, err := os.OpenFile(path, flags, 0o600)
+	if err != nil {
+		return
+	}
+	fmt.Fprintf(f, "%s vsmachine %s started\n", time.Now().Format(time.RFC3339), version)
+	if debug.SetCrashOutput(f, debug.CrashOptions{}) != nil {
+		f.Close()
 	}
 }
 

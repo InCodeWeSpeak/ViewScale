@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"github.com/nakagami/grdp"
@@ -76,8 +77,9 @@ func openRDP(t Target, out func([]byte), closed func(error)) (Session, error) {
 	// Login's to answer, after it the session ending.
 	var ready atomic.Bool
 	s.client.OnReady(func() { ready.Store(true) })
-	s.client.OnError(func(error) {
+	s.client.OnError(func(err error) {
 		if ready.Load() {
+			audit.System("RDP to " + address + " ended: " + err.Error())
 			s.gone()
 		}
 	})

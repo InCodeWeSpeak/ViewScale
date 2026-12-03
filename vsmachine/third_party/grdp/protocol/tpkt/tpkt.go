@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -83,6 +85,15 @@ func New(s *core.SocketLayer, ntlm *nla.NTLMv2) *TPKT {
 // individual read.  By using a single blocking loop with io.ReadFull, we eliminate
 // goroutine creation/destruction overhead on the hot receive path.
 func (t *TPKT) readLoop() {
+	// Every packet is parsed on this goroutine, by the layers listening to
+	// "data". A panic in any of them ends this connection with an error that
+	// says where, rather than the whole program with it: a client carrying
+	// several connections loses one.
+	defer func() {
+		if r := recover(); r != nil {
+			t.Emit("error", fmt.Errorf("panic: %v at %s", r, panicSite()))
+		}
+	}()
 	var hdr [2]byte
 	for {
 		if _, err := io.ReadFull(t.Conn, hdr[:]); err != nil {
@@ -274,3 +285,18 @@ func (t *TPKT) SendFastPath(secFlag byte, data []byte) (n int, err error) {
 	return
 }
 
+// panicSite is the file and line a recovered panic was raised at: the first
+// frame of the panicking stack outside the runtime.
+func panicSite() string {
+	pcs := make([]uintptr, 32)
+	frames := runtime.CallersFrames(pcs[:runtime.Callers(3, pcs)])
+	for {
+		f, more := frames.Next()
+		if !strings.HasPrefix(f.Function, "runtime.") {
+			return fmt.Sprintf("%s:%d", f.File, f.Line)
+		}
+		if !more {
+			return "unknown"
+		}
+	}
+}
