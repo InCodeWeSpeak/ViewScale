@@ -711,12 +711,12 @@ const detailsTabs=()=>`<div class="tabs">${[['details','Details'],['metrics','Me
 // What a panel has beside its name.
 const panelHead=()=>CONNECT_OVERLAY==='files'?filesUpload():'';
 
-// Clear session is there while there is a session to clear: the Shell or an
-// SSH login once it shows, an RDP desktop once signed in to, and a page
+// Clear session is a Jump Device's, there while it has a session to clear:
+// an SSH login once it shows, an RDP desktop once signed in to, and a page
 // whenever its Jump Device is reachable, so a page that will not draw can
-// still be cleared.
+// still be cleared. The Device's own Shell has none: it ends with exit.
 const clearable=(n,slot,online,wall)=>online&&!wall
-  &&(n.protocol==='web'||(n.protocol==='rdp'&&!RDP.form)||(slot&&SESSION.on));
+  &&(n.protocol==='web'||(n.protocol==='rdp'&&!RDP.form)||(n.protocol==='ssh'&&slot&&SESSION.on));
 
 function page(n){
   const pol=devicePolicy(n);

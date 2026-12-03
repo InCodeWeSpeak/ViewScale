@@ -96,3 +96,13 @@ func TestClearNeedsNoSeat(t *testing.T) {
 		t.Fatalf("nothing running: %v", err)
 	}
 }
+
+// The Device's own Shell has no Clear session: nothing is signed in to it,
+// and it ends as any shell does.
+func TestClearIsAJumpDevicesAlone(t *testing.T) {
+	term := terminal.New(jumpdevice.NewList(t.TempDir(), func() bool { return false }, func(wire.JumpDevicesStateParams) {}), chat.New())
+	shell := term.Line(client{done: make(chan struct{})}, nil, wire.AudiencePerson, true)
+	if _, err := shell.Clear(); !errors.Is(err, wire.Coded("not_jump_device", "")) {
+		t.Fatalf("the Shell cleared: %v", err)
+	}
+}

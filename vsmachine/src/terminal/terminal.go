@@ -298,27 +298,30 @@ func (l *Line) Close() {
 // ErrCleared is a session ended by Clear session.
 var ErrCleared = wire.InState(wire.CodeCleared, "Session", "cleared")
 
-// Clear is Clear session: the session ends for everybody on it, and what it
-// kept goes with it. A shell starts over, an SSH login signs out, a remote
-// desktop's connection closes, and a page's browser ends and its profile is
-// deleted, so the next to open it starts clean. The
-// Device's Shell is cleared from a channel on it; a Jump Device's from any
-// channel its Policy lets open it, so a page that will not draw can still be
-// cleared.
+// Clear is Clear session, a Jump Device's alone: the session ends for
+// everybody on it, and what it kept goes with it. An SSH login signs out, a
+// remote desktop's connection closes, and a page's browser ends and its
+// profile is deleted, so the next to open it starts clean. It is cleared from
+// any channel its Policy lets open it, so a page that will not draw can still
+// be cleared. The Device's own Shell has nothing signed in to clear, and ends
+// as any shell does, with exit.
 func (l *Line) Clear() (any, error) {
-	h := l.now()
 	r := l.jumpDevice
-	if h == nil && r != nil {
+	if r == nil {
+		return nil, wire.RefusedBy(wire.FeatureUnavailable("not_jump_device", "Clear session", "channel is not to a Jump Device"))
+	}
+	h := l.now()
+	if h == nil {
 		if k := gate.JumpDeviceKind(r.Protocol); gate.JumpDevice(r, l.audience, k) != wire.LevelAllow {
 			return nil, wire.RefusedBy(wire.Forbidden(l.audience, k, r.Policy.Level(l.audience, k)))
 		}
 		h = l.t.hub(r.ID, r.Protocol)
 	}
-	if h == nil || !h.Live() {
+	if !h.Live() {
 		return nil, wire.RefusedBy(wire.InState("not_connected", "Session", "not open"))
 	}
 	h.Close(ErrCleared)
-	if r != nil && r.Protocol == "web" {
+	if r.Protocol == "web" {
 		l.t.clearBrowser(r.ID)
 	}
 	audit.Line(l.client.Who(), onJumpDevice(r)+"Session cleared.")
