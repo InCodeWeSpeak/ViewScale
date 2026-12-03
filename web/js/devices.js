@@ -263,7 +263,7 @@ F.devices=id=>{
         personal?fact('Personal','Yes')
           :can.edit()&&!n.session?pickRow('Segment',`<select id="ndSegment">${pickOptions(SEGMENTS,segment)}</select>`)
           :fact('Segment',n.segmentName?esc(n.segmentName):'<span class="m">—</span>'),
-        can.edit()?pickRow('Group',`<select id="ndGroup"><option value="">No Group</option>${pickOptions(GROUPS,group)}</select>`)
+        can.edit()?pickRow('Group',groupPicker(n,group))
           :fact('Group',n.groupName?esc(n.groupName):'<span class="m">—</span>'),
         // Each connection's own status: a Device is as its connections are.
         ...n.connections.map(c=>fact(esc(c.name),`${dot(c)}${esc(statusSince(c))}`)),
@@ -316,6 +316,48 @@ function closeJumpDevice(){ADD_TYPE='installed';JUMP_DEVICE=null;JUMP_SERVER_FOU
 // took it all back to empty and SSH.
 let JUMP_DEVICE=null;
 const jumpDeviceSet=(key,value)=>{if(JUMP_DEVICE)JUMP_DEVICE[key]=value};
+// A Device's Group is searched for, as its Jump Server is: there can be
+// hundreds. The box holds the name, ndGroup the id the draft and Save read;
+// emptying the box is No Group.
+let GROUP_PICK={id:'',q:null,name:'',found:null,typing:null};
+function groupPicker(n,group){
+  const g=GROUP_PICK.id===n.id?GROUP_PICK:(GROUP_PICK={id:n.id,q:null,name:'',found:null,typing:null});
+  const name=g.q!==null?g.q:group===n.group?n.groupName||'':(R(group)||{}).name||g.name;
+  const q=(g.q||'').trim(),found=q&&g.found&&g.found.q===q?g.found.rows:null;
+  const choices=found?`<div class="suggest" role="listbox">${found.map(r=>`<button type="button" role="option"
+      onmousedown="event.preventDefault()" onclick="groupChosen(${literal(r.id)})">${esc(r.name)}</button>`).join('')
+      ||'<span class="m">None found.</span>'}</div>`:'';
+  return `<span class="suggestbox"><input type="hidden" id="ndGroup" value="${esc(group||'')}"><input id="ndGroupQuery"
+    autocomplete="off" spellcheck="false" placeholder="No Group" value="${esc(name)}" oninput="groupSearch(this.value)">${choices}</span>`;
+}
+// No Group is the record's own none, null or empty, so clearing a Device
+// that has none drafts no change.
+const groupDraft=id=>draft('ndGroup',id||(FORM_REC&&!FORM_REC.group?FORM_REC.group:''));
+function groupSearch(value){
+  const g=GROUP_PICK;
+  // What else was typed is kept first: each redraw below draws the dialog
+  // from the draft. Typing again lets go of the Group chosen.
+  harvest();
+  g.q=value;g.name='';groupDraft('');
+  clearTimeout(g.typing);
+  const q=value.trim();
+  if(!q){g.found=null;render();return}
+  g.typing=setTimeout(async()=>{
+    let rows=[];
+    try{rows=(await api('/groups?'+qs({q,sort:'name',limit:20}))).groups}catch(e){}
+    if(GROUP_PICK!==g||(g.q||'').trim()!==q)return;
+    g.found={q,rows:rows.map(r=>({id:r.id,name:r.name}))};
+    harvest();groupDraft('');render();
+  },250);
+}
+function groupChosen(id){
+  const g=GROUP_PICK;if(!g.found)return;
+  const r=g.found.rows.find(x=>x.id===id);if(!r)return;
+  harvest();
+  g.q=null;g.name=r.name;g.found=null;groupDraft(r.id);
+  render();
+}
+
 // The Jump Server is searched for, not picked from a list: there can be
 // hundreds. Only the Devices whose Policy lets them carry a Jump Device are
 // found, so nothing offered is refused on Add.
