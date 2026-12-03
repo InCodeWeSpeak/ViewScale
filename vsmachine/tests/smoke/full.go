@@ -744,7 +744,7 @@ func (x *target) jumpDevices() {
 		}
 	}
 	names := []string{
-		"SSH: the host key is pinned, and a changed key is refused",
+		"SSH: a shell signs in and is shared",
 		"Web: a sign-in is kept between openings, and Clear session clears it",
 		"a Jump Device's Policy is frozen with updates off",
 	}

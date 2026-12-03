@@ -24,8 +24,7 @@ import (
 // Terminal is every shared session on this Device, by key: this Device's own
 // shell, and each Jump Device's by its id.
 type Terminal struct {
-	// jumpDevices keeps the host key each SSH login showed and each page's
-	// profile, and chat is the log a line typed by an agent is noted in.
+	// jumpDevices keeps each page's profile, and chat is the log a line typed by an agent is noted in.
 	jumpDevices JumpDevices
 	chat        *chat.Log
 
@@ -36,7 +35,6 @@ type Terminal struct {
 // JumpDevices is what a Jump Device's session keeps between openings, in the
 // Jump Device's own folder (package jumpdevice).
 type JumpDevices interface {
-	jumpdevice.HostKeys
 	// Browser is where a Web Jump Device's browser keeps what it signs in with.
 	Browser(id string) string
 }
@@ -174,10 +172,10 @@ func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
 			refuse(wire.Required(wire.CodeSignIn, "user"))
 			return
 		}
-		target := jumpdevice.Target{ID: r.ID, Protocol: r.Protocol, Address: r.Address, Port: r.Port,
-			User: p.User, Password: p.Password, Key: p.Key, Trust: p.HostKeyFingerprint, Cols: p.Cols, Rows: p.Rows, Browser: l.t.jumpDevices.Browser(r.ID)}
+		target := jumpdevice.Target{Protocol: r.Protocol, Address: r.Address, Port: r.Port,
+			User: p.User, Password: p.Password, Key: p.Key, Cols: p.Cols, Rows: p.Rows, Browser: l.t.jumpDevices.Browser(r.ID)}
 		start = func(out func([]byte), gone func(error)) (Session, error) {
-			return l.t.open(l.client.Who(), r, target, out, gone)
+			return jumpdevice.Open(target, out, gone)
 		}
 	} else {
 		h, start = l.t.hub(shellHub, ""), Shell()
@@ -457,9 +455,9 @@ func (l *Line) Desktop() (*Hub, Page, error) {
 	}
 	h := l.t.hub(r.ID, r.Protocol)
 	if r.Protocol == "web" && !h.Live() {
-		target := jumpdevice.Target{ID: r.ID, Protocol: r.Protocol, Address: r.Address, Port: r.Port, Browser: l.t.jumpDevices.Browser(r.ID)}
+		target := jumpdevice.Target{Protocol: r.Protocol, Address: r.Address, Port: r.Port, Browser: l.t.jumpDevices.Browser(r.ID)}
 		err := h.Ensure(func(out func([]byte), gone func(error)) (Session, error) {
-			return jumpdevice.Open(target, l.t.jumpDevices, out, gone)
+			return jumpdevice.Open(target, out, gone)
 		})
 		if err != nil {
 			audit.System(r.Name + " not opened: " + l.client.Who() + " (" + err.Error() + ")")
@@ -472,17 +470,6 @@ func (l *Line) Desktop() (*Hub, Page, error) {
 		return nil, nil, ErrSignInFirst
 	}
 	return h, page, nil
-}
-
-// open connects to the Jump Device r for who, saying so when an SSH host key
-// was trusted in place of the one held.
-func (t *Terminal) open(who string, r *wire.JumpDevice, target jumpdevice.Target, out func([]byte), gone func(error)) (Session, error) {
-	_, held := t.jumpDevices.Pinned(r.ID)
-	s, err := jumpdevice.Open(target, t.jumpDevices, out, gone)
-	if _, now := t.jumpDevices.Pinned(r.ID); held != "" && now != held {
-		audit.Line(who, "SSH host key of "+r.Name+" trusted: "+now+".")
-	}
-	return s, err
 }
 
 // SignIn is an agent signing in to the SSH or RDP Jump Device r, which nobody
@@ -511,10 +498,10 @@ func (t *Terminal) SignIn(who string, r *wire.JumpDevice, audience wire.Audience
 	if h.Live() {
 		return nil, wire.RefusedBy(wire.InState("signed_in", "Jump Device", "signed in"))
 	}
-	target := jumpdevice.Target{ID: r.ID, Protocol: r.Protocol, Address: r.Address, Port: r.Port,
-		User: p.User, Password: p.Password, Key: p.Key, Trust: p.HostKeyFingerprint}
+	target := jumpdevice.Target{Protocol: r.Protocol, Address: r.Address, Port: r.Port,
+		User: p.User, Password: p.Password, Key: p.Key}
 	err := h.Ensure(func(out func([]byte), gone func(error)) (Session, error) {
-		return t.open(who, r, target, out, gone)
+		return jumpdevice.Open(target, out, gone)
 	})
 	if err != nil {
 		audit.System(r.Name + " not opened: " + who + " (" + err.Error() + ")")

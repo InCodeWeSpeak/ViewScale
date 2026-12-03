@@ -29,9 +29,8 @@ import (
 // stays open with nobody on it; once Clear session or the host closes it, the host
 // still keeps its own session, open for the next to sign in.
 //
-// Known limits of the client: NLA is NTLM only, and the host's TLS
-// certificate is not checked, so it cannot be pinned the way an SSH host key
-// is. The password is handed to the client once; it holds it for the life of
+// Known limits of the client: NLA is NTLM only. The host's TLS certificate is
+// not checked, as a Web page's and an SSH host's key are not. The password is handed to the client once; it holds it for the life of
 // the connection and nothing here keeps it.
 
 const (

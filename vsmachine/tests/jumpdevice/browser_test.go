@@ -4,7 +4,21 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/jumpdevice"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
+
+// carrying is the Jump Devices kept in dir, carrying ids.
+func carrying(dir string, ids ...string) *jumpdevice.List {
+	r := jumpdevice.NewList(dir, func() bool { return false }, func(wire.JumpDevicesStateParams) {})
+	var held []wire.JumpDevice
+	for _, id := range ids {
+		held = append(held, wire.JumpDevice{ID: id, Protocol: "web", Address: "127.0.0.1", Port: 80})
+	}
+	r.Set(held, true)
+	return r
+}
 
 // What a Web Jump Device's browser signed in with lasts only as long as this
 // Device runs: started again, its profile is gone, as an SSH login is.

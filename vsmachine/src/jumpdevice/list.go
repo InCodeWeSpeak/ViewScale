@@ -6,8 +6,7 @@
 // (terminal).
 //
 // Each Jump Device's folder is jump-devices/<id> beside the Device's config.json.
-// Its config.json is where it is, the Policy held for it and the SSH host key
-// it showed first; its browser folder is the profile of a Web Jump Device's
+// Its config.json is where it is and the Policy held for it; its browser folder is the profile of a Web Jump Device's
 // browser while it runs, deleted as it starts and here as this Device does, so
 // nothing it signed in with outlives it. Its Policy is taken or kept by the Device's own Policy updates switch,
 // as the Device's own Policy is: with updates off, a Jump Device keeps the
@@ -30,16 +29,6 @@ import (
 // beat is how often each Jump Device's port is tried.
 const beat = time.Minute
 
-// jumpDevice is one Jump Device's config.json.
-type jumpDevice struct {
-	wire.JumpDevice
-	// HostKeyFingerprint is the SSH host key it showed first, and HostKeyType
-	// that key's type. One showing another is refused, since that is what
-	// somebody in the middle looks like, unless it is trusted in its place.
-	HostKeyFingerprint string `json:"host_key_fingerprint,omitempty"`
-	HostKeyType        string `json:"host_key_type,omitempty"`
-}
-
 // List is what this Device carries, as the app server last said, with the
 // Policy held for each.
 type List struct {
@@ -52,7 +41,7 @@ type List struct {
 	said    func(wire.JumpDevicesStateParams)
 
 	mu      sync.Mutex
-	devices map[string]*jumpDevice
+	devices map[string]*wire.JumpDevice
 	once    sync.Once
 	// Wakes the watch, so a change is tried now and not at the next beat.
 	wake chan struct{}
@@ -60,14 +49,14 @@ type List struct {
 
 // New is the Jump Devices kept in dir, the Device's folder, empty for none.
 func NewList(dir string, carries func() bool, said func(wire.JumpDevicesStateParams)) *List {
-	r := &List{carries: carries, said: said, devices: map[string]*jumpDevice{}, wake: make(chan struct{}, 1)}
+	r := &List{carries: carries, said: said, devices: map[string]*wire.JumpDevice{}, wake: make(chan struct{}, 1)}
 	if dir == "" {
 		return r
 	}
 	r.dir = filepath.Join(dir, store.JumpDevicesFolder)
 	entries, _ := os.ReadDir(r.dir)
 	for _, entry := range entries {
-		var a jumpDevice
+		var a wire.JumpDevice
 		if !entry.IsDir() || store.ReadJSON(filepath.Join(r.dir, entry.Name(), store.ConfigFile), &a) != nil || a.ID != entry.Name() {
 			continue
 		}
@@ -83,17 +72,12 @@ func NewList(dir string, carries func() bool, said func(wire.JumpDevicesStatePar
 // now, whether any Jump Device was added or moved, and those gone or moved,
 // protocol and all, whose shared sessions go with them.
 func (r *List) Set(devices []wire.JumpDevice, take bool) (held map[string]wire.JumpDevice, changed bool, forgotten []string) {
-	next := make(map[string]*jumpDevice, len(devices))
+	next := make(map[string]*wire.JumpDevice, len(devices))
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, device := range devices {
-		a := &jumpDevice{JumpDevice: device}
+		a := &device
 		if had, ok := r.devices[device.ID]; ok {
-			// The host key pinned is the host's at this address: pointed at
-			// another, the next connection pins that one's.
-			if had.Address == device.Address && had.Port == device.Port {
-				a.HostKeyFingerprint, a.HostKeyType = had.HostKeyFingerprint, had.HostKeyType
-			}
 			if !take {
 				a.Policy, a.Hash = had.Policy, had.Hash
 			}
@@ -119,7 +103,7 @@ func (r *List) Set(devices []wire.JumpDevice, take bool) (held map[string]wire.J
 	r.devices = next
 	held = make(map[string]wire.JumpDevice, len(next))
 	for id, a := range next {
-		held[id] = a.JumpDevice
+		held[id] = *a
 	}
 	return held, changed, forgotten
 }
@@ -142,14 +126,14 @@ func (r *List) Prune() {
 }
 
 // same is whether a and b would be written the same.
-func same(a, b *jumpDevice) bool {
+func same(a, b *wire.JumpDevice) bool {
 	x, _ := json.Marshal(a)
 	y, _ := json.Marshal(b)
 	return string(x) == string(y)
 }
 
 // write keeps a in its config.json, with r.mu held.
-func (r *List) write(a *jumpDevice) {
+func (r *List) write(a *wire.JumpDevice) {
 	if r.dir == "" {
 		return
 	}
@@ -168,28 +152,6 @@ func (r *List) Hashes() map[string]string {
 		out[id] = a.Hash
 	}
 	return out
-}
-
-// Pinned is the type and fingerprint of the SSH host key held for the Jump
-// Device id, empty for none (HostKeys).
-func (r *List) Pinned(id string) (keyType, fingerprint string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if a, ok := r.devices[id]; ok {
-		return a.HostKeyType, a.HostKeyFingerprint
-	}
-	return "", ""
-}
-
-// Pin holds keyType and fingerprint as the SSH host key of the Jump Device
-// id, in place of any held (HostKeys).
-func (r *List) Pin(id, keyType, fingerprint string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if a, ok := r.devices[id]; ok {
-		a.HostKeyType, a.HostKeyFingerprint = keyType, fingerprint
-		r.write(a)
-	}
 }
 
 // Browser is the folder a Web Jump Device's browser keeps its profile in while
@@ -224,7 +186,7 @@ func (r *List) For(id string) (*wire.JumpDevice, error) {
 	if !ok {
 		return nil, wire.RefusedBy(wire.FeatureUnavailable("jump_device_not_held", "Jump Device", "Jump Device not in jump_devices.set yet"))
 	}
-	device := held.JumpDevice
+	device := *held
 	return &device, nil
 }
 
@@ -234,7 +196,7 @@ func (r *List) watch(ctx context.Context) {
 		r.mu.Lock()
 		held := make([]wire.JumpDevice, 0, len(r.devices))
 		for _, device := range r.devices {
-			held = append(held, device.JumpDevice)
+			held = append(held, *device)
 		}
 		r.mu.Unlock()
 		// Nothing is tried while the Policy it holds carries nothing.

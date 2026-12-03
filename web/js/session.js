@@ -13,10 +13,8 @@
 // here and put back after each draw.
 
 const FRAME_SESSION=6;
-// hostKey is the SSH host key fingerprint a host_key_changed refusal named,
-// which the next sign-in trusts in place of the one held.
 const SESSION={host:null,form:null,box:null,term:null,fit:null,on:false,asked:false,
-  signIn:false,stopped:false,note:'',hostKey:''};
+  signIn:false,stopped:false,note:''};
 
 function sessionBuild(){
   if(SESSION.host)return SESSION.host;
@@ -128,11 +126,9 @@ function sessionConnect(){
     if(el.id!=='rtUser')el.value='';
     return v;
   };
-  const trust=SESSION.form.hidden?'':SESSION.hostKey;
-  SESSION.asked=true;SESSION.hostKey='';
+  SESSION.asked=true;
   sessionNote('');
-  linkCall('session.open',{user:take('rtUser'),password:take('rtPass'),key:take('rtKey'),
-    host_key_fingerprint:trust||undefined,cols:120,rows:32})
+  linkCall('session.open',{user:take('rtUser'),password:take('rtPass'),key:take('rtKey'),cols:120,rows:32})
     .then(()=>sessionSaid('session.open'),e=>sessionSaid('session.refused',{reason:e.message,code:e.reason}));
 }
 
@@ -147,7 +143,7 @@ function sessionClear(){
 // Another connection shown: whatever this one showed is let go, and the
 // next starts as a page opened on it does.
 function sessionReset(){
-  SESSION.on=false;SESSION.asked=false;SESSION.signIn=false;SESSION.stopped=false;SESSION.note='';SESSION.hostKey='';
+  SESSION.on=false;SESSION.asked=false;SESSION.signIn=false;SESSION.stopped=false;SESSION.note='';
   if(SESSION.term){SESSION.term.dispose();SESSION.term=null;SESSION.fit=null}
   if(SESSION.host){SESSION.form.hidden=true;SESSION.box.hidden=true;SESSION.box.textContent=''}
 }
@@ -164,7 +160,6 @@ function sessionShut(why){
   SESSION.on=false;SESSION.asked=false;
   if(SESSION.host){
     SESSION.form.hidden=!SESSION.signIn;
-    SESSION.form.querySelector('#rtGo').textContent=SESSION.hostKey?'Trust':'Connect';
     SESSION.box.hidden=true;
     if(SESSION.term){SESSION.term.dispose();SESSION.term=null;SESSION.fit=null}
     SESSION.box.textContent='';
@@ -186,12 +181,6 @@ function sessionSaid(method,q){
     const why=String(q.reason||'');
     // Nobody is signed in yet: ask for a sign-in rather than ask again.
     if(q.code==='sign_in'){SESSION.signIn=true;return sessionShut('')}
-    // Another host key than the one held: the sign-in shows again, and
-    // trusts the key named once signed in to.
-    if(q.code==='host_key_changed'){
-      SESSION.signIn=true;SESSION.hostKey=(why.match(/SHA256:[A-Za-z0-9+/]+/)||[''])[0];
-      return sessionShut(why);
-    }
     SESSION.stopped=true;
     return sessionShut(why);
   }

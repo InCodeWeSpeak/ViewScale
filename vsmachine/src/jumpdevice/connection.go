@@ -8,7 +8,6 @@ package jumpdevice
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"net"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,19 +26,14 @@ const (
 // Target is where a connection goes and who it signs in as. A password and a
 // key arrive with the connection and are never kept.
 type Target struct {
-	// Key identifies it for its host key: the Jump Device's id.
-	ID       string
 	Protocol string
 	Address  string
 	Port     int
 	User     string
 	Password string
 	Key      string
-	// Trust is an SSH host key fingerprint taken in place of the one held:
-	// the one a host_key_changed refusal named.
-	Trust string
-	Cols  int
-	Rows  int
+	Cols     int
+	Rows     int
 	// Browser is the folder the page's browser keeps its sign-ins in, from one
 	// opening to the next.
 	Browser string
@@ -57,10 +51,10 @@ type Session interface {
 
 // Open connects to t. What comes back is handed to out, and closed is called
 // once with why, when it ends by any means but Close.
-func Open(t Target, keys HostKeys, out func([]byte), closed func(error)) (Session, error) {
+func Open(t Target, out func([]byte), closed func(error)) (Session, error) {
 	switch t.Protocol {
 	case "ssh":
-		return openSSH(t, keys, out, closed)
+		return openSSH(t, out, closed)
 	case "web":
 		return openWeb(t, out, closed)
 	case "rdp":
@@ -79,61 +73,11 @@ func Answers(address string, port int) bool {
 	return true
 }
 
-// HostKeys is where the key each SSH target showed first is kept, by its id.
-// A target showing another is refused, since that is what somebody in the
-// middle looks like, unless that other is trusted in its place.
-type HostKeys interface {
-	// Pinned is the type and fingerprint of the key held for id, empty for
-	// none.
-	Pinned(id string) (keyType, fingerprint string)
-	// Pin holds keyType and fingerprint for id, in place of any held.
-	Pin(id, keyType, fingerprint string)
-}
-
-// check takes the key t's host showed: the one held, the first it showed, or
-// the one t trusts in place of the one held.
-func check(keys HostKeys, t Target, key ssh.PublicKey) error {
-	print := ssh.FingerprintSHA256(key)
-	_, held := keys.Pinned(t.ID)
-	switch {
-	case held == print:
-		return nil
-	case held != "" && t.Trust != print:
-		return wire.HostKeyChanged(print)
-	}
-	keys.Pin(t.ID, key.Type(), print)
-	return nil
-}
-
-// hostKeyAlgorithms asks for the key type held first, so a host holding keys
-// of several types shows the same one each time.
-func hostKeyAlgorithms(keyType string) []string {
-	all := ssh.SupportedAlgorithms().HostKeys
-	first := []string{keyType}
-	if keyType == ssh.KeyAlgoRSA {
-		first = []string{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256}
-	}
-	var out []string
-	for _, a := range first {
-		if slices.Contains(all, a) {
-			out = append(out, a)
-		}
-	}
-	for _, a := range all {
-		if !slices.Contains(out, a) {
-			out = append(out, a)
-		}
-	}
-	return out
-}
-
-// sshRefusal is a handshake that failed, as the templates say it: the host
-// key, a sign-in the host turned down, or what SSH said.
-func sshRefusal(err, keyErr error) error {
+// sshRefusal is a handshake that failed, as the templates say it: a sign-in
+// the host turned down, or what SSH said.
+func sshRefusal(err error) error {
 	said := err.Error()
 	switch {
-	case keyErr != nil:
-		return keyErr
 	case strings.Contains(said, "unable to authenticate"), strings.Contains(said, "Too many authentication failures"),
 		strings.Contains(said, "no supported methods remain"):
 		return wire.PeerRefused("sign_in_refused", "SSH", "authentication failed")
@@ -155,7 +99,7 @@ type sshSession struct {
 	cols, rows int
 }
 
-func openSSH(t Target, keys HostKeys, out func([]byte), closed func(error)) (Session, error) {
+func openSSH(t Target, out func([]byte), closed func(error)) (Session, error) {
 	var auth []ssh.AuthMethod
 	if t.Key != "" {
 		signer, err := ssh.ParsePrivateKey([]byte(t.Key))
@@ -174,16 +118,11 @@ func openSSH(t Target, keys HostKeys, out func([]byte), closed func(error)) (Ses
 				return answers, nil
 			}))
 	}
-	var keyErr error
+	// Any host key is taken, as a Web page's certificate and an RDP host's
+	// are: a Jump Device is reached on its own network, by its address.
 	config := &ssh.ClientConfig{
 		User: t.User, Auth: auth, Timeout: dialWait,
-		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
-			keyErr = check(keys, t, key)
-			return keyErr
-		},
-	}
-	if keyType, _ := keys.Pinned(t.ID); keyType != "" {
-		config.HostKeyAlgorithms = hostKeyAlgorithms(keyType)
+		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
 	}
 	// Only a port that does not answer is the Target not responding: once it
 	// has, what SSH said is what failed.
@@ -196,7 +135,7 @@ func openSSH(t Target, keys HostKeys, out func([]byte), closed func(error)) (Ses
 	c, chans, reqs, err := ssh.NewClientConn(conn, addr, config)
 	if err != nil {
 		conn.Close()
-		return nil, sshRefusal(err, keyErr)
+		return nil, sshRefusal(err)
 	}
 	conn.SetDeadline(time.Time{})
 	client := ssh.NewClient(c, chans, reqs)

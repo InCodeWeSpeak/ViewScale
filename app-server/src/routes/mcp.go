@@ -864,10 +864,9 @@ var toolOrder = []*tool{
 	// key to seal it with. Used once and kept nowhere, as a person's is.
 	{
 		name: "sign_in_create",
-		desc: "sign_in.create: signs in to an SSH or RDP Jump Device nobody is signed in to. The login is then shared, as a person's is, until session.clear. user, then password or key. Not stored; it passes the app server unsealed. Refused host_key_changed names the fingerprint shown; host_key_fingerprint set to it trusts it in place of the one held.",
+		desc: "sign_in.create: signs in to an SSH or RDP Jump Device nobody is signed in to. The login is then shared, as a person's is, until session.clear. user, then password or key. Not stored; it passes the app server unsealed.",
 		args: []arg{deviceArg, must("user", "user, DOMAIN\\user or user@domain."),
-			s("password", "password."), s("key", "SSH private key, PEM. SSH only."),
-			s("host_key_fingerprint", "SHA256 fingerprint a host_key_changed refusal named, trusted in place of the one held. SSH only.")},
+			s("password", "password."), s("key", "SSH private key, PEM. SSH only.")},
 		scope: "devices:run",
 		held:  true,
 		run: func(t *turn, a Args, m *common.Row) (any, error) {
@@ -886,8 +885,7 @@ var toolOrder = []*tool{
 			if password == "" && key == "" {
 				return nil, common.Required("password or key")
 			}
-			return t.ask(m, "sign_in.create", map[string]any{"user": user, "password": password, "key": key,
-				"host_key_fingerprint": mcpText(a["host_key_fingerprint"])})
+			return t.ask(m, "sign_in.create", map[string]any{"user": user, "password": password, "key": key})
 		},
 	},
 	{
