@@ -31,8 +31,8 @@ const deviceCols=view=>[sortTh(view,'name','Name'),
   'Connections',''];
 // What a Device is: its operating system, or a Jump Device and how it is
 // reached. Its line under the name is where it is, the same for either: the
-// hostname and address it reported, or a Jump Device's address and port.
-const whereLine=n=>n.protocol?`${esc(n.address)} · ${esc(String(n.port))}`:`${esc(n.host)} · ${esc(n.ip)}`;
+// hostname it reported, or a Jump Device's IP or hostname.
+const whereLine=n=>esc(n.protocol?n.address:n.host);
 const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
     <td><div class="row">${dot(n)}${esc(n.name)}</div><span class="sub">${whereLine(n)}</span></td>
     <td>${n.compliant
