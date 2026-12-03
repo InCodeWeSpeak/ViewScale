@@ -658,9 +658,10 @@ body{touch-action:manipulation}
 .ordivider:empty{gap:0}
 
 /* A command with a worded Copy beside it rather than over it: the word needs
-   more room than the corner the box keeps clear for the icon. */
-.code.cmd{display:flex;align-items:flex-start;gap:var(--s2);padding-right:var(--s3)}
-.code.cmd>span{flex:1;min-width:0}
+   more room than the corner the box keeps clear for the icon. The command is
+   one line, as it is pasted, and scrolls sideways where it is longer. */
+.code.cmd{display:flex;align-items:center;gap:var(--s2);padding-right:var(--s3)}
+.code.cmd>span{flex:1;min-width:0;white-space:nowrap;overflow-x:auto;overflow-wrap:normal;scrollbar-width:thin}
 .code.cmd .copy{position:static;flex:none}
 
 
