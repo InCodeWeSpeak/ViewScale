@@ -395,14 +395,27 @@ func (s *webSession) typeText(text string) {
 		if r != '\n' && r != '\t' {
 			name = string(r)
 		}
-		mods := s.mods &^ 8
-		if _, _, shift := PageChar(r); shift {
+		// A character typed with Shift has Shift pressed around it, as a
+		// keyboard does, and not only flagged on it: a KVM console tracks
+		// Shift by its own press and release, and typed 2 for @.
+		_, _, shift := PageChar(r)
+		pressShift := shift && s.mods&8 == 0
+		mods := s.mods
+		if shift {
 			mods |= 8
+		}
+		if pressShift {
+			s.send("Input.dispatchKeyEvent", map[string]any{"type": "rawKeyDown", "key": "Shift", "code": "ShiftLeft",
+				"windowsVirtualKeyCode": 16, "nativeVirtualKeyCode": 16, "modifiers": mods})
 		}
 		s.send("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": name, "code": k.code, "text": ch, "unmodifiedText": ch,
 			"windowsVirtualKeyCode": k.vk, "nativeVirtualKeyCode": k.vk, "modifiers": mods})
 		s.send("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": name, "code": k.code,
 			"windowsVirtualKeyCode": k.vk, "nativeVirtualKeyCode": k.vk, "modifiers": mods})
+		if pressShift {
+			s.send("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Shift", "code": "ShiftLeft",
+				"windowsVirtualKeyCode": 16, "nativeVirtualKeyCode": 16, "modifiers": s.mods})
+		}
 	}
 }
 
