@@ -661,8 +661,6 @@ function metricsBody(){
 // What this Device is.
 function detailsBody(n,pol){
   const grp=R(n.group);
-  // The connection shown is changed from here, as by double-clicking it.
-  const edit=mayEditConnections()&&n.connection?`<div class="row">${btn('Edit '+esc(n.connection.name),'',call('connEdit',n.connection.id))}</div>`:'';
   if(n.protocol)return `<div class="rows">
     ${fact('Connection',esc(n.connection.name))}
     ${fact('Status',esc(statusSince(n)))}
@@ -671,7 +669,7 @@ function detailsBody(n,pol){
     ${fact('Port',esc(String(n.port)))}
     ${GUEST?'':fact('Policy',esc(pol.name))}
     ${GUEST?'':fact('Group',grp?esc(grp.name):'<span class="m">—</span>')}
-  </div>${edit}`;
+  </div>`;
   return `<div class="rows">
     ${fact('Status',esc(statusSince(n)))}
     ${fact('OS',osi(n))}
@@ -684,7 +682,7 @@ function detailsBody(n,pol){
     ${GUEST?'':fact('Group',grp?esc(grp.name):'<span class="m">—</span>')}
     ${GUEST?'':fact('ViewScale Machine',esc(n.ver))}
   </div>
-  ${edit}${!mayDelete()?'':`<div class="row">${btn(deletes(n),'d','removeHere()')}</div>`}`;
+  ${!mayDelete()?'':`<div class="row">${btn(deletes(n),'d','removeHere()')}</div>`}`;
 }
 
 // The Devices dialog's Remove or End, from here: deleted, the Device is told
