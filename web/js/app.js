@@ -798,9 +798,6 @@ const dialogPager=pages=>pages<=1?'':`<div class="pager"><span class="right">
     <button class="btn icon" type="button" aria-label="Previous page" ${DIALOG_PAGE<=1?'disabled':''} onclick="dialogPage(${DIALOG_PAGE-1})">${I.prev}</button>
     <button class="btn icon" type="button" aria-label="Next page" ${DIALOG_PAGE>=pages?'disabled':''} onclick="dialogPage(${DIALOG_PAGE+1})">${I.next}</button>
   </span></div>`;
-// The pages that are read rather than listed scroll as a page; every other one
-// fills the window and only its list scrolls.
-const SCROLLED_VIEWS=new Set(['agents','docs','instructions']);
 // Each page's name as the menu says it, and its tab's when it has one view.
 const VIEW_NAMES={devices:'Devices',sessions:'Connections',
   groups:'Groups',segments:'Segments',policy:'Policy',instructions:'Instructions',members:'Team',audit:'Audit',
@@ -827,7 +824,7 @@ function shell(view,content){
   else{const had=(store.get(tabsKey)||'').split(',').filter(Boolean);
     const all=tabsOf(pageOfView(view));
     tabs=had.length?all.filter(([v])=>had.includes(v)):all.slice(0,1)}
-  return `<div class="app${SCROLLED_VIEWS.has(view)?'':' fixed'}">
+  return `<div class="app">
   <div class="topbar tabbed">
     <button class="btn icon burger" type="button" aria-label="Hide the menu">${ico('menu','open')}${ico('x','close')}</button>
     <a class="brand" href="${addressOf('devices')}">${I.logo}<span class="bname">ViewScale</span></a>

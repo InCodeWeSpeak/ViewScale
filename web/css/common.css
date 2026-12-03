@@ -108,11 +108,10 @@ textarea{height:calc(var(--fs3)*1.5 + var(--s2)*2 + 2px);
 .hint.bad{color:var(--bad)} .b.bad{color:var(--bad)}
 
 .tw{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);overflow:auto}
-/* A list on a page scrolls inside itself, so its sideways scrollbar is on
-   screen wherever the page is scrolled to, not only at the page's bottom. The
-   header row stays at the top of it. */
-#pageBody .tw{max-height:calc(100dvh - 160px)}
-#pageBody .tw th{position:sticky;top:0;z-index:1}
+/* A list on a page is as long as its rows, and the page scrolls: the pager
+   is under the last row. The list held for you above it is the one that
+   scrolls inside itself, its header row staying at its top. */
+#pageBody .tw.now th{position:sticky;top:0;z-index:1}
 table{width:100%;border-collapse:collapse}
 th{background:var(--band);text-align:left;font-size:var(--fs1);letter-spacing:.5px;
   text-transform:uppercase;color:var(--fg2);font-weight:600;
@@ -128,11 +127,11 @@ td.pin,.tw:has(td.pin) th:last-child{position:sticky;right:0;background:var(--pa
 .tw:has(td.pin) th:last-child{z-index:2;background:var(--band)}
 /* The yellow table over a Devices list: what is reached for now rather than
    for good -- shared with you, or your own temporary session. Yellow at its
-   edge and in its header, drawn from --warn so it follows the theme, and its
-   own height, so the list under it keeps the room it scrolls in. */
+   edge and in its header, drawn from --warn so it follows the theme, and at
+   most a third of the window high, so the list under it is not pushed away. */
 .tw.now{border-color:color-mix(in srgb,var(--warn) 55%,var(--line));margin-bottom:var(--s4)}
 .tw.now th,.tw.now:has(td.pin) th:last-child{background:color-mix(in srgb,var(--warn) 14%,var(--band));color:var(--warn)}
-#pageBody .tw.now,.app.fixed #pageBody>.tw.now{flex:none;max-height:30dvh}
+#pageBody .tw.now{max-height:30dvh}
 .tools .check{align-items:center;white-space:nowrap}
 td.wide{white-space:normal;min-width:220px}
 td.end{text-align:right}
@@ -360,16 +359,6 @@ nav hr{margin:var(--s2) var(--s1);border:0;border-top:1px solid var(--line)}
   overflow-y:auto;overflow-x:hidden;scrollbar-width:none;overscroll-behavior:contain}
 .subnav::-webkit-scrollbar{display:none}
 
-/* A list page fills the window, on a phone as much as anywhere, and only its
-   list scrolls: the heading, the tools and the pager stay where they are. */
-.app.fixed{height:100dvh;min-height:0;overflow:hidden}
-.app.fixed .main{display:flex;flex-direction:column;min-height:0;overflow:hidden}
-.app.fixed .page{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;
-  padding-bottom:calc(var(--s4) + env(safe-area-inset-bottom,0px))}
-.app.fixed .page>*{flex:none}
-.app.fixed #pageBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
-.app.fixed #pageBody>*{flex:none}
-.app.fixed #pageBody>.tw{flex:0 1 auto;min-height:0;max-height:none}
 
 @media(min-width:768px){
   aside{overflow:hidden;transition:width .2s}
