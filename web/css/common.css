@@ -686,12 +686,14 @@ body{touch-action:manipulation}
 .pick .protoport select{width:8.5rem;min-width:0}
 .pick .protoport input.port{width:5.5rem;min-width:0}
 
-/* A search's results, under its box, in the flow: a dialog's body scrolls and
-   clips, so a list laid over what follows is cut off at its foot. */
+/* A search's results, laid over what follows its box rather than pushing it
+   down. Fixed, and placed under the box by placeSuggests: a dialog's body
+   scrolls and clips, and anything absolute inside it is cut off at its foot. */
 .suggestbox{display:block;width:100%}
 .suggestbox>input{width:100%}
-.suggest{margin-top:4px;max-height:240px;overflow:auto;
-  display:flex;flex-direction:column;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.suggest{position:fixed;z-index:20;max-height:240px;overflow:auto;
+  display:flex;flex-direction:column;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:8px;
+  box-shadow:0 8px 24px rgba(0,0,0,.35)}
 .suggest>button{text-align:left;padding:8px 10px;border:0;border-radius:6px;background:transparent;color:var(--fg);cursor:pointer;font:inherit}
 .suggest>button:hover,.suggest>button:focus-visible{background:var(--band)}
 .suggest>.m{padding:8px 10px}
