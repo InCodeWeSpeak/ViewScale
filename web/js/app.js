@@ -630,7 +630,11 @@ const hereNow=()=>location.pathname+location.search;
 // Going somewhere: every page of the console is this document at another
 // address.
 function goTo(route){
-  if(docOf(route.split(/[/?]/)[0])!==docOf(VIEW)){location.assign(addressOf(route));return}
+  // A record of the list on screen, or Add, opens over the list, which keeps
+  // what it was narrowed to: its search, tab, sort and page are in the address.
+  const view=route.split(/[/?]/)[0];
+  if(route!==view&&!route.includes('?')&&(view===VIEW||DIALOG_SECTIONS.has(view)))route+=location.search;
+  if(docOf(view)!==docOf(VIEW)){location.assign(addressOf(route));return}
   const to=addressOf(route);
   if(to===hereNow())return;
   history.pushState(null,'',to);
@@ -717,10 +721,10 @@ const devicesSegment=()=>{
 
 const nothingFound=(view,next)=>stateLine('empty',next);
 const go=v=>call('goTo',v);
-// Opening a row, and closing it again, without losing what the list was
-// narrowed to.
+// Closing a record goes back to the list as it was narrowed; opening one keeps
+// that as goTo does.
 const keepingNarrowing=route=>route+location.search;
-const open=id=>`goTo(keepingNarrowing(VIEW+'/'+${literal(String(id))}))`;
+const open=id=>`goTo(VIEW+'/'+${literal(String(id))})`;
 
 // A list page: no title, since the menu says which page it is and the pager
 // says how many; its search and tabs and whatever else narrows it, Add for
