@@ -381,22 +381,17 @@ async function refreshAll(){
   render();
 }
 
-// The Devices pages read their lists again every 30 seconds while they are in
-// front, so a Device going offline or coming back shows without a reload. The
+// The Devices pages read their lists again every 30 seconds while they are
+// open, so a Device going offline or coming back shows without a reload. The
 // rows on screen stay until the new ones arrive, with no bar,
-// and only what changed is drawn again. A round is skipped while a dialog is
-// open, a field is being typed in or text is selected: a redraw then would
-// open the dialog again or lose the selection.
+// and only what changed is drawn again. Every round reads, whatever is in
+// use; one with a dialog open keeps what it read for the dialog's closing,
+// since a redraw under it would open it again.
 let QUIET=false;
 const REFRESHED=['devices'];
 const LIVE_LISTS=['devices','now'];
-const inUse=()=>{
-  const f=document.activeElement;
-  return !!document.querySelector('#app>dialog')||!!String(getSelection()).trim()||
-    !!(f&&f.matches('textarea,select,input:not([type=checkbox],[type=radio],[type=button],[type=submit])'));
-};
 setInterval(async()=>{
-  if(QUIET||document.hidden||!ME_USER||!REFRESHED.includes(VIEW)||currentView()!==VIEW||inUse())return;
+  if(QUIET||!ME_USER||!REFRESHED.includes(VIEW)||currentView()!==VIEW)return;
   const view=VIEW,asked=ASKED;
   // Only the Devices themselves change on their own; the Segments picker
   // does not, and is read when somebody changes it.
@@ -409,7 +404,7 @@ setInterval(async()=>{
     if(ASKED!==asked||VIEW!==view)return;
     keys.forEach((k,i)=>{if(read[i])LOADERS[k].apply(read[i])});
   }finally{QUIET=false}
-  if(currentView()===view&&!inUse())render();
+  if(currentView()===view&&!document.querySelector('#app>dialog'))render();
 },30000);
 
 // The five roles in order, the same order the app server ranks them in, and the
