@@ -721,8 +721,8 @@ const panelHead=()=>CONNECT_OVERLAY==='files'?filesUpload():'';
 const clearable=(n,slot,online,wall)=>online&&!wall
   &&(onPage(n.protocol)||(n.protocol==='rdp'&&!RDP.form)||(n.protocol==='ssh'&&slot&&SESSION.on));
 
-// A Web Jump Device's address bar: back, forward, and an address to send the
-// page to. It shows where the page opened and never follows the page; what is
+// A Web Jump Device's address bar, in the top bar after its name: back,
+// forward, and an address to send the page to. It shows where the page opened and never follows the page; what is
 // typed is read on the Jump Server as a browser's address bar reads it.
 let PAGE_TYPED='';
 const urlBar=n=>`<form class="urlbar" onsubmit="event.preventDefault();pageGo(this.elements.to.value)">
@@ -758,6 +758,7 @@ function page(n){
     <header class="acctop">
       ${GUEST?'':`<a class="btn icon ghost" href="${consoleAt('devices')}" onclick="backToList(event)" aria-label="Back to Devices" title="Back to Devices">${I.prev}</a>`}
       <div class="accname"><i class="dot ${online?'ok':''}"></i><b>${esc(n.name)}</b>${faces()}</div>
+      ${onPage(n.protocol)&&online&&!wall?urlBar(n):''}
       ${!wall&&modes.length>1?`<div class="seg accmodes" role="group" aria-label="View">${modes.map(([m,,label])=>
         `<button type="button" class="${modeOf(n)===m?'on':''}" aria-pressed="${modeOf(n)===m}" onclick="setMode('${m}')">${label}</button>`).join('')}</div>`:''}
       ${clearable(n,slot,online,wall)?`<button class="btn icon" type="button" onclick="sessionClear()" aria-label="Clear session" title="Clear session">${I.clear}</button>`:''}
@@ -765,7 +766,6 @@ function page(n){
         onclick="connectPanel('details')" aria-label="Details" title="Details">${I.info}</button>`}
       ${mayInvite()?`<button type="button" class="btn icon" onclick="inviteOpen()" aria-label="Invite" title="Invite">${I.invite}</button>`:''}
     </header>
-    ${onPage(n.protocol)&&online&&!wall?urlBar(n):''}
     <div class="accmain">
       ${wall?'':rail(n,pol)}
       <div class="accscreen"${slot?' id="sessionslot"':''}>${online&&!wall?`<span id="screenstate" class="screennote ${state}">${esc(sessioned?sessionLine():screenLine())}</span>`:''}${screen}</div>

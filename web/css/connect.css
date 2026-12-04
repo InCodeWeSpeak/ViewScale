@@ -55,10 +55,18 @@
 
 /* ---- the rail, the screen and the panel ---- */
 .accmain{flex:1;min-height:0;display:flex}
-/* A Web Jump Device's address bar, between the top bar and the page. */
-.urlbar{flex:none;display:flex;align-items:center;gap:var(--s1);padding:var(--s1) var(--s3);
-  border-bottom:1px solid var(--line);background:var(--panel);min-width:0}
-.urlbar input{flex:1;min-width:0;font-family:var(--mono);font-size:13px;padding:6px var(--s3)}
+/* A Web Jump Device's address bar, in the top bar after its name: the name
+   gives up its room to it. */
+.acctop:has(.urlbar) .accname{flex:0 1 auto;max-width:30%;min-width:3rem}
+.urlbar{flex:1 1 auto;display:flex;align-items:center;gap:var(--s1);min-width:0}
+.urlbar input{flex:1;min-width:6rem;font-family:var(--mono);font-size:13px;padding:6px var(--s3);
+  background:var(--bg);border:1px solid var(--line);border-radius:var(--r)}
+/* On a phone the address bar takes a row of its own, still in the top bar. */
+@media (max-width:640px){
+  .acctop:has(.urlbar){flex-wrap:wrap;padding-bottom:var(--s2)}
+  .acctop:has(.urlbar) .accname{flex:1 1 0;max-width:none}
+  .acctop .urlbar{order:1;flex-basis:100%}
+}
 
 .accrail{flex:none;width:80px;display:flex;flex-direction:column;align-items:center;
   gap:var(--s1);padding:10px 0;border-right:1px solid var(--line);background:var(--panel);

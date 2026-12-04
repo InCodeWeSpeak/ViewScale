@@ -409,8 +409,8 @@ const onPage=protocol=>protocol==='http'||protocol==='https';
 // Where a connection answers: a page's address, or the protocol and its
 // address and port.
 const connWhere=c=>onPage(c.protocol)?`${c.protocol}://${c.address}:${c.port}${c.path||'/'}`:`${PROTOCOL_NAME[c.protocol]} · ${c.address}:${c.port}`;
-// A connection as a chip: its mark, its name and whether it answers.
-const connChip=(n,c)=>`<span class="conn" title="${esc(c.protocol==='daemon'?OS_NAME[n.os]||n.os:connWhere(c))}">${connIcon(n,c)}${esc(c.name)}<i class="dot ${c.status==='online'?'ok':''}"></i></span>`;
+// A connection as a chip: whether it answers, its mark and its name.
+const connChip=(n,c)=>`<span class="conn" title="${esc(c.protocol==='daemon'?OS_NAME[n.os]||n.os:connWhere(c))}"><i class="dot ${c.status==='online'?'ok':''}"></i>${connIcon(n,c)}${esc(c.name)}</span>`;
 const OS_NAME={windows:'Windows',linux:'Linux'};
 // The Device reports os and os_version separately -- "windows" and "11 (build
 // 26200)" -- because the version alone is what it knows.
