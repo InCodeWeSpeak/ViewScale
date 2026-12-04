@@ -195,6 +195,7 @@ func RunDaemon(cfg Config) int {
 	}()
 	d.up.Run(ctx)
 	<-d.life.Ended()
+	d.terminal.EndBrowsers()
 	// Ended for nobody being connected: the app server has been told, and the
 	// window says so before it goes.
 	if w, drawn := d.Ui.(Window); drawn && d.endedAlone.Load() {

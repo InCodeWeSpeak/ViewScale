@@ -81,6 +81,26 @@ func (t *Terminal) Forget(id string) {
 	os.RemoveAll(t.jumpDevices.Browser(id))
 }
 
+// EndBrowsers ends every Web Jump Device's browser and deletes its profile,
+// as vsmachine stops, so no sign-in is left on disk while it is not running.
+// Only a page opened since it started can have one: the rest were deleted as
+// it started. A profile a browser still holds as it dies is deleted as
+// vsmachine next starts.
+func (t *Terminal) EndBrowsers() {
+	t.mu.Lock()
+	var pages []string
+	for key, h := range t.hubs {
+		if h.Alone != 0 {
+			pages = append(pages, key)
+		}
+	}
+	t.mu.Unlock()
+	for _, id := range pages {
+		t.hub(id, "").Close(wire.ErrDisconnected)
+		os.RemoveAll(t.jumpDevices.Browser(id))
+	}
+}
+
 // clearBrowser deletes a Web Jump Device's profile once its browser, just
 // ended, has let go of it: the browser is killed, not waited for, so what it
 // still writes as it dies is deleted again.

@@ -72,7 +72,8 @@ func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
 	}
 	// A browser starts on the profile the last one left: one ended with
 	// nobody on its page keeps its sign-ins for the next. The profile goes
-	// only on Clear session and as vsmachine starts (NewList), so a restart
+	// only on Clear session, as vsmachine stops (Terminal.EndBrowsers) and as it
+	// starts (NewList), so a restart
 	// signs the page out as it does an SSH login.
 	dir := t.Browser
 	EndLeftovers(dir)
