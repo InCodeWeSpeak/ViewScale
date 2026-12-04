@@ -63,7 +63,7 @@ func TestWebPageGetsEveryKey(t *testing.T) {
 	go http.Serve(listener, mux)
 	defer listener.Close()
 
-	s, err := jumpdevice.Open(jumpdevice.Target{Protocol: "web", Address: "127.0.0.1",
+	s, err := jumpdevice.Open(jumpdevice.Target{Protocol: "http", Address: "127.0.0.1",
 		Port: listener.Addr().(*net.TCPAddr).Port, Cols: 800, Rows: 600, Browser: t.TempDir()},
 		func([]byte) {}, func(error) {})
 	if err != nil {

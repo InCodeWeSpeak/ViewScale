@@ -312,24 +312,28 @@ func DeviceJumpDeviceCreate(ctx context.Context, db *sql.DB, d DeviceJumpDeviceN
 
 // DeviceConnectionNew is a Web, SSH or RDP connection to write.
 type DeviceConnectionNew struct {
-	ID, DeviceID, Name, Protocol, Address, JumpServer string
-	Port, CreatedAt                                   int64
+	ID, DeviceID, Name, Protocol, Address, Path, JumpServer string
+	Port, CreatedAt                                         int64
 }
 
-// DeviceConnectionCreate writes a Web, SSH or RDP connection on a Device.
+// DeviceConnectionCreate writes an HTTP, HTTPS, SSH or RDP connection on a Device.
 func DeviceConnectionCreate(ctx context.Context, db *sql.DB, c DeviceConnectionNew) error {
 	return deviceConnectionWrite(ctx, db, c)
 }
 
 func deviceConnectionWrite(ctx context.Context, db common.Querier, c DeviceConnectionNew) error {
-	_, err := db.ExecContext(ctx, `INSERT INTO device_connections (id,device_id,name,protocol,address,port,jump_server_id,created_at)
-		VALUES (?,?,?,?,?,?,?,?)`, c.ID, c.DeviceID, c.Name, c.Protocol, c.Address, c.Port, c.JumpServer, c.CreatedAt)
+	var path any
+	if c.Path != "" {
+		path = c.Path
+	}
+	_, err := db.ExecContext(ctx, `INSERT INTO device_connections (id,device_id,name,protocol,address,port,path,jump_server_id,created_at)
+		VALUES (?,?,?,?,?,?,?,?,?)`, c.ID, c.DeviceID, c.Name, c.Protocol, c.Address, c.Port, path, c.JumpServer, c.CreatedAt)
 	return err
 }
 
 // DeviceConnectionOf is the connection id on the Device, or nil.
 func DeviceConnectionOf(ctx context.Context, db *sql.DB, deviceID, id string) (*common.Row, error) {
-	return common.One(ctx, db, `SELECT id,device_id,name,protocol,address,port,jump_server_id FROM device_connections
+	return common.One(ctx, db, `SELECT id,device_id,name,protocol,address,port,path,jump_server_id FROM device_connections
 		WHERE id=? AND device_id=?`, id, deviceID)
 }
 

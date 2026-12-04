@@ -96,7 +96,7 @@ func (r *List) Set(devices []wire.JumpDevice, take bool) (held map[string]wire.J
 		}
 	}
 	for id, had := range r.devices {
-		if now, ok := next[id]; !ok || had.Address != now.Address || had.Port != now.Port || had.Protocol != now.Protocol {
+		if now, ok := next[id]; !ok || had.Address != now.Address || had.Port != now.Port || had.Protocol != now.Protocol || had.Path != now.Path {
 			forgotten = append(forgotten, id)
 		}
 	}

@@ -2,7 +2,6 @@ package jumpdevice
 
 import (
 	"context"
-	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -61,31 +60,9 @@ type webSession struct {
 	lastPress             time.Time
 	drag                  json.RawMessage
 	calls                 map[int64]chan json.RawMessage
-}
-
-// Scheme is what the target speaks: https if it answers TLS at all, http
-// otherwise. The probe offers every version and cipher Go has, since an old
-// switch or extender may speak only ones Go no longer offers by itself, and
-// a TLS refusal still says the port is TLS: Chromium, which offers more, may
-// yet get in. Only an answer that is not TLS, or none, is http.
-func Scheme(address string, port int) string {
-	dialer := &net.Dialer{Timeout: dialWait}
-	var suites []uint16
-	for _, c := range append(tls.CipherSuites(), tls.InsecureCipherSuites()...) {
-		suites = append(suites, c.ID)
-	}
-	conn, err := tls.DialWithDialer(dialer, "tcp", net.JoinHostPort(address, strconv.Itoa(port)),
-		&tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS10, CipherSuites: suites})
-	if err == nil {
-		conn.Close()
-		return "https"
-	}
-	var alert tls.AlertError
-	var remote *net.OpError
-	if errors.As(err, &alert) || (errors.As(err, &remote) && remote.Op == "remote error") {
-		return "https"
-	}
-	return "http"
+	// home is the address the page opened at, which a URL typed without a
+	// scheme or host is read against.
+	home *url.URL
 }
 
 func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
@@ -139,7 +116,7 @@ func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
 		return fail(notStarted("DevTools WebSocket: " + err.Error()))
 	}
 	go s.read()
-	address := Scheme(t.Address, t.Port) + "://" + net.JoinHostPort(t.Address, strconv.Itoa(t.Port)) + "/"
+	s.home = Home(t)
 	s.send("Page.enable", nil)
 	// Everything it asks for is looked at, so a page reaches the web and
 	// nothing on the Jump Server itself, and a new window opens in this one's whole tab, which is the one
@@ -151,7 +128,7 @@ func openWeb(t Target, out func([]byte), closed func(error)) (Session, error) {
 	// handed back here and carried by the pointer (move, press).
 	s.send("Input.setInterceptDrags", map[string]any{"enabled": true})
 	s.size(wire.PageSize(t.Cols, t.Rows))
-	s.send("Page.navigate", map[string]any{"url": address})
+	s.send("Page.navigate", map[string]any{"url": s.home.String()})
 	s.send("Page.startScreencast", map[string]any{"format": "jpeg", "quality": 60, "everyNthFrame": 1})
 	return s, nil
 }
@@ -277,6 +254,76 @@ func (s *webSession) read() {
 			return
 		}
 	}
+}
+
+// Home is the address a Web Jump Device's page opens at: its protocol, host,
+// port and path.
+func Home(t Target) *url.URL {
+	path := t.Path
+	if !strings.HasPrefix(path, "/") {
+		path = "/" + path
+	}
+	home, err := url.Parse(t.Protocol + "://" + net.JoinHostPort(t.Address, strconv.Itoa(t.Port)) + path)
+	if err != nil {
+		return &url.URL{Scheme: t.Protocol, Host: net.JoinHostPort(t.Address, strconv.Itoa(t.Port)), Path: "/"}
+	}
+	return home
+}
+
+// Go sends the page to, typed as a person types it in an address bar, or
+// back or forward in its history.
+func (s *webSession) Go(to string) error {
+	switch to {
+	case "back", "forward":
+		return s.step(map[string]int{"back": -1, "forward": 1}[to])
+	case "":
+		return wire.RefusedBy(wire.Required("no_to", "to"))
+	}
+	u, err := Address(s.home, to)
+	if err != nil {
+		return wire.RefusedBy(wire.MustBe("bad_url", "to", "an http or https URL"))
+	}
+	s.send("Page.navigate", map[string]any{"url": u})
+	return nil
+}
+
+// step goes by back or forward in the page's history, as the browser's own
+// buttons do: a script's history.back() skips entries the page reached with
+// nobody clicking, which is every one sent here. At either end it does
+// nothing.
+func (s *webSession) step(by int) error {
+	raw, err := s.call("Page.getNavigationHistory", nil)
+	if err != nil {
+		return wire.RefusedBy(err)
+	}
+	var history struct {
+		CurrentIndex int `json:"currentIndex"`
+		Entries      []struct {
+			ID int `json:"id"`
+		} `json:"entries"`
+	}
+	if json.Unmarshal(raw, &history) != nil {
+		return nil
+	}
+	if at := history.CurrentIndex + by; at >= 0 && at < len(history.Entries) {
+		s.send("Page.navigateToHistoryEntry", map[string]any{"entryId": history.Entries[at].ID})
+	}
+	return nil
+}
+
+// Address is to as an address bar reads it on the page at home: a path or
+// query alone is on home's host, a host alone takes home's scheme, and
+// anything else is as typed. Only http and https are opened.
+func Address(home *url.URL, to string) (string, error) {
+	to = strings.TrimSpace(to)
+	if !strings.Contains(to, "://") && !strings.HasPrefix(to, "/") && !strings.HasPrefix(to, "?") && !strings.HasPrefix(to, "#") {
+		to = home.Scheme + "://" + to
+	}
+	u, err := home.Parse(to)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", errors.New("not an http or https URL")
+	}
+	return u.String(), nil
 }
 
 // allowed is whether the page may ask for u: anything on the web, from its

@@ -29,6 +29,8 @@ type Target struct {
 	Protocol string
 	Address  string
 	Port     int
+	// Path is where a Web page opens on its host: / unless given.
+	Path     string
 	User     string
 	Password string
 	Key      string
@@ -55,7 +57,7 @@ func Open(t Target, out func([]byte), closed func(error)) (Session, error) {
 	switch t.Protocol {
 	case "ssh":
 		return openSSH(t, out, closed)
-	case "web":
+	case "http", "https":
 		return openWeb(t, out, closed)
 	case "rdp":
 		return openRDP(t, out, closed)

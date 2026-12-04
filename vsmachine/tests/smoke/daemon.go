@@ -427,7 +427,7 @@ func rdpThrough(acc *account, d *inProcess) error {
 		"person_screen_view": "allow", "person_screen_control": "allow"}); err != nil {
 		return err
 	}
-	if err := p.refused(400, "protocol must be one of ssh, web or rdp.", "POST", "/api/devices",
+	if err := p.refused(400, "protocol must be one of ssh, http, https or rdp.", "POST", "/api/devices",
 		map[string]any{"name": "smoke-gopher", "jump_server_id": d.id, "address": "127.0.0.1", "protocol": "gopher"}); err != nil {
 		return err
 	}

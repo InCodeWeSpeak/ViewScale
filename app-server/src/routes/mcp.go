@@ -875,7 +875,7 @@ var toolOrder = []*tool{
 			switch protocol {
 			case "daemon", "":
 				return nil, common.InState("Connection", "not SSH or RDP")
-			case "rdp", "web":
+			case "rdp", "http", "https":
 				setting = "control"
 			}
 			if err := t.agentMay(m, setting); err != nil {
@@ -1042,7 +1042,7 @@ var toolOrder = []*tool{
 		s("group_id", "group_id."), s("os", "os.")), "devices", func(row Args) { delete(row, "person_notes") }),
 	createOf("devices_create", "/devices", "POST /api/devices: a Jump Device, nothing installed on it, with one connection named for its protocol, reached through jump_server_id. Power User and up.", "settings:manage",
 		s("name", "name."), s("jump_server_id", "jump_server_id: an installed Device whose Policy's jump_server is not off."),
-		s("address", "address."), s("protocol", "ssh, web or rdp."), n("port", "port. Default 22, 443 or 3389 by protocol."),
+		s("address", "address."), s("protocol", "ssh, http, https or rdp."), n("port", "port. Default 22, 80, 443 or 3389 by protocol."), s("path", "path an http or https page opens at, starting with /."),
 		s("segment_id", "segment_id; default the Segment of jump_server_id."), s("policy_id", "policy_id; default the Policy of jump_server_id.")),
 	{
 		name: "devices_update",
@@ -1065,9 +1065,10 @@ var toolOrder = []*tool{
 	},
 	{
 		name: "devices_connections_create",
-		desc: "POST /api/devices/:id/connections: a Web, SSH or RDP connection on the Device, reached through jump_server_id. Power User and up.",
+		desc: "POST /api/devices/:id/connections: an http, https, ssh or rdp connection on the Device, reached through jump_server_id. Power User and up.",
 		args: []arg{deviceArg, s("name", "name; default the protocol's."), must("jump_server_id", "jump_server_id: an installed Device whose Policy's jump_server is not off."),
-			must("address", "address."), must("protocol", "ssh, web or rdp."), n("port", "port. Default 22, 443 or 3389 by protocol.")},
+			must("address", "address."), must("protocol", "ssh, http, https or rdp."), n("port", "port. Default 22, 80, 443 or 3389 by protocol."),
+			s("path", "path an http or https page opens at, starting with /.")},
 		scope: "settings:manage",
 		run: func(t *turn, a Args, _ *common.Row) (any, error) {
 			m, err := t.c.DeviceNamed(t.ctx, t.m.DB, mcpText(a["device"]))
@@ -1075,14 +1076,15 @@ var toolOrder = []*tool{
 				return nil, err
 			}
 			id, _ := m.String("id")
-			return t.via(http.MethodPost, "/devices/"+seg(id)+"/connections", mcpOnly(a, []string{"name", "jump_server_id", "address", "protocol", "port"}))
+			return t.via(http.MethodPost, "/devices/"+seg(id)+"/connections", mcpOnly(a, []string{"name", "jump_server_id", "address", "protocol", "port", "path"}))
 		},
 	},
 	{
 		name: "devices_connections_update",
 		desc: "PATCH /api/devices/:id/connections/:id. A daemon takes name alone.",
 		args: []arg{deviceArg, must("connection", "The connection's id."), s("name", "name."), s("jump_server_id", "jump_server_id."),
-			s("address", "address."), s("protocol", "ssh, web or rdp."), n("port", "port.")},
+			s("address", "address."), s("protocol", "ssh, http, https or rdp."), n("port", "port."),
+			s("path", "path an http or https page opens at, starting with /.")},
 		scope: "settings:manage",
 		run: func(t *turn, a Args, _ *common.Row) (any, error) {
 			m, err := t.c.DeviceNamed(t.ctx, t.m.DB, mcpText(a["device"]))
@@ -1091,12 +1093,12 @@ var toolOrder = []*tool{
 			}
 			id, _ := m.String("id")
 			return t.via(http.MethodPatch, "/devices/"+seg(id)+"/connections/"+seg(mcpText(a["connection"])),
-				mcpOnly(a, []string{"name", "jump_server_id", "address", "protocol", "port"}))
+				mcpOnly(a, []string{"name", "jump_server_id", "address", "protocol", "port", "path"}))
 		},
 	},
 	{
 		name: "devices_connections_delete",
-		desc: "DELETE /api/devices/:id/connections/:id: a Web, SSH or RDP connection; the Device's last deletes the Device.",
+		desc: "DELETE /api/devices/:id/connections/:id: an http, https, ssh or rdp connection; the Device's last deletes the Device.",
 		args: []arg{deviceArg, must("connection", "The connection's id.")},
 		scope: "settings:manage",
 		run: func(t *turn, a Args, _ *common.Row) (any, error) {

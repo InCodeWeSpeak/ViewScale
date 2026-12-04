@@ -203,7 +203,7 @@ F.devices=id=>{
     // A Jump Device is a power user's to add, from a link under the code.
     if(can.power()&&ADD_TYPE==='jump_device')return jumpDeviceAdd();
     // The link sits in the footer, apart from the code it is not about.
-    const more=can.power()?`<a class="link" href="#" onclick="event.preventDefault();addType('jump_device')">Or add a Web, SSH, or RDP device via a Jump Server</a>`:'';
+    const more=can.power()?`<a class="link" href="#" onclick="event.preventDefault();addType('jump_device')">Or add an HTTP, HTTPS, SSH or RDP device via a Jump Server</a>`:'';
     const title=inSegment?`Add Device — ${esc(inSegment.name)}`:'Add Device';
     if(!LOADED.has('policies'))
       return modal({title,save:null,size:'medium',danger:more,body:pickRow('Policy',readingPick('Policy'))});
@@ -278,7 +278,7 @@ F.devices=id=>{
         fact('Public IP',esc(n.ip)),
         fact('Local IPs',n.localIps.length?esc(n.localIps.join(', ')):'<span class="m">—</span>')]:[]),
       ...n.connections.filter(c=>c.protocol!=='daemon').map(c=>
-        fact(esc(c.name),`${esc(PROTOCOL_NAME[c.protocol])} · ${esc(c.address)}:${esc(String(c.port))}`))):''),
+        fact(esc(c.name),esc(connWhere(c))))):''),
     // Instructions are read before anything is done; notes are kept for
     // whoever comes next. Each tab has people's and agents' side by side.
     lazyView(DEVICE_SAID[n.id],said=>panel(
@@ -383,7 +383,7 @@ function jumpServerChosen(id){
   render();
 }
 const jumpDeviceAdd=()=>{
-  if(!JUMP_DEVICE)JUMP_DEVICE={name:'',jumpServer:'',jumpServerName:'',jumpServerQ:'',address:'',port:'',protocol:'ssh',policy:''};
+  if(!JUMP_DEVICE)JUMP_DEVICE={name:'',jumpServer:'',jumpServerName:'',jumpServerQ:'',address:'',port:'',path:'',protocol:'ssh',policy:''};
   const a=JUMP_DEVICE;
   const offered=assignablePolicies();
   if(!offered.some(x=>x.id===a.policy))a.policy=offered.length?offered[0].id:'';
@@ -397,9 +397,10 @@ const jumpDeviceAdd=()=>{
   return modal({title:'Add Jump Device',size:'medium',save:'Add',onsave:'saveJumpDevice()',close:'closeJumpDevice()',
     danger:`<a class="link" href="#" onclick="event.preventDefault();addType('installed')">Back to Installed Devices</a>`,body:panel(
     pickRow('Name',typed('name','required')),
-    pickRow('IP or Hostname',typed('address','required spellcheck="false"')),
     pickRow('Protocol',`<span class="row protoport"><select onchange="jumpDeviceSet('protocol',this.value);render()">${pickOptions(Object.entries(PROTOCOL_NAME),a.protocol,PAIRS)}</select>${
       typed('port',`class="port" type="number" min="1" max="65535" aria-label="Port" title="Port" placeholder="${PROTOCOL_PORT[a.protocol]}"`)}</span>`),
+    pickRow('IP or Hostname',typed('address','required spellcheck="false"')),
+    ...(onPage(a.protocol)?[pickRow('Path',typed('path','spellcheck="false" placeholder="/"'))]:[]),
     pickRow('Policy',`<select onchange="jumpDeviceSet('policy',this.value)">${pickOptions(offered,a.policy)}</select>`),
     pickRow('Jump Server',`<span class="suggestbox"><input id="jumpServerQuery" autocomplete="off" spellcheck="false" placeholder="Search…"
       value="${esc(a.jumpServerQ)}" oninput="jumpServerSearch(this.value)">${choices}</span>`))});
@@ -410,7 +411,7 @@ async function saveJumpDevice(){
   if(!a)return;
   try{
     await api('/devices',{method:'POST',body:{name:a.name,jump_server_id:a.jumpServer,segment_id:devicesSegment()||undefined,
-      address:a.address,protocol:a.protocol,port:Number(a.port)||undefined,policy_id:a.policy||undefined}});
+      address:a.address,protocol:a.protocol,port:Number(a.port)||undefined,path:onPage(a.protocol)&&a.path||undefined,policy_id:a.policy||undefined}});
     ADD_TYPE='installed';JUMP_DEVICE=null;
     await refreshAll();
     close_();

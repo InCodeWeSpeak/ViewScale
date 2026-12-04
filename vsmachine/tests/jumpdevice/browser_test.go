@@ -14,7 +14,7 @@ func carrying(dir string, ids ...string) *jumpdevice.List {
 	r := jumpdevice.NewList(dir, func() bool { return false }, func(wire.JumpDevicesStateParams) {})
 	var held []wire.JumpDevice
 	for _, id := range ids {
-		held = append(held, wire.JumpDevice{ID: id, Protocol: "web", Address: "127.0.0.1", Port: 80})
+		held = append(held, wire.JumpDevice{ID: id, Protocol: "http", Address: "127.0.0.1", Port: 80})
 	}
 	r.Set(held, true)
 	return r

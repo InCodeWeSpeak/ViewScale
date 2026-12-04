@@ -36,7 +36,7 @@ func TestJumpDevice(t *testing.T) {
 		t.Errorf("Jump Servers: %v", rows)
 	}
 
-	w.want(400, "protocol must be one of ssh, web or rdp.", o, "POST", w.path("/devices"),
+	w.want(400, "protocol must be one of ssh, http, https or rdp.", o, "POST", w.path("/devices"),
 		map[string]any{"name": "x", "jump_server_id": jumpServer, "address": "10.0.0.5", "protocol": "gopher"})
 	id := w.want(201, "", o, "POST", w.path("/devices"), add("switch", "10.0.0.5"))["id"].(string)
 	w.want(409, "Device name already exists.", o, "POST", w.path("/devices"), add("switch", "10.0.0.6"))
@@ -57,6 +57,25 @@ func TestJumpDevice(t *testing.T) {
 	w.want(204, "", o, "PATCH", desktopConnection, map[string]any{"protocol": "rdp", "port": 3390})
 	if got := portOf(desktop); got != float64(3390) {
 		t.Errorf("RDP on port %v, not 3390", got)
+	}
+	// http is on 80 and https on 443 unless told otherwise. Only a page opens
+	// at a path, which starts with /; another protocol drops it.
+	w.want(204, "", o, "PATCH", desktopConnection, map[string]any{"protocol": "http", "path": "/x/abc"})
+	if got := w.firstConnection(o, desktop); got["port"] != float64(80) || got["path"] != "/x/abc" || got["name"] != "RDP" {
+		t.Errorf("http connection %v", got)
+	}
+	w.want(400, "path must be empty or start with /.", o, "PATCH", desktopConnection, map[string]any{"path": "x"})
+	w.want(204, "", o, "PATCH", desktopConnection, map[string]any{"protocol": "https"})
+	if got := w.firstConnection(o, desktop); got["port"] != float64(443) || got["path"] != "/x/abc" {
+		t.Errorf("https connection %v", got)
+	}
+	w.want(204, "", o, "PATCH", desktopConnection, map[string]any{"protocol": "rdp", "port": 3390})
+	if got := w.firstConnection(o, desktop); got["path"] != nil {
+		t.Errorf("RDP kept path %v", got["path"])
+	}
+	page := w.want(201, "", o, "POST", w.path("/devices"), map[string]any{"name": "kvm", "jump_server_id": jumpServer, "address": "10.0.0.12", "protocol": "http", "path": "/console"})["id"].(string)
+	if got := w.firstConnection(o, page); got["name"] != "HTTP" || got["port"] != float64(80) || got["path"] != "/console" {
+		t.Errorf("http Jump Device %v", got)
 	}
 
 	// A Jump Device is a row like any other: on the list, on its Jump Server's
@@ -84,14 +103,14 @@ func TestJumpDevice(t *testing.T) {
 
 	w.want(204, "", o, "PATCH", w.path("/devices/"+id+"/connections/"+conn["id"].(string)), map[string]any{"address": "printer.local", "port": 23})
 	daemon := w.firstConnection(o, jumpServer)["id"].(string)
-	w.want(403, "Cannot change jump_server_id, address, port or protocol on a daemon.", o, "PATCH",
+	w.want(403, "Cannot change jump_server_id, address, port, protocol or path on a daemon.", o, "PATCH",
 		w.path("/devices/"+jumpServer+"/connections/"+daemon), map[string]any{"address": "10.0.0.7"})
 	w.want(409, "Connection is a daemon.", o, "DELETE", w.path("/devices/"+jumpServer+"/connections/"+daemon), nil)
 
 	// A second connection is added under the Device, named, and its name may
 	// repeat another's; deleting the last deletes the Device.
-	ilo := w.want(201, "", o, "POST", w.path("/devices/"+id+"/connections"), map[string]any{"name": "iLO", "jump_server_id": jumpServer, "address": "10.0.0.6", "protocol": "web"})["id"].(string)
-	twin := w.want(201, "", o, "POST", w.path("/devices/"+id+"/connections"), map[string]any{"name": "iLO", "jump_server_id": jumpServer, "address": "10.0.0.7", "protocol": "web"})["id"].(string)
+	ilo := w.want(201, "", o, "POST", w.path("/devices/"+id+"/connections"), map[string]any{"name": "iLO", "jump_server_id": jumpServer, "address": "10.0.0.6", "protocol": "https"})["id"].(string)
+	twin := w.want(201, "", o, "POST", w.path("/devices/"+id+"/connections"), map[string]any{"name": "iLO", "jump_server_id": jumpServer, "address": "10.0.0.7", "protocol": "https"})["id"].(string)
 	w.want(204, "", o, "PATCH", w.path("/devices/"+id+"/connections/"+twin), map[string]any{"name": "SSH"})
 	w.want(204, "", o, "DELETE", w.path("/devices/"+id+"/connections/"+twin), nil)
 	w.want(204, "", o, "DELETE", w.path("/devices/"+id+"/connections/"+conn["id"].(string)), nil)
@@ -101,7 +120,7 @@ func TestJumpDevice(t *testing.T) {
 
 	// The Policy named is the one it is on.
 	other := w.want(201, "", o, "POST", w.path("/policies"), map[string]any{"name": "jump-devices"})["id"].(string)
-	named := w.want(201, "", o, "POST", w.path("/devices"), map[string]any{"name": "printer", "jump_server_id": jumpServer, "address": "10.0.0.9", "protocol": "web", "policy_id": other})["id"].(string)
+	named := w.want(201, "", o, "POST", w.path("/devices"), map[string]any{"name": "printer", "jump_server_id": jumpServer, "address": "10.0.0.9", "protocol": "https", "policy_id": other})["id"].(string)
 	for _, x := range w.want(200, "", o, "GET", w.path("/devices"), nil)["devices"].([]any) {
 		if r := x.(map[string]any); r["id"] == named && r["policy_id"] != other {
 			t.Errorf("on Policy %v, not %v", r["policy_id"], other)
@@ -110,13 +129,13 @@ func TestJumpDevice(t *testing.T) {
 
 	// The Segment named is the one it is in; one unknown is not there.
 	lab := w.want(201, "", o, "POST", w.path("/segments"), map[string]any{"name": "lab"})["id"].(string)
-	placed := w.want(201, "", o, "POST", w.path("/devices"), map[string]any{"name": "nas", "jump_server_id": jumpServer, "address": "10.0.0.10", "protocol": "web", "segment_id": lab})["id"].(string)
+	placed := w.want(201, "", o, "POST", w.path("/devices"), map[string]any{"name": "nas", "jump_server_id": jumpServer, "address": "10.0.0.10", "protocol": "https", "segment_id": lab})["id"].(string)
 	var in string
 	w.db.QueryRow("SELECT segment_id FROM devices WHERE id=?", placed).Scan(&in)
 	if in != lab {
 		t.Errorf("in Segment %q, not %q", in, lab)
 	}
-	w.want(404, "Segment not found.", o, "POST", w.path("/devices"), map[string]any{"name": "nas2", "jump_server_id": jumpServer, "address": "10.0.0.11", "protocol": "web", "segment_id": "seg_none"})
+	w.want(404, "Segment not found.", o, "POST", w.path("/devices"), map[string]any{"name": "nas2", "jump_server_id": jumpServer, "address": "10.0.0.11", "protocol": "https", "segment_id": "seg_none"})
 
 	// One Jump Device does not carry another.
 	w.want(409, "jump_server_id requires an installed Device.", o, "POST", w.path("/devices"),

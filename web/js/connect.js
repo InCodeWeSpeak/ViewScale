@@ -233,7 +233,7 @@ function connPressEnd(id){
 function connButtons(n){
   if(!n.connections.length)return '';
   const one=c=>`<button type="button" class="railbtn conn${n.connection&&n.connection.id===c.id?' on':''}"
-    aria-pressed="${n.connection&&n.connection.id===c.id}" title="${esc(c.protocol==='daemon'?c.name:`${c.name} · ${PROTOCOL_NAME[c.protocol]} · ${c.address}:${c.port}`)}"
+    aria-pressed="${n.connection&&n.connection.id===c.id}" title="${esc(c.protocol==='daemon'?c.name:`${c.name} · ${connWhere(c)}`)}"
     onpointerdown="${call('connPressStart',c.id)}" onpointerup="${call('connPressEnd',c.id)}" onpointerleave="clearTimeout(CONN_PRESS);CONN_PRESS=null"
     ondblclick="${mayEditConnections()?call('connEdit',c.id):''}" oncontextmenu="event.preventDefault()">
     <i class="dot ${c.status==='online'?'ok':''}"></i>${connIcon(n,c)}<span>${esc(c.name)}</span></button>`;
@@ -241,8 +241,8 @@ function connButtons(n){
     aria-label="Add Connection" title="Add Connection" onclick="connAdd()">${I.plus}</button>`:''}</div>`;
 }
 
-// The Add Connection dialog, and a connection's own: Name, IP or Hostname,
-// the protocol with its port beside it, and last the Jump Server. A daemon's
+// The Add Connection dialog, and a connection's own: Name, the protocol with
+// its port beside it, IP or Hostname, a page's Path, and last the Jump Server. A daemon's
 // has its name alone: the rest is what it says about itself. The Jump Server
 // starts as the one the Device already uses, or the Device itself where it is
 // one, and is searched for as on Add Jump Device: there can be hundreds.
@@ -261,14 +261,14 @@ function connOpen(a){
 function connAdd(){
   const n=DEVICE;
   const jumpServer=n.daemon?n.id:(n.connections.find(c=>c.jumpServer)||{}).jumpServer||'';
-  connOpen({id:'',name:'',jumpServer,jumpServerQ:'',address:'',protocol:'web',port:'',daemon:false});
+  connOpen({id:'',name:'',jumpServer,jumpServerQ:'',address:'',protocol:'https',port:'',path:'',daemon:false});
 }
 function connEdit(id){
   if(!mayEditConnections())return;
   const c=DEVICE.connections.find(x=>x.id===id);
   if(!c)return;
   connOpen({id:c.id,name:c.name,jumpServer:c.jumpServer,jumpServerQ:'',address:c.address,protocol:c.protocol==='daemon'?'':c.protocol,
-    port:String(c.port||''),daemon:c.protocol==='daemon'});
+    port:String(c.port||''),path:c.path||'',daemon:c.protocol==='daemon'});
 }
 // Typing lets go of the Jump Server chosen; the Devices found are those whose
 // Policy lets them carry a connection, by name.
@@ -297,7 +297,8 @@ const connsPath=()=>`/devices/${encodeURIComponent(DEVICE_ID)}/connections`;
 async function connSave(){
   const a=CONN_EDIT;
   if(!a)return;
-  const body=a.daemon?{name:a.name}:{name:a.name||undefined,jump_server_id:a.jumpServer,address:a.address,protocol:a.protocol,port:Number(a.port)||undefined};
+  const body=a.daemon?{name:a.name}:{name:a.name||undefined,jump_server_id:a.jumpServer,address:a.address,protocol:a.protocol,port:Number(a.port)||undefined,
+    ...(onPage(a.protocol)?{path:a.path}:{})};
   try{
     const r=await api(a.id?`${connsPath()}/${encodeURIComponent(a.id)}`:connsPath(),{method:a.id?'PATCH':'POST',body});
     CONN_EDIT=null;
@@ -334,9 +335,10 @@ function connModal(a){
       ||'<span class="m">None found.</span>'}</div>`:'';
   const body=a.daemon?panel(pickRow('Name',typed('name','required'))):panel(
     pickRow('Name',typed('name',`placeholder="${esc(PROTOCOL_NAME[a.protocol]||'')}"`)),
-    pickRow('IP or Hostname',typed('address','required spellcheck="false"')),
     pickRow('Protocol',`<span class="row protoport"><select id="conn_protocol" onchange="connSet('protocol',this.value);render()">${pickOptions(Object.entries(PROTOCOL_NAME),a.protocol,PAIRS)}</select>${
       typed('port',`class="port" type="number" min="1" max="65535" aria-label="Port" title="Port" placeholder="${PROTOCOL_PORT[a.protocol]}"`)}</span>`),
+    pickRow('IP or Hostname',typed('address','required spellcheck="false"')),
+    ...(onPage(a.protocol)?[pickRow('Path',typed('path','spellcheck="false" placeholder="/"'))]:[]),
     pickRow('Jump Server',`<span class="suggestbox"><input id="conn_jumpServerQuery" autocomplete="off" spellcheck="false" placeholder="Search…"
       value="${esc(a.jumpServerQ)}" oninput="connServerSearch(this.value)">${choices}</span>`));
   return `<dialog class="ask" oncancel="event.preventDefault();connClose()">
@@ -367,7 +369,7 @@ function connectPanel(which){
 // is a Screen, watched and driven as a desktop is, and an SSH login a Shell.
 let MODE='screen';
 // A Jump Device shown on the Screen: a Web page or an RDP desktop.
-const shownOnScreen=n=>n.protocol==='web'||n.protocol==='rdp';
+const shownOnScreen=n=>onPage(n.protocol)||n.protocol==='rdp';
 // A Device with no desktop is on the Shell whatever was last pressed.
 const modeOf=n=>n&&n.protocol?(shownOnScreen(n)?'screen':'terminal'):n&&!n.desktop?'terminal':MODE;
 const sessionShown=n=>!!n&&modeOf(n)==='terminal';
@@ -665,8 +667,9 @@ function detailsBody(n,pol){
     ${fact('Connection',esc(n.connection.name))}
     ${fact('Status',esc(statusSince(n)))}
     ${fact('IP or Hostname',esc(n.address))}
-    ${fact('Protocol',esc(n.protocol==='web'?'Web':n.protocol.toUpperCase()))}
+    ${fact('Protocol',esc(PROTOCOL_NAME[n.protocol]||n.protocol))}
     ${fact('Port',esc(String(n.port)))}
+    ${onPage(n.protocol)?fact('Path',esc(n.connection.path||'/')):''}
     ${GUEST?'':fact('Policy',esc(pol.name))}
     ${GUEST?'':fact('Group',grp?esc(grp.name):'<span class="m">—</span>')}
   </div>`;
@@ -716,7 +719,24 @@ const panelHead=()=>CONNECT_OVERLAY==='files'?filesUpload():'';
 // whenever its Jump Device is reachable, so a page that will not draw can
 // still be cleared. The Device's own Shell has none: it ends with exit.
 const clearable=(n,slot,online,wall)=>online&&!wall
-  &&(n.protocol==='web'||(n.protocol==='rdp'&&!RDP.form)||(n.protocol==='ssh'&&slot&&SESSION.on));
+  &&(onPage(n.protocol)||(n.protocol==='rdp'&&!RDP.form)||(n.protocol==='ssh'&&slot&&SESSION.on));
+
+// A Web Jump Device's address bar: back, forward, and an address to send the
+// page to. It shows where the page opened and never follows the page; what is
+// typed is read on the Jump Server as a browser's address bar reads it.
+let PAGE_TYPED='';
+const urlBar=n=>`<form class="urlbar" onsubmit="event.preventDefault();pageGo(this.elements.to.value)">
+  <button type="button" class="btn icon ghost" onclick="pageGo('back')" aria-label="Back" title="Back">${I.prev}</button>
+  <button type="button" class="btn icon ghost" onclick="pageGo('forward')" aria-label="Forward" title="Forward">${I.next}</button>
+  <input id="pageurl" name="to" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Address"
+    placeholder="${esc(connWhere(n.connection))}" value="${esc(PAGE_TYPED)}" oninput="PAGE_TYPED=this.value">
+</form>`;
+function pageGo(to){
+  to=to.trim();
+  if(!to)return;
+  if(to!=='back'&&to!=='forward'){const box=document.getElementById('pageurl');if(box)box.blur()}
+  linkCall('page.update',{to}).catch(fail);
+}
 
 function page(n){
   const pol=devicePolicy(n);
@@ -745,6 +765,7 @@ function page(n){
         onclick="connectPanel('details')" aria-label="Details" title="Details">${I.info}</button>`}
       ${mayInvite()?`<button type="button" class="btn icon" onclick="inviteOpen()" aria-label="Invite" title="Invite">${I.invite}</button>`:''}
     </header>
+    ${onPage(n.protocol)&&online&&!wall?urlBar(n):''}
     <div class="accmain">
       ${wall?'':rail(n,pol)}
       <div class="accscreen"${slot?' id="sessionslot"':''}>${online&&!wall?`<span id="screenstate" class="screennote ${state}">${esc(sessioned?sessionLine():screenLine())}</span>`:''}${screen}</div>
@@ -1685,7 +1706,7 @@ function toolsPanel(n,pol){
       screen to be watched, not used. Keys and text are refused.</div>`;
   }
   // The keys come first: a desktop's, which a page has no use for.
-  return top+(DEVICE&&DEVICE.protocol==='web'?'':`<h3>Keys</h3>
+  return top+(DEVICE&&onPage(DEVICE.protocol)?'':`<h3>Keys</h3>
     <div class="keys">${HOTKEYS.map(([key,label])=>
       `<button class="btn" type="button" onclick="${call('sendHotkey',key)}">${esc(label)}</button>`).join('')}</div>`)
     +field('Type',
@@ -2806,7 +2827,7 @@ function screenSaid(method,q){
       screenOff(false);SCREEN_PAUSED=true;
       SCREEN_STOP=String(q.reason||'Stopped.');
       // A page cleared opens again, new, as a browser does, and says nothing.
-      if(DEVICE&&DEVICE.protocol==='web'&&q.code==='cleared'){SCREEN_PAUSED=false;SCREEN_STOP='';return screenStart()}
+      if(DEVICE&&onPage(DEVICE.protocol)&&q.code==='cleared'){SCREEN_PAUSED=false;SCREEN_STOP='';return screenStart()}
       // Why it stopped, once, as the Device said it.
       toast(SCREEN_STOP);
       // An RDP desktop that ended needs a sign-in to open again.

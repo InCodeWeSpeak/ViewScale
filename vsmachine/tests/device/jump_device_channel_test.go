@@ -89,7 +89,7 @@ func TestAgentAsksOnJumpDeviceNeverReachThisComputer(t *testing.T) {
 	own := wire.PolicyForDevice{AgentConnect: wire.LevelAllow, AgentScreenView: wire.LevelAllow, AgentScreenControl: wire.LevelAllow, AgentCommands: wire.LevelAllow}
 	d.JumpDevices().Set([]wire.JumpDevice{{ID: "mch_rdp", Protocol: "rdp", Name: "Proxmox", Policy: own},
 		{ID: "mch_ssh", Protocol: "ssh", Name: "Proxmox SSH", Policy: own},
-		{ID: "mch_web", Protocol: "web", Name: "Printer", Policy: own},
+		{ID: "mch_web", Protocol: "http", Name: "Printer", Policy: own},
 		{ID: "mch_off", Protocol: "ssh", Name: "Locked", Policy: wire.PolicyForDevice{AgentConnect: wire.LevelAllow}}}, true)
 	asks := []struct{ jumpDevice, method, params, code string }{
 		{"mch_rdp", "screen.read", ``, "sign_in"},

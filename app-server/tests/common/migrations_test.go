@@ -552,8 +552,8 @@ func TestWebJumpDevicesMigrations(t *testing.T) {
 		}
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO device_connections (id,device_id,name,protocol,jump_server_id,address,port,created_at) VALUES
-		('con_web2','mch_rdp','Web','web','mch_jump','10.0.0.5',443,1)`); err != nil {
-		t.Errorf("a Web connection was refused: %v", err)
+		('con_web2','mch_rdp','HTTPS','https','mch_jump','10.0.0.5',443,1)`); err != nil {
+		t.Errorf("an https connection was refused: %v", err)
 	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO device_connections (id,device_id,name,protocol,jump_server_id,address,port,created_at) VALUES
 		('con_ftp','mch_rdp','FTP','ftp','mch_jump','10.0.0.6',21,1)`); err == nil {
@@ -634,5 +634,70 @@ func TestJoinCodesGoWithTheirSegmentAndPolicy(t *testing.T) {
 	exec("DELETE FROM policies WHERE id='pol_a'")
 	if got := codes(); got != "100000002  seg_b pol_b permanent 1" {
 		t.Fatalf("a Policy deleted left %q", got)
+	}
+}
+
+// 0039 has each Web connection say what it speaks: http on port 80 or 8080,
+// https on any other. Nothing else about it changes, and web is refused after.
+func TestWebIsHTTPOrHTTPS(t *testing.T) {
+	ctx := context.Background()
+	db, err := common.OpenStore(ctx, filepath.Join(t.TempDir(), "web.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := db.ExecContext(ctx, q, args...); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	exec(`CREATE TABLE migrations(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE,
+		applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)`)
+	names, err := filepath.Glob(filepath.Join("..", "..", "src", "common", "migrations", "*.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range names {
+		name := filepath.Base(path)
+		if name >= "0039" {
+			break
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		exec(string(body))
+		exec("INSERT INTO migrations (name) VALUES (?)", name)
+	}
+	exec(`INSERT INTO devices (id,name,created_at) VALUES ('mch_jump','jump',1),('mch_kvm','kvm',1)`)
+	exec(`INSERT INTO device_connections (id,device_id,name,protocol,public_key,created_at) VALUES ('con_jump','mch_jump','Daemon','daemon','k',1)`)
+	exec(`INSERT INTO device_connections (id,device_id,name,protocol,address,port,jump_server_id,online_since,created_at) VALUES
+		('con_plain','mch_kvm','Web','web','10.0.0.5',80,'mch_jump',5,1),
+		('con_alt','mch_kvm','Web','web','10.0.0.5',8080,'mch_jump',NULL,1),
+		('con_tls','mch_kvm','Console','web','10.0.0.5',443,'mch_jump',NULL,1),
+		('con_ssh','mch_kvm','SSH','ssh','10.0.0.5',22,'mch_jump',NULL,1)`)
+	if done, err := common.Migrate(ctx, db); err != nil || len(done) == 0 || done[0] != "0039_http_https_and_path.sql" {
+		t.Fatalf("applied %v: %v", done, err)
+	}
+	var got string
+	if err := db.QueryRowContext(ctx, `SELECT GROUP_CONCAT(id||' '||name||' '||protocol||' '||port||' '||COALESCE(online_since,'-')||' '||COALESCE(path,'-'), ',')
+		FROM (SELECT * FROM device_connections WHERE jump_server_id='mch_jump' ORDER BY id)`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if want := "con_alt Web http 8080 - -,con_plain Web http 80 5 -,con_ssh SSH ssh 22 - -,con_tls Console https 443 - -"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO device_connections (id,device_id,name,protocol,address,port,jump_server_id,created_at) VALUES
+		('con_web','mch_kvm','Web','web','10.0.0.5',443,'mch_jump',1)`); err == nil {
+		t.Error("a web connection went in")
+	}
+	exec(`INSERT INTO device_connections (id,device_id,name,protocol,address,port,path,jump_server_id,created_at) VALUES
+		('con_path','mch_kvm','HTTPS','https','10.0.0.5',443,'/x','mch_jump',1)`)
+	exec("DELETE FROM devices WHERE id='mch_jump'")
+	var left int
+	db.QueryRowContext(ctx, "SELECT COUNT(*) FROM device_connections").Scan(&left)
+	if left != 0 {
+		t.Errorf("%d connections left after their Jump Server went", left)
 	}
 }

@@ -8,9 +8,9 @@ import (
 
 // Protocols are how a Jump Device is reached, with the port each answers on
 // unless told otherwise.
-var Protocols = map[string]int64{"ssh": 22, "web": 443, "rdp": 3389}
+var Protocols = map[string]int64{"ssh": 22, "http": 80, "https": 443, "rdp": 3389}
 
-// jumpDevice is one Web, SSH or RDP connection as the Device carrying it
+// jumpDevice is one HTTP, HTTPS, SSH or RDP connection as the Device carrying it
 // holds it, under the connection's id, with its Device's Policy: offered
 // under its hash, and taken or kept by the carrying Device's Policy updates
 // switch, as the Device's own Policy is. Its name is the Device's, and the
@@ -21,6 +21,7 @@ type jumpDevice struct {
 	Address  string            `json:"address"`
 	Port     int64             `json:"port"`
 	Protocol string            `json:"protocol"`
+	Path     string            `json:"path,omitempty"`
 	Policy   map[string]string `json:"policy"`
 	Hash     string            `json:"hash"`
 }
@@ -30,7 +31,8 @@ func (h *Hub) jumpDevicesOf(ctx context.Context, deviceID string) ([]jumpDevice,
 	rows, err := Rows(ctx, h.db, `SELECT device_connections.id,
 		devices.name||CASE WHEN (SELECT COUNT(*) FROM device_connections AS siblings WHERE siblings.device_id=devices.id)>1
 			THEN ' '||device_connections.name ELSE '' END AS name,
-		device_connections.address,device_connections.port,device_connections.protocol,devices.policy_id
+		device_connections.address,device_connections.port,device_connections.protocol,
+		COALESCE(device_connections.path,'') AS path,devices.policy_id
 		FROM device_connections JOIN devices ON devices.id=device_connections.device_id
 		WHERE device_connections.jump_server_id=? ORDER BY device_connections.id`, deviceID)
 	if err != nil {
@@ -43,6 +45,7 @@ func (h *Hub) jumpDevicesOf(ctx context.Context, deviceID string) ([]jumpDevice,
 		d.Name, _ = row.String("name")
 		d.Address, _ = row.String("address")
 		d.Protocol, _ = row.String("protocol")
+		d.Path, _ = row.String("path")
 		if v, _ := row.Get("port"); v != nil {
 			d.Port, _ = v.(int64)
 		}

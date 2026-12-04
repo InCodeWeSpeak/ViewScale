@@ -193,6 +193,10 @@ func methodTable() map[string]method {
 		"screens.update": {priority: priorityUse, needs: need(wire.KindScreenControl),
 			channel: Call(func(d *Daemon, c *Channel, p wire.ScreensUpdateParams) (any, error) { return d.chooseScreen(p) }),
 			ask:     onAsk(func(d *Daemon, c *Channel, p wire.ScreensUpdateParams) (any, error) { return d.chooseScreen(p) })},
+		// Sending a Web Jump Device's page to an address, or back or forward,
+		// is driving it.
+		"page.update": {priority: priorityUse, jumpDevice: true, needs: need(wire.KindScreenControl),
+			channel: Call(func(d *Daemon, c *Channel, p wire.PageUpdateParams) (any, error) { return nil, c.line.Go(p.To) })},
 		// Copying and pasting are driving the screen, as Ctrl+C and a paste are on
 		// the page.
 		"clipboard.read": {priority: priorityUse, jumpDevice: true, needs: need(wire.KindScreenControl),

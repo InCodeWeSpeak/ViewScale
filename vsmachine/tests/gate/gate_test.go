@@ -168,7 +168,7 @@ func TestOnlyOfferedAnswersCount(t *testing.T) {
 // A Web page and an RDP desktop are the screen, driven, on the Jump Device's
 // own Policy; an SSH login is commands.
 func TestJumpDeviceKind(t *testing.T) {
-	for protocol, want := range map[string]wire.Kind{"web": wire.KindScreenControl, "rdp": wire.KindScreenControl, "ssh": wire.KindCommands} {
+	for protocol, want := range map[string]wire.Kind{"http": wire.KindScreenControl, "https": wire.KindScreenControl, "rdp": wire.KindScreenControl, "ssh": wire.KindCommands} {
 		if got := gate.JumpDeviceKind(protocol); got != want {
 			t.Errorf("JumpDeviceKind(%q) = %v; want %v", protocol, got, want)
 		}

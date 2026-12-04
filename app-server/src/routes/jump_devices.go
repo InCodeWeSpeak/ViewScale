@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/app-server/src/common"
 	"github.com/Kevin-Duarte/viewscale-cloud/app-server/src/data"
@@ -11,8 +12,8 @@ import (
 
 // jumpTarget is where a Jump Device answers, as a write gives it.
 type jumpTarget struct {
-	jumpServer, address, protocol string
-	port                          int64
+	jumpServer, address, protocol, path string
+	port                                int64
 }
 
 // jumpTargetFrom reads a target out of b, on top of what the Device already has.
@@ -36,7 +37,19 @@ func jumpTargetFrom(b common.Body, had jumpTarget) (jumpTarget, error) {
 	}
 	first, known := common.Protocols[t.protocol]
 	if !known {
-		return t, common.MustBe("protocol", common.OneOf("ssh", "web", "rdp"))
+		return t, common.MustBe("protocol", common.OneOf("ssh", "http", "https", "rdp"))
+	}
+	if b.Has("path") {
+		if t.path, _, err = b.Text("path", 2000, false); err != nil {
+			return t, err
+		}
+		if t.path != "" && !strings.HasPrefix(t.path, "/") {
+			return t, common.MustBe("path", "empty or start with /")
+		}
+	}
+	// Only a Web page opens at a path.
+	if t.protocol != "http" && t.protocol != "https" {
+		t.path = ""
 	}
 	switch v := b["port"].(type) {
 	case nil:
@@ -81,7 +94,7 @@ func (m *Devices) checkJumpServer(ctx context.Context, c *common.Caller, t jumpT
 }
 
 // protocolNames name a connection until it is renamed.
-var protocolNames = map[string]string{"web": "Web", "ssh": "SSH", "rdp": "RDP"}
+var protocolNames = map[string]string{"http": "HTTP", "https": "HTTPS", "ssh": "SSH", "rdp": "RDP"}
 
 // connectionName is the name a write gives a connection, or name when it
 // gives none.
@@ -92,7 +105,7 @@ func connectionName(b common.Body, name string) (string, error) {
 	return b.MustText("name", 60)
 }
 
-// addJumpDevice is adding a Jump Device: a Device with one Web, SSH or RDP
+// addJumpDevice is adding a Jump Device: a Device with one HTTP, HTTPS, SSH or RDP
 // connection, named for its protocol. It starts in the Segment named, one the
 // caller is let into, or else in the Segment of the Device carrying it,
 // nobody's own, on the Policy named, one the caller is given, or else on the
@@ -155,7 +168,7 @@ func (m *Devices) addJumpDevice(w http.ResponseWriter, r *http.Request) error {
 	err = data.DeviceJumpDeviceCreate(ctx, m.DB, data.DeviceJumpDeviceNew{
 		ID: id, Name: name, Segment: segment, Policy: policy, CreatedAt: now,
 		First: data.DeviceConnectionNew{ID: common.NewID("con"), DeviceID: id, Name: protocolNames[t.protocol], Protocol: t.protocol,
-			Address: t.address, Port: t.port, JumpServer: t.jumpServer, CreatedAt: now},
+			Address: t.address, Port: t.port, Path: t.path, JumpServer: t.jumpServer, CreatedAt: now},
 	})
 	if err := common.Unique(err, "Device name"); err != nil {
 		return err
@@ -164,7 +177,7 @@ func (m *Devices) addJumpDevice(w http.ResponseWriter, r *http.Request) error {
 	return common.JSON(w, http.StatusCreated, map[string]any{"id": id})
 }
 
-// connections is POST /api/devices/:id/connections: a Web, SSH or RDP
+// connections is POST /api/devices/:id/connections: an HTTP, HTTPS, SSH or RDP
 // connection added to the Device, a Power User's and up, through a Jump
 // Server they may send it through. A Device has one daemon at most, its
 // own, so a daemon is never added here.
@@ -204,7 +217,7 @@ func (m *Devices) connections(w http.ResponseWriter, r *http.Request) error {
 	deviceID, _ := row.String("id")
 	id := common.NewID("con")
 	err = data.DeviceConnectionCreate(ctx, m.DB, data.DeviceConnectionNew{ID: id, DeviceID: deviceID, Name: name, Protocol: t.protocol,
-		Address: t.address, Port: t.port, JumpServer: t.jumpServer, CreatedAt: common.Now()})
+		Address: t.address, Port: t.port, Path: t.path, JumpServer: t.jumpServer, CreatedAt: common.Now()})
 	if err != nil {
 		return err
 	}
@@ -242,6 +255,7 @@ func (m *Devices) connection(w http.ResponseWriter, r *http.Request) error {
 	var before jumpTarget
 	before.jumpServer, _ = had.String("jump_server_id")
 	before.address, _ = had.String("address")
+	before.path, _ = had.String("path")
 	before.protocol = protocol
 	if v, _ := had.Get("port"); v != nil {
 		before.port, _ = v.(int64)
@@ -268,9 +282,9 @@ func (m *Devices) connection(w http.ResponseWriter, r *http.Request) error {
 	if name != "" {
 		p.Put("name", name)
 	}
-	moved := b.Has("jump_server_id") || b.Has("address") || b.Has("port") || b.Has("protocol")
+	moved := b.Has("jump_server_id") || b.Has("address") || b.Has("port") || b.Has("protocol") || b.Has("path")
 	if moved && protocol == "daemon" {
-		return common.CannotChange("jump_server_id, address, port or protocol", "on a daemon")
+		return common.CannotChange("jump_server_id, address, port, protocol or path", "on a daemon")
 	}
 	after := before
 	if moved {
@@ -284,6 +298,7 @@ func (m *Devices) connection(w http.ResponseWriter, r *http.Request) error {
 		p.Put("address", after.address)
 		p.Put("port", after.port)
 		p.Put("protocol", after.protocol)
+		p.Put("path", orNull(after.path))
 		// What the Policy held for it is, is the carrying Device's to say: one
 		// carried by another holds nothing yet.
 		if after.jumpServer != before.jumpServer {

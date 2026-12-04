@@ -86,6 +86,7 @@ type JumpDevice struct {
 	Address  string          `json:"address"`
 	Port     int             `json:"port"`
 	Protocol string          `json:"protocol"`
+	Path     string          `json:"path,omitempty"`
 	Policy   PolicyForDevice `json:"policy"`
 	Hash     string          `json:"hash"`
 }
@@ -93,7 +94,11 @@ type JumpDevice struct {
 // OnScreen is whether a Jump Device's protocol is shown on the Screen, as
 // pictures driven by its pointer and keys: a Web page or an RDP desktop.
 // Anything else is a terminal.
-func OnScreen(protocol string) bool { return protocol == "web" || protocol == "rdp" }
+func OnScreen(protocol string) bool { return OnPage(protocol) || protocol == "rdp" }
+
+// OnPage is whether a Jump Device's protocol is a Web page, opened in a
+// browser on the Jump Server.
+func OnPage(protocol string) bool { return protocol == "http" || protocol == "https" }
 
 // jump_devices.set: every Device this one carries, on connect and at each change.
 type JumpDevicesSetParams struct {
@@ -439,6 +444,13 @@ type SayAsk struct {
 // screens.update: the screen shown.
 type ScreensUpdateParams struct {
 	Chosen string `json:"chosen"`
+}
+
+// page.update: a Web Jump Device's page sent to a URL, or back or forward in
+// its history. A URL without a scheme or host is read against the page's
+// own address.
+type PageUpdateParams struct {
+	To string `json:"to"`
 }
 
 // clipboard.update: text on the clipboard.

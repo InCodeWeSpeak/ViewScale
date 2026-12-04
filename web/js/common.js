@@ -253,7 +253,7 @@ const statusSince=n=>`${n.status==='online'?'Online':'Offline'}${n.since?' since
 // A Device's connections, its daemon first: what it is reached through. A
 // Device with no daemon is a Jump Device, and reads as its first connection
 // wherever one connection stands for it.
-const asConnection=c=>({id:c.id,name:c.name,protocol:c.protocol,address:c.address||'',port:c.port||'',
+const asConnection=c=>({id:c.id,name:c.name,protocol:c.protocol,address:c.address||'',port:c.port||'',path:c.path||'',
   jumpServer:c.jump_server_id||'',status:deviceStatus(c),since:sinceOf(c)});
 const asDevice=n=>{
   const connections=(n.connections||[]).map(asConnection);
@@ -399,13 +399,18 @@ const dot=n=>`<i class="dot ${n.status==='online'?'ok':''}"></i>`;
 const osIcon=n=>n.protocol?I.devices:I[n.os==='windows'?'win':'linux'];
 // A connection's mark: its Device's operating system for its daemon, or its
 // protocol's.
-const connIcon=(n,c)=>c.protocol==='daemon'?I[n.os==='windows'?'win':'linux']:I[{web:'web',ssh:'command',rdp:'screen'}[c.protocol]]||I.devices;
+const connIcon=(n,c)=>c.protocol==='daemon'?I[n.os==='windows'?'win':'linux']:I[{http:'web',https:'web',ssh:'command',rdp:'screen'}[c.protocol]]||I.devices;
 // How a protocol is written, and the port each answers on unless told
 // otherwise (common.Protocols).
-const PROTOCOL_NAME={ssh:'SSH',web:'Web',rdp:'RDP'};
-const PROTOCOL_PORT={ssh:22,web:443,rdp:3389};
+const PROTOCOL_NAME={ssh:'SSH',http:'HTTP',https:'HTTPS',rdp:'RDP'};
+const PROTOCOL_PORT={ssh:22,http:80,https:443,rdp:3389};
+// Whether a protocol is a Web page, opened in a browser on the Jump Server.
+const onPage=protocol=>protocol==='http'||protocol==='https';
+// Where a connection answers: a page's address, or the protocol and its
+// address and port.
+const connWhere=c=>onPage(c.protocol)?`${c.protocol}://${c.address}:${c.port}${c.path||'/'}`:`${PROTOCOL_NAME[c.protocol]} · ${c.address}:${c.port}`;
 // A connection as a chip: its mark, its name and whether it answers.
-const connChip=(n,c)=>`<span class="conn" title="${esc(c.protocol==='daemon'?OS_NAME[n.os]||n.os:`${PROTOCOL_NAME[c.protocol]} · ${c.address}:${c.port}`)}">${connIcon(n,c)}${esc(c.name)}<i class="dot ${c.status==='online'?'ok':''}"></i></span>`;
+const connChip=(n,c)=>`<span class="conn" title="${esc(c.protocol==='daemon'?OS_NAME[n.os]||n.os:connWhere(c))}">${connIcon(n,c)}${esc(c.name)}<i class="dot ${c.status==='online'?'ok':''}"></i></span>`;
 const OS_NAME={windows:'Windows',linux:'Linux'};
 // The Device reports os and os_version separately -- "windows" and "11 (build
 // 26200)" -- because the version alone is what it knows.

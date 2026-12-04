@@ -551,7 +551,7 @@ func TestToolsForTheirRoutes(t *testing.T) {
 	access := token["access_token"].(string)
 	win := w.window(access)
 
-	if said, failed := w.tool(access, win, "devices_create", map[string]any{"name": "x", "jump_server_id": "mch_none", "address": "10.0.0.5", "protocol": "gopher"}); !failed || said["error"] != "protocol must be one of ssh, web or rdp." {
+	if said, failed := w.tool(access, win, "devices_create", map[string]any{"name": "x", "jump_server_id": "mch_none", "address": "10.0.0.5", "protocol": "gopher"}); !failed || said["error"] != "protocol must be one of ssh, http, https or rdp." {
 		t.Fatalf("devices_create: %v", said)
 	}
 	if said, failed := w.tool(access, win, "devices_install_create", map[string]any{"device": "no-such-device"}); !failed || said["error"] != "Device not found." {

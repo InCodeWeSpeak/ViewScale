@@ -60,7 +60,7 @@ func (t *Terminal) hub(key string, protocol string) *Hub {
 		// A Web page's browser is hundreds of megabytes, so it ends after
 		// wire.AloneEnds with nobody on its page, keeping its profile: the
 		// next to open it starts a browser on the same sign-ins.
-		if protocol == "web" {
+		if wire.OnPage(protocol) {
 			h.Alone = wire.AloneEnds
 		}
 		t.hubs[key] = h
@@ -172,7 +172,7 @@ func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
 			refuse(wire.Required(wire.CodeSignIn, "user"))
 			return
 		}
-		target := jumpdevice.Target{Protocol: r.Protocol, Address: r.Address, Port: r.Port,
+		target := jumpdevice.Target{Protocol: r.Protocol, Address: r.Address, Port: r.Port, Path: r.Path,
 			User: p.User, Password: p.Password, Key: p.Key, Cols: p.Cols, Rows: p.Rows, Browser: l.t.jumpDevices.Browser(r.ID)}
 		start = func(out func([]byte), gone func(error)) (Session, error) {
 			return jumpdevice.Open(target, out, gone)
@@ -321,7 +321,7 @@ func (l *Line) Clear() (any, error) {
 		return nil, wire.RefusedBy(wire.InState("not_connected", "Session", "not open"))
 	}
 	h.Close(ErrCleared)
-	if r.Protocol == "web" {
+	if wire.OnPage(r.Protocol) {
 		l.t.clearBrowser(r.ID)
 	}
 	audit.Line(l.client.Who(), onJumpDevice(r)+"Session cleared.")
@@ -334,6 +334,15 @@ type Page interface {
 	Pointer() input.Injector
 	Selected() (string, error)
 	Paste(text string)
+}
+
+// Go sends the Web page this channel is on to an address, or back or forward.
+func (l *Line) Go(to string) error {
+	page, _ := l.Page().(interface{ Go(string) error })
+	if page == nil {
+		return wire.RefusedBy(wire.FeatureUnavailable("not_page", "Address", "not on a Web Jump Device's page"))
+	}
+	return page.Go(to)
 }
 
 // Page is the page this channel is on, while its Jump Device still allows it;
@@ -457,8 +466,8 @@ func (l *Line) Desktop() (*Hub, Page, error) {
 		return nil, nil, wire.RefusedBy(wire.FeatureUnavailable("not_page", "Screen", "not a Web or RDP Jump Device"))
 	}
 	h := l.t.hub(r.ID, r.Protocol)
-	if r.Protocol == "web" && !h.Live() {
-		target := jumpdevice.Target{Protocol: r.Protocol, Address: r.Address, Port: r.Port, Browser: l.t.jumpDevices.Browser(r.ID)}
+	if wire.OnPage(r.Protocol) && !h.Live() {
+		target := jumpdevice.Target{Protocol: r.Protocol, Address: r.Address, Port: r.Port, Path: r.Path, Browser: l.t.jumpDevices.Browser(r.ID)}
 		err := h.Ensure(func(out func([]byte), gone func(error)) (Session, error) {
 			return jumpdevice.Open(target, out, gone)
 		})
@@ -485,8 +494,8 @@ func (t *Terminal) SignIn(who string, r *wire.JumpDevice, audience wire.Audience
 		return nil, wire.RefusedBy(wire.FeatureUnavailable("not_jump_device", "Sign-in", "channel is not to a Jump Device"))
 	}
 	// A Web page signs in on the page itself, driven as a desktop is.
-	if r.Protocol == "web" {
-		return nil, wire.RefusedBy(wire.FeatureUnavailable("no_sign_in", "Sign-in", "Jump Device protocol is web"))
+	if wire.OnPage(r.Protocol) {
+		return nil, wire.RefusedBy(wire.FeatureUnavailable("no_sign_in", "Sign-in", "Jump Device protocol is "+r.Protocol))
 	}
 	if p.User == "" {
 		return nil, wire.RefusedBy(wire.Required("no_user", "user"))
@@ -501,7 +510,7 @@ func (t *Terminal) SignIn(who string, r *wire.JumpDevice, audience wire.Audience
 	if h.Live() {
 		return nil, wire.RefusedBy(wire.InState("signed_in", "Jump Device", "signed in"))
 	}
-	target := jumpdevice.Target{Protocol: r.Protocol, Address: r.Address, Port: r.Port,
+	target := jumpdevice.Target{Protocol: r.Protocol, Address: r.Address, Port: r.Port, Path: r.Path,
 		User: p.User, Password: p.Password, Key: p.Key}
 	err := h.Ensure(func(out func([]byte), gone func(error)) (Session, error) {
 		return jumpdevice.Open(target, out, gone)
