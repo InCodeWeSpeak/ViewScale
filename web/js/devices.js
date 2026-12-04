@@ -26,20 +26,21 @@ const segmentPicker=view=>{
 // A page of a Segment's Devices, narrowed, searched, sorted and paged by the
 // app server. A personal Device is in no Segment, so never among them.
 const deviceCols=view=>[sortTh(view,'name','Name'),
+  'Connections',
   sortTh(view,'policy_name','Policy'),
   sortTh(view,'group_name','Group'),
-  'Connections',''];
+  ''];
 // What a Device is: its operating system, or a Jump Device and how it is
 // reached. Its line under the name is where it is, the same for either: the
 // hostname it reported, or a Jump Device's IP or hostname.
 const whereLine=n=>esc(n.protocol?n.address:n.host);
 const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
     <td><div class="row">${dot(n)}${esc(n.name)}</div><span class="sub">${whereLine(n)}</span></td>
+    <td>${connChips(n)}</td>
     <td>${n.compliant
       ?b(esc(n.policyName))
       :`<span class="b bad" title="Out of compliance: this Device is not running the Policy it was assigned.">${I.warn}${esc(n.policyName)}</span>`}</td>
     <td>${n.groupName?b(esc(n.groupName)):'<span class="m">—</span>'}</td>
-    <td>${connChips(n)}</td>
     <td class="end pin"><a class="btn p" href="${connectUrl(n.id)}" onclick="event.stopPropagation()">Connect</a></td></tr>`;
 // The yellow table: what this person reaches for now rather than for good -- a
 // Device shared with them while its host is on, whatever Segment it is in, or
