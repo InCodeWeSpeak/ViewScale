@@ -54,7 +54,7 @@ function myConnections(){
   return seg+table(['Kind','Seen From','Last Used','Status',''],slice.map(s=>`<tr>
       <td><div class="row"><i class="dot ${liveSession(s)?'ok':''}"></i>${b(esc(kindOf(s).toUpperCase()))}${youAre(s)}</div></td>
       <td><span class="mono">${esc(s.ip)}</span></td>
-      <td>${ago(s.used)}</td>
+      <td>${stamp(s.used)}</td>
       <td>${s.revoked?b('Revoked','bad'):s.expires<NOW()?b('Expired'):b('Active','ok')}</td>
       <td class="right">${liveSession(s)?btn('Revoke','d',call('revokeMine',s.id)):''}</td></tr>`).join(''))
     +dialogPager(pages);
@@ -140,8 +140,8 @@ function myApiKeys(){
   return lazyView(API_KEYS.all,got=>(got.rows.length
       ?table(['Name','Made','Last Used',''],got.rows.map(k=>`<tr>
           <td>${esc(k.name)}</td>
-          <td>${ago(k.created_at)}</td>
-          <td>${k.last_used_at?ago(k.last_used_at):'<span class="m">Never</span>'}</td>
+          <td>${stamp(k.created_at)}</td>
+          <td>${k.last_used_at?stamp(k.last_used_at):'<span class="m">Never</span>'}</td>
           <td class="right">${btn('Revoke','d',call('revokeApiKey',k.id))}</td></tr>`).join(''))
       :stateLine('empty'))
     +`<div class="row"><span class="right">${btn('Add','p','addApiKey()')}</span></div>`);

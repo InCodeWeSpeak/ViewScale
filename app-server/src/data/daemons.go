@@ -78,7 +78,6 @@ type DaemonDeviceNew struct {
 	PolicyID                            sql.NullString
 	OwnerID, SegmentID                  any
 	CreatedAt, JoinCode                 int64
-	PublicIP                            string
 }
 
 // DaemonDeviceCreate writes the Device and its daemon, named Daemon, together.
@@ -93,9 +92,9 @@ func DaemonDeviceCreate(ctx context.Context, db *sql.DB, m DaemonDeviceNew) erro
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO device_connections (id,device_id,name,protocol,hostname,os,os_version,arch,vsmachine_version,
-			public_key,installed,run_as,public_ip,created_at)
-		VALUES (?,?,'Daemon','daemon',?,?,?,?,?,?,?,?,?,?)`,
-		common.NewID("con"), m.ID, m.Hostname, m.OS, m.OSVersion, m.Arch, m.Version, m.PublicKey, m.Installed, m.RunAs, m.PublicIP, m.CreatedAt); err != nil {
+			public_key,installed,run_as,created_at)
+		VALUES (?,?,'Daemon','daemon',?,?,?,?,?,?,?,?,?)`,
+		common.NewID("con"), m.ID, m.Hostname, m.OS, m.OSVersion, m.Arch, m.Version, m.PublicKey, m.Installed, m.RunAs, m.CreatedAt); err != nil {
 		return err
 	}
 	return tx.Commit()

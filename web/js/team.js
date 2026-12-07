@@ -50,7 +50,7 @@ S.members=()=>{
       <td>${b(roleName(m.role),m.role==='owner'?'acc':'')}</td>
       <td><div class="row nowrap">${(segmentsFor(m.id).length?segmentsFor(m.id):[dash]).join('')}</div></td>
       <td>${memberState(m)}</td>
-      <td>${ago(m.lastLogin)}</td></tr>`;
+      <td>${stamp(m.lastLogin)}</td></tr>`;
   // The description says what the screen is, not what a control on it is set
   // to: a toggle narrows the rows under it and nothing above them.
   const cols=[sortTh('members','name','Member'),sortTh('members','role','Role'),'Segments','Status',
@@ -123,7 +123,7 @@ F.members=id=>{
       // A Role nobody here can change is text too.
       owner||!edits?fact('Role',esc(roleName(r))):pickRow('Role',`<select id="memRole" onchange="harvest();render()">${pickOptions(transfers?['owner',...ROLE_PICKS]:ROLE_PICKS,r,ROLE_CHOICES)}</select>`),
       FRAMED_ROLES.includes(r)?access():'',
-      fact('Last Login',ago(m.lastLogin)),
+      fact('Last Login',stamp(m.lastLogin)),
       fact('Status',memberState(m))),
     panel(later('memNewSegments','Automatically Assign New Segments'))+
     panel(SEGMENTS.map(grp=>`<label class="check">

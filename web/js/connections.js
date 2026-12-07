@@ -15,7 +15,7 @@ S.sessions=()=>{
       <td><div class="row"><i class="dot ${act(s)?'ok':''}"></i>${b(esc(kindOf(s).toUpperCase()))}${youAre(s)}</div></td>
       <td>${esc(s.who.name)}<span class="sub">${esc(s.who.email)}</span></td><td><span class="mono">${esc(s.ip)}</span></td>
       <td>${s.kind==='api_key'?esc(s.name):browserOf(s.agent)}</td>
-      <td>${ago(s.used)}</td><td>${st(s)}</td></tr>`)});
+      <td>${stamp(s.used)}</td><td>${st(s)}</td></tr>`)});
 };
 
 // A Connection's own requests, read from the trail by its Session a page at a
@@ -38,8 +38,8 @@ F.sessions=id=>{
       fact('Seen From',`<span class="mono">${esc(s.ip)}</span>`),
       fact('Browser',s.agent?browserOf(s.agent):'<span class="m">—</span>'),
       fact('User Agent',s.agent?`<span class="mono">${esc(s.agent)}</span>`:'<span class="m">—</span>'),
-      fact('Started',ago(s.created)),
-      fact('Last Used',ago(s.used))),
+      fact('Started',stamp(s.created)),
+      fact('Last Used',stamp(s.used))),
     lazyView(SESSION_AUDIT[s.id],trail=>trail.rows.length
       ?table(['When','Method','Path','Status','Operator','Device'],trail.rows.map(a=>auditRow(a,true)).join(''))+dialogPager(trailPages(trail))
       :stateLine('empty'))

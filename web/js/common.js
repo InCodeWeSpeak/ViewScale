@@ -247,7 +247,7 @@ const deviceStatus=n=>isOnline(n)?'online':'offline';
 // since it last went offline.
 const sinceOf=n=>(isOnline(n)?n.online_since:n.offline_since)||0;
 // The status as a sentence: "Online since 28 Nov 2026, 09:14".
-const statusSince=n=>`${n.status==='online'?'Online':'Offline'}${n.since?' since '+new Date(n.since*1000).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):''}`;
+const statusSince=n=>`${n.status==='online'?'Online':'Offline'}${n.since?' since '+stamp(n.since):''}`;
 // Read with resolve=true, a row carries the records its ids name, and their
 // names are shown from there.
 // A Device's connections, its daemon first: what it is reached through. A
@@ -273,7 +273,7 @@ const asDevice=n=>{
     // only a connection has a status at the app server.
     status:connections.some(c=>c.status==='online')?'online':'offline',
   agentNotes:n.agent_notes||'',
-  ip:n.public_ip||'—',
+
   localIps:(n.local_ips||'').split(',').filter(Boolean),
   compliant:!!n.compliant,
   // Who shared it, on a Device reached only through an invite; and whether
@@ -389,10 +389,14 @@ const lazyView=(entry,draw,{reading,failed}={})=>!entry||entry.loading
   :draw(entry);
 // One way to say a span of time everywhere: 5m, 3h, 2d, with no space. ago is
 // how long since, until how long left.
-const spanOf=d=>d<3600?Math.max(1,Math.floor(d/60))+'m':d<86400?Math.floor(d/3600)+'h':Math.floor(d/86400)+'d';
-const until=t=>{const d=t-NOW();return d<=0?'Expired':spanOf(d)};
-const ago=t=>{if(!t)return 'Never';const d=NOW()-t;return d<60?'Just Now':spanOf(d)+' Ago'};
 
+// Every time the app shows is one shape, in this browser's zone:
+// 12/18/25 5:00PM. None is Never.
+const stamp=t=>{
+  if(!t)return 'Never';
+  const d=new Date(t*1000),h=d.getHours();
+  return `${d.getMonth()+1}/${d.getDate()}/${String(d.getFullYear()).slice(-2)} ${h%12||12}:${String(d.getMinutes()).padStart(2,'0')}${h<12?'AM':'PM'}`;
+};
 const b=(t,c='')=>`<span class="b ${c}">${t}</span>`;
 const dot=n=>`<i class="dot ${n.status==='online'?'ok':''}"></i>`;
 

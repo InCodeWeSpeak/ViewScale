@@ -268,7 +268,7 @@ F.devices=id=>{
           :fact('Group',n.groupName?esc(n.groupName):'<span class="m">—</span>'),
         // Each connection's own status and when it was last reached: a
         // Device is as its connections are.
-        ...n.connections.map(c=>fact(esc(c.name),`${dot(c)}${esc(statusSince(c))} · Accessed ${ago(c.accessed)}`)),
+        ...n.connections.map(c=>fact(esc(c.name),`${dot(c)}${esc(statusSince(c))} · Accessed ${stamp(c.accessed)}`)),
         ...(n.protocol?[]:[fact('OS',osi(n)),
         fact('ViewScale Machine',esc(n.ver))]))
     // Under it, where it is on the network: the addresses its daemon
@@ -276,7 +276,6 @@ F.devices=id=>{
     // are added and changed from the Connect page.
     +((n.daemon||n.connections.some(c=>c.protocol!=='daemon'))?panel(...(n.daemon?[
         fact('Hostname',esc(n.host)),
-        fact('Public IP',esc(n.ip)),
         fact('Local IPs',n.localIps.length?esc(n.localIps.join(', ')):'<span class="m">—</span>')]:[]),
       ...n.connections.filter(c=>c.protocol!=='daemon').map(c=>
         fact(esc(c.name),esc(connWhere(c))))):''),

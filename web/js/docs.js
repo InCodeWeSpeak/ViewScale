@@ -61,7 +61,6 @@ const DOCS=[
   <tr><td>Mode</td><td><b>Session</b> for a temporary session, <b>Installed</b> for a permanent one.</td></tr>
   <tr><td>Account</td><td>The account the software runs as on the computer.</td></tr>
   <tr><td>OS, Hostname</td><td>The computer's operating system and name.</td></tr>
-  <tr><td>Public IP</td><td>The public address of the Device.</td></tr>
   <tr><td>Local IPs</td><td>The local addresses of the Device.</td></tr>
   <tr><td>Version</td><td>The ViewScale Machine software version.</td></tr>
 </tbody></table></div>

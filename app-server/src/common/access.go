@@ -462,7 +462,7 @@ func (c *Caller) Reachable(table string, invites bool) Expr {
 // device_connections is read twice, so its daemon row is named.
 const DeviceFrom = `(SELECT devices.*, daemon.id AS daemon_id, daemon.hostname, COALESCE(daemon.os, 'other') AS os, daemon.os_version,
 	COALESCE(daemon.arch, '') AS arch, daemon.desktop, daemon.vsmachine_version, daemon.public_key, COALESCE(daemon.installed, 0) AS installed,
-	COALESCE(daemon.run_as, 'user') AS run_as, daemon.public_ip, daemon.local_ips,
+	COALESCE(daemon.run_as, 'user') AS run_as, daemon.local_ips,
 	COALESCE((SELECT MIN(COALESCE(device_connections.policy_hash = policies.hash, 0)) FROM device_connections
 		WHERE device_connections.device_id = devices.id), 0) AS compliant,
 	COALESCE(daemon.installed = 0, 0) AS session,
@@ -478,7 +478,7 @@ const DeviceFrom = `(SELECT devices.*, daemon.id AS daemon_id, daemon.hostname, 
 // DeviceCols are a Device's columns as its routes answer them. connections
 // is a JSON array, the daemon first and the rest as they were added
 // (Arrays reads it).
-const DeviceCols = "id,name,connections,hostname,os,os_version,arch,desktop,vsmachine_version,public_key,installed,run_as,policy_id,compliant,owner_id,segment_id,group_id,person_notes,agent_notes,public_ip,local_ips,created_at"
+const DeviceCols = "id,name,connections,hostname,os,os_version,arch,desktop,vsmachine_version,public_key,installed,run_as,policy_id,compliant,owner_id,segment_id,group_id,person_notes,agent_notes,local_ips,created_at"
 
 // NamedCols are a Group's or a Segment's columns.
 const NamedCols = "id,name,description,created_at,updated_at"

@@ -1119,7 +1119,6 @@ func (d *daemon) waitLonger(channel string, wait time.Duration) {
 // Connect is a daemon's connection, signed, as the app server checked it.
 type Connect struct {
 	DeviceID string
-	IP       string
 	// Facts are what the computer says it is, which ride the upgrade.
 	Facts map[string]any
 }
@@ -1173,9 +1172,9 @@ func (h *Hub) ConnectDaemon(w http.ResponseWriter, r *http.Request, c Connect) e
 	res, err := h.db.ExecContext(ctx, `UPDATE device_connections SET installed=COALESCE(?,installed),run_as=COALESCE(?,run_as),
 		vsmachine_version=COALESCE(?,vsmachine_version),os_version=COALESCE(?,os_version),
 		hostname=COALESCE(?,hostname),os=COALESCE(?,os),arch=COALESCE(?,arch),desktop=COALESCE(?,desktop),
-		online_since=?,public_ip=COALESCE(?,public_ip),local_ips=COALESCE(?,local_ips) WHERE device_id=? AND protocol='daemon'`,
+		online_since=?,local_ips=COALESCE(?,local_ips) WHERE device_id=? AND protocol='daemon'`,
 		installed, runAs, devicesCut(str(p["version"]), 40), devicesCut(str(p["os_version"]), 120), devicesCut(str(p["hostname"]), 120), orNil(osName),
-		devicesCut(str(p["arch"]), 40), desktop, time.Now().Unix(), orNil(c.IP), devicesCut(strings.Join(locals, ","), 400), c.DeviceID)
+		devicesCut(str(p["arch"]), 40), desktop, time.Now().Unix(), devicesCut(strings.Join(locals, ","), 400), c.DeviceID)
 	if err != nil {
 		return err
 	}

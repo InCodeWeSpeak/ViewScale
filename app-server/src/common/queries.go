@@ -338,7 +338,7 @@ var searched = map[string]bool{}
 var searchedResolved = map[string]bool{"policy_name": true, "group_name": true, "segment_name": true}
 
 func init() {
-	for _, c := range strings.Fields("name description hostname email owner_name owner_email actor_email actor_name device_name path label code public_ip ip os user_agent subject requester") {
+	for _, c := range strings.Fields("name description hostname email owner_name owner_email actor_email actor_name device_name path label code ip os user_agent subject requester") {
 		searched[c] = true
 	}
 }

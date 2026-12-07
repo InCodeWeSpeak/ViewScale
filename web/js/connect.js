@@ -677,7 +677,6 @@ function detailsBody(n,pol){
     ${fact('Status',esc(statusSince(n)))}
     ${fact('OS',osi(n))}
     ${fact('Hostname',esc(n.host||'—'))}
-    ${fact('Public IP',esc(n.ip))}
     ${fact('Local IPs',n.localIps.length?esc(n.localIps.join(', ')):'<span class="m">—</span>')}
     ${fact('Account',acct(n))}
     ${fact('Mode',mode(n))}
@@ -913,7 +912,7 @@ function chatToEnd(){
   if(list)list.scrollTop=list.scrollHeight;
 }
 
-const chatWhen=at=>new Date(at*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+const chatWhen=at=>stamp(at);
 function chatWho(m,deviceName){
   if(m.side==='device')return m.who||deviceName;
   return m.who||(m.side==='agent'?'An agent':'Somebody');

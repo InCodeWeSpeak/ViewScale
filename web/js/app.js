@@ -469,8 +469,7 @@ const ME=()=>ME_USER?ME_USER.id:'';
 // Which Session this browser is on. readMe answers it once; the Connections
 // lists compare against it rather than carrying a flag on every row.
 const MY_SESSION=()=>ME_USER?ME_USER.session_id||'':'';
-const friendly=t=>t?new Date(t*1000).toLocaleString(undefined,
-  {dateStyle:'medium',timeStyle:'short'}):'—';
+const friendly=t=>t?stamp(t):'—';
 // The list holds one page; a Device opened on its own is kept beside it.
 const N=id=>devices.find(n=>n.id===id)||DEVICE_ONE[id]||undefined;
 const U=id=>users[id]||{name:'System',email:''};

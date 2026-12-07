@@ -187,7 +187,7 @@ func (d *Daemon) join(w http.ResponseWriter, r *http.Request) error {
 	if err := data.DaemonDeviceCreate(ctx, d.DB, data.DaemonDeviceNew{
 		ID: id, Name: name, Hostname: hostname, OS: os, OSVersion: osVersion, Arch: arch, Version: version, PublicKey: publicKey,
 		Installed: installed, RunAs: runAs, PolicyID: j.Policy, OwnerID: owner, SegmentID: segment,
-		CreatedAt: common.Now(), PublicIP: c.IP, JoinCode: code,
+		CreatedAt: common.Now(), JoinCode: code,
 	}); err != nil {
 		return err
 	}
@@ -251,7 +251,7 @@ func (d *Daemon) socket(w http.ResponseWriter, r *http.Request) error {
 	if d.ServerPublicKey != "" {
 		w.Header().Set("X-ViewScale-Server-Public-Key", d.ServerPublicKey)
 	}
-	return d.Hub.ConnectDaemon(w, r, common.Connect{DeviceID: m.ID, IP: common.From(ctx).IP, Facts: facts})
+	return d.Hub.ConnectDaemon(w, r, common.Connect{DeviceID: m.ID, Facts: facts})
 }
 
 // signedBy is whether the Device's enrolled key signed message.
