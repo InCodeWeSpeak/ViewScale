@@ -83,8 +83,9 @@ func DevicePersonalCount(ctx context.Context, db *sql.DB, userID string) (int64,
 }
 
 // ConnectOpened writes a client's channel opening in one transaction: its
-// trail row, and last_accessed_at when connected.
-func ConnectOpened(ctx context.Context, db *sql.DB, call *common.Call, row common.TrailRow, connected bool) error {
+// trail row, and the last_accessed_at of the connection it opened on, when it
+// opened one. An empty connection is no channel.
+func ConnectOpened(ctx context.Context, db *sql.DB, call *common.Call, row common.TrailRow, connection string) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -93,12 +94,19 @@ func ConnectOpened(ctx context.Context, db *sql.DB, call *common.Call, row commo
 	if err := common.WriteTrail(ctx, tx, call, row); err != nil {
 		return err
 	}
-	if connected {
-		if _, err := tx.ExecContext(ctx, "UPDATE devices SET last_accessed_at=? WHERE id=?", common.Now(), row.DeviceID); err != nil {
-			return err
-		}
+	if err := accessed(ctx, tx, connection, common.Now()); err != nil {
+		return err
 	}
 	return tx.Commit()
+}
+
+// accessed sets last_accessed_at on connection, if there is one.
+func accessed(ctx context.Context, tx *sql.Tx, connection string, at int64) error {
+	if connection == "" {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, "UPDATE device_connections SET last_accessed_at=? WHERE id=?", at, connection)
+	return err
 }
 
 func connectInstruction(ctx context.Context, db *sql.DB, table, id string) (any, error) {
@@ -153,9 +161,9 @@ type ConnectHold struct {
 }
 
 // ConnectAgentOpened writes an agent's opening in one transaction: its trail
-// row, last_accessed_at when connected, and the hold when there is one, with
+// row, the last_accessed_at of the connection it opened on, and the hold when there is one, with
 // the time of those writes as the answer.
-func ConnectAgentOpened(ctx context.Context, db *sql.DB, call *common.Call, row common.TrailRow, connected bool, hold *ConnectHold) (int64, error) {
+func ConnectAgentOpened(ctx context.Context, db *sql.DB, call *common.Call, row common.TrailRow, connection string, hold *ConnectHold) (int64, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -165,10 +173,8 @@ func ConnectAgentOpened(ctx context.Context, db *sql.DB, call *common.Call, row 
 		return 0, err
 	}
 	now := common.Now()
-	if connected {
-		if _, err := tx.ExecContext(ctx, "UPDATE devices SET last_accessed_at=? WHERE id=?", now, row.DeviceID); err != nil {
-			return 0, err
-		}
+	if err := accessed(ctx, tx, connection, now); err != nil {
+		return 0, err
 	}
 	if hold != nil {
 		if _, err := tx.ExecContext(ctx, "UPDATE mcp_sessions SET held_device_id=?,held_connection_id=?,held_channel_id=?,last_used_at=? WHERE id=?",

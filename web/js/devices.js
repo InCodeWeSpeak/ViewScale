@@ -266,9 +266,9 @@ F.devices=id=>{
           :fact('Segment',n.segmentName?esc(n.segmentName):'<span class="m">—</span>'),
         can.edit()?pickRow('Group',groupPicker(n,group))
           :fact('Group',n.groupName?esc(n.groupName):'<span class="m">—</span>'),
-        // Each connection's own status: a Device is as its connections are.
-        ...n.connections.map(c=>fact(esc(c.name),`${dot(c)}${esc(statusSince(c))}`)),
-        fact('Last Accessed',ago(n.accessed)),
+        // Each connection's own status and when it was last reached: a
+        // Device is as its connections are.
+        ...n.connections.map(c=>fact(esc(c.name),`${dot(c)}${esc(statusSince(c))} · Accessed ${ago(c.accessed)}`)),
         ...(n.protocol?[]:[fact('OS',osi(n)),
         fact('ViewScale Machine',esc(n.ver))]))
     // Under it, where it is on the network: the addresses its daemon

@@ -254,7 +254,7 @@ const statusSince=n=>`${n.status==='online'?'Online':'Offline'}${n.since?' since
 // Device with no daemon is a Jump Device, and reads as its first connection
 // wherever one connection stands for it.
 const asConnection=c=>({id:c.id,name:c.name,protocol:c.protocol,address:c.address||'',port:c.port||'',path:c.path||'',
-  jumpServer:c.jump_server_id||'',status:deviceStatus(c),since:sinceOf(c)});
+  jumpServer:c.jump_server_id||'',status:deviceStatus(c),since:sinceOf(c),accessed:c.last_accessed_at||0});
 const asDevice=n=>{
   const connections=(n.connections||[]).map(asConnection);
   const daemon=connections.find(c=>c.protocol==='daemon')||null;
@@ -273,7 +273,7 @@ const asDevice=n=>{
     // only a connection has a status at the app server.
     status:connections.some(c=>c.status==='online')?'online':'offline',
   agentNotes:n.agent_notes||'',
-  accessed:n.last_accessed_at||0,ip:n.public_ip||'—',
+  ip:n.public_ip||'—',
   localIps:(n.local_ips||'').split(',').filter(Boolean),
   compliant:!!n.compliant,
   // Who shared it, on a Device reached only through an invite; and whether

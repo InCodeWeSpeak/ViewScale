@@ -556,10 +556,10 @@ func connectionOnline(conn map[string]any) bool {
 // connection is refused. The opening, or its refusal, is written either way.
 func (c *Connect) open(w http.ResponseWriter, r *http.Request, m *common.Row, err error, client, viewerKey string, who func(*common.Open)) error {
 	ctx := r.Context()
-	var on, jumpDevice string
+	var on, jumpDevice, picked string
 	if err == nil {
 		var online bool
-		on, jumpDevice, _, online, err = carrier(m, r.URL.Query().Get("connection"))
+		on, jumpDevice, picked, online, err = carrier(m, r.URL.Query().Get("connection"))
 		if err == nil && !online {
 			err = common.ErrOffline
 		}
@@ -569,7 +569,7 @@ func (c *Connect) open(w http.ResponseWriter, r *http.Request, m *common.Row, er
 		id, _ = m.String("id")
 	}
 	if err != nil {
-		c.written(ctx, id, client, statusOf(err))
+		c.written(ctx, id, "", client, statusOf(err))
 		return err
 	}
 
@@ -584,9 +584,9 @@ func (c *Connect) open(w http.ResponseWriter, r *http.Request, m *common.Row, er
 	// on: the Device carrying it opens one, and holds it to this Device's
 	// Policy.
 	open.JumpDevice = jumpDevice
-	err = c.Hub.ViewerOn(on, w, r, open, func() { c.written(ctx, id, client, http.StatusSwitchingProtocols) })
+	err = c.Hub.ViewerOn(on, w, r, open, func() { c.written(ctx, id, picked, client, http.StatusSwitchingProtocols) })
 	if err != nil {
-		c.written(ctx, id, client, statusOf(err))
+		c.written(ctx, id, "", client, statusOf(err))
 	}
 	return err
 }
@@ -599,15 +599,18 @@ func statusOf(err error) int {
 }
 
 // written is the opening's one write: its row, the same shape for every kind
-// of client, and last_accessed_at when a channel opened. A client's socket
+// of client, and last_accessed_at on the connection a channel opened on. A client's socket
 // has already been handed over by then, so a failure is dropped, never put in
 // place of the answer.
-func (c *Connect) written(ctx context.Context, deviceID, client string, status int) {
+func (c *Connect) written(ctx context.Context, deviceID, connection, client string, status int) {
 	ctx = context.WithoutCancel(ctx)
 	call := common.From(ctx)
 	payload := `{"client":"` + client + `"}`
 	row := common.TrailRow{DeviceID: deviceID, Method: "GET", Path: call.Path, Status: status, Payload: &payload}
-	if data.ConnectOpened(ctx, c.DB, call, row, status == http.StatusSwitchingProtocols && deviceID != "") == nil {
+	if status != http.StatusSwitchingProtocols || deviceID == "" {
+		connection = ""
+	}
+	if data.ConnectOpened(ctx, c.DB, call, row, connection) == nil {
 		_ = common.SweepTrail(ctx, c.DB)
 	}
 }
@@ -824,8 +827,8 @@ func (c *Connect) opened(ctx context.Context, caller *common.Caller, w *Window, 
 	return m, nil
 }
 
-// writtenAgent is the opening's one write: its row, last_accessed_at when a
-// channel opened, and the hold, together. An agent naming no Device it
+// writtenAgent is the opening's one write: its row, last_accessed_at on the
+// connection a channel opened on, and the hold, together. An agent naming no Device it
 // reaches leaves no row, since all it sent was its own words.
 func (c *Connect) writtenAgent(ctx context.Context, caller *common.Caller, w *Window, h *hold) error {
 	if h.deviceID == "" {
@@ -843,7 +846,11 @@ func (c *Connect) writtenAgent(ctx context.Context, caller *common.Caller, w *Wi
 		}
 		agreed = &data.ConnectHold{WindowID: w.ID, SessionID: caller.Session.ID, DeviceID: h.deviceID, Connection: h.connection, Channel: channel}
 	}
-	now, err := data.ConnectAgentOpened(ctx, c.DB, common.From(ctx), row, h.status == http.StatusSwitchingProtocols, agreed)
+	connection := ""
+	if h.status == http.StatusSwitchingProtocols {
+		connection = h.connection
+	}
+	now, err := data.ConnectAgentOpened(ctx, c.DB, common.From(ctx), row, connection, agreed)
 	if err != nil {
 		return err
 	}

@@ -469,7 +469,7 @@ const DeviceFrom = `(SELECT devices.*, daemon.id AS daemon_id, daemon.hostname, 
 	COALESCE(daemon.installed = 1 AND COALESCE(policies.jump_server, 'off') <> 'off', 0) AS jump_server,
 	(SELECT json_group_array(json_object('id', ordered.id, 'name', ordered.name, 'protocol', ordered.protocol,
 		'address', ordered.address, 'port', ordered.port, 'path', ordered.path, 'jump_server_id', ordered.jump_server_id,
-		'online_since', ordered.online_since, 'offline_since', ordered.offline_since))
+		'online_since', ordered.online_since, 'offline_since', ordered.offline_since, 'last_accessed_at', ordered.last_accessed_at))
 		FROM (SELECT device_connections.* FROM device_connections WHERE device_connections.device_id = devices.id
 			ORDER BY device_connections.protocol <> 'daemon', device_connections.created_at, device_connections.id) AS ordered) AS connections
 	FROM devices LEFT JOIN device_connections AS daemon ON daemon.device_id = devices.id AND daemon.protocol = 'daemon'
@@ -478,7 +478,7 @@ const DeviceFrom = `(SELECT devices.*, daemon.id AS daemon_id, daemon.hostname, 
 // DeviceCols are a Device's columns as its routes answer them. connections
 // is a JSON array, the daemon first and the rest as they were added
 // (Arrays reads it).
-const DeviceCols = "id,name,connections,hostname,os,os_version,arch,desktop,vsmachine_version,public_key,installed,run_as,policy_id,compliant,owner_id,segment_id,group_id,person_notes,agent_notes,public_ip,local_ips,last_accessed_at,created_at"
+const DeviceCols = "id,name,connections,hostname,os,os_version,arch,desktop,vsmachine_version,public_key,installed,run_as,policy_id,compliant,owner_id,segment_id,group_id,person_notes,agent_notes,public_ip,local_ips,created_at"
 
 // NamedCols are a Group's or a Segment's columns.
 const NamedCols = "id,name,description,created_at,updated_at"

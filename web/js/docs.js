@@ -57,7 +57,7 @@ const DOCS=[
 <p>The <b>Details</b> tab also shows what the Device reports about itself. Most of it is updated each time the Device connects.</p>
 <div class="tw"><table><thead><tr><th>Field</th><th>What It Shows</th></tr></thead><tbody>
   <tr><td>Connections</td><td>What reaches the Device, each with its own dot: online, and since when, on the Device's <b>Details</b>. A Device has no status of its own, since its SSH can answer while its Web does not. A daemon goes <b>Offline</b> as soon as its connection drops, or after three minutes without a word; an HTTP, HTTPS, SSH or RDP connection when its port stops answering the check its Jump Server makes every minute. Nothing is written while nothing changes. The Devices pages read it again every 30 seconds.</td></tr>
-  <tr><td>Last Accessed</td><td>The last time anyone connected to the Device, including agents and API keys.</td></tr>
+  <tr><td>Accessed</td><td>Beside each connection's status: the last time anyone connected through that connection, including agents and API keys.</td></tr>
   <tr><td>Mode</td><td><b>Session</b> for a temporary session, <b>Installed</b> for a permanent one.</td></tr>
   <tr><td>Account</td><td>The account the software runs as on the computer.</td></tr>
   <tr><td>OS, Hostname</td><td>The computer's operating system and name.</td></tr>
