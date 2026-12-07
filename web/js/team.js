@@ -90,12 +90,17 @@ F.members=id=>{
   const security=can.admin()&&!adding;
   const setsPassword=security&&passwordSettable(m);
   const at=Math.min(TAB,security?3:2);
+  // The Owner's role and membership are not changed, but what they were given
+  // they change themselves.
+  const edits=can.admin()&&(!owner||self);
   if(at===2&&!adding)memberDevices(id);
   // The box above a list, in a panel of its own: whether what is made later is given too.
   const later=(field,label)=>`<label class="check"><input type="checkbox" id="${field}"
       ${drafted(field,m.newSegments)?'checked':''}><span>${label}</span></label>`;
   // Access is one line: from, then until, either one left empty for no limit.
-  const access=()=>`<div class="pick"><span>Access</span><span class="range">
+  // Read only, it is text, as every other fact in the dialog is, rather
+  // than two greyed fields.
+  const access=()=>!edits?fact('Access',m.from||m.until?`${m.from?friendly(m.from):'—'} – ${m.until?friendly(m.until):'—'}`:'—'):`<div class="pick"><span>Access</span><span class="range">
       <input id="memFrom" type="datetime-local" aria-label="From" value="${esc(drafted('memFrom',localTime(m.from)))}">
       <span class="m">–</span>
       <input id="memUntil" type="datetime-local" aria-label="Until" value="${esc(drafted('memUntil',localTime(m.until)))}"></span></div>`;
@@ -115,7 +120,8 @@ F.members=id=>{
       security?pickRow('Last Name',`<input id="memLastName" value="${esc(drafted('memLastName',m.lastName))}">`):fact('Last Name',esc(m.lastName||'—')),
       // Choosing a role redraws the dialog: the time frame and the second tab
       // follow it.
-      pickRow('Role',`<select id="memRole" ${owner?'disabled':''} onchange="harvest();render()">${pickOptions(owner?['owner']:transfers?['owner',...ROLE_PICKS]:ROLE_PICKS,r,ROLE_CHOICES)}</select>`),
+      // A Role nobody here can change is text too.
+      owner||!edits?fact('Role',esc(roleName(r))):pickRow('Role',`<select id="memRole" onchange="harvest();render()">${pickOptions(transfers?['owner',...ROLE_PICKS]:ROLE_PICKS,r,ROLE_CHOICES)}</select>`),
       FRAMED_ROLES.includes(r)?access():'',
       fact('Last Login',ago(m.lastLogin)),
       fact('Status',memberState(m))),
@@ -128,9 +134,6 @@ F.members=id=>{
     devicesTab(m),
     security?securityTab(m):''
   ][at];
-  // The Owner's role and membership are not changed, but what they were given
-  // they change themselves.
-  const edits=can.admin()&&(!owner||self);
   if(adding)return modal({title:'Add Member',tabs:['Details','Segments','Devices'],body,
     save:'Add',onsave:'addMember()',close:'closeNewMember()'});
   return modal({title:esc(m.name),tabs:['Details','Segments','Devices',...(security?['Sign-in']:[])],
