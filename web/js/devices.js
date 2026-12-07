@@ -204,7 +204,7 @@ F.devices=id=>{
     // A Jump Device is a power user's to add, from a link under the code.
     if(can.power()&&ADD_TYPE==='jump_device')return jumpDeviceAdd();
     // The link sits in the footer, apart from the code it is not about.
-    const more=can.power()?`<a class="link" href="#" onclick="event.preventDefault();addType('jump_device')">Or add an HTTP, HTTPS, SSH or RDP device via a Jump Server</a>`:'';
+    const more=can.power()?`<a class="link" href="#" onclick="event.preventDefault();addType('jump_device')">Or add a Web, SSH or RDP device via a Jump Server</a>`:'';
     const title=inSegment?`Add Device — ${esc(inSegment.name)}`:'Add Device';
     if(!LOADED.has('policies'))
       return modal({title,save:null,size:'medium',danger:more,body:pickRow('Policy',readingPick('Policy'))});

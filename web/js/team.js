@@ -16,8 +16,7 @@ const memberState=m=>m.disabled?b('Disabled','bad')
   :b('Active','ok');
 
 // The time frame is kept in UTC and typed and shown in this browser's own
-// zone, which the field names.
-const ZONE=(()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC'}catch(e){return 'UTC'}})();
+// zone.
 // Unix seconds as a datetime-local field holds them, in this zone; none is
 // empty.
 function localTime(t){
@@ -95,16 +94,18 @@ F.members=id=>{
   // The box above a list, in a panel of its own: whether what is made later is given too.
   const later=(field,label)=>`<label class="check"><input type="checkbox" id="${field}"
       ${drafted(field,m.newSegments)?'checked':''}><span>${label}</span></label>`;
-  const when=(label,field,t)=>pickRow(`${label} (${esc(ZONE)})`,
-    `<input id="${field}" type="datetime-local" value="${esc(drafted(field,localTime(t)))}">`);
+  // Access is one line: from, then until, either one left empty for no limit.
+  const access=()=>`<div class="pick"><span>Access</span><span class="range">
+      <input id="memFrom" type="datetime-local" aria-label="From" value="${esc(drafted('memFrom',localTime(m.from)))}">
+      <span class="m">–</span>
+      <input id="memUntil" type="datetime-local" aria-label="Until" value="${esc(drafted('memUntil',localTime(m.until)))}"></span></div>`;
   const body=[
     adding?panel(
       pickRow('Email',`<input id="memEmail" type="email" value="${esc(drafted('memEmail',m.email))}">`),
       pickRow('First Name',`<input id="memFirstName" value="${esc(drafted('memFirstName',m.firstName))}">`),
       pickRow('Last Name',`<input id="memLastName" value="${esc(drafted('memLastName',m.lastName))}">`),
       pickRow('Role',`<select id="memRole" onchange="harvest();render()">${pickOptions(ROLE_PICKS,r,ROLE_CHOICES)}</select>`),
-      FRAMED_ROLES.includes(r)?when('From','memFrom',m.from):'',
-      FRAMED_ROLES.includes(r)?when('Until','memUntil',m.until):'',
+      FRAMED_ROLES.includes(r)?access():'',
       // Through single sign-on the provider holds the password.
       signsInBy('password')?pickRow('Password',`<input id="memPassword" class="mono" autocomplete="new-password" spellcheck="false" value="${esc(drafted('memPassword',m.password))}">`):''):
     panel(
@@ -115,8 +116,7 @@ F.members=id=>{
       // Choosing a role redraws the dialog: the time frame and the second tab
       // follow it.
       pickRow('Role',`<select id="memRole" ${owner?'disabled':''} onchange="harvest();render()">${pickOptions(owner?['owner']:transfers?['owner',...ROLE_PICKS]:ROLE_PICKS,r,ROLE_CHOICES)}</select>`),
-      FRAMED_ROLES.includes(r)?when('From','memFrom',m.from):'',
-      FRAMED_ROLES.includes(r)?when('Until','memUntil',m.until):'',
+      FRAMED_ROLES.includes(r)?access():'',
       fact('Last Login',ago(m.lastLogin)),
       fact('Status',memberState(m))),
     panel(later('memNewSegments','Automatically Assign New Segments'))+

@@ -278,6 +278,9 @@ td .code .copy,.rows>.r .code .copy{position:static}
 .pick .row{justify-content:flex-end;gap:var(--s2)}
 .pick .row select{min-width:9rem}
 .pick .row input{width:7rem;min-width:0}
+/* A range, from and until, on the one line where it fits. */
+.pick .range{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--s2)}
+.pick .range input{width:13rem;min-width:0}
 
 .rows>.block{display:flex;flex-direction:column;gap:var(--s2);align-items:stretch}
 /* Two lines to start. One line reads as a field for a single answer, and
@@ -661,7 +664,7 @@ body{touch-action:manipulation}
    more room than the corner the box keeps clear for the icon. The command is
    one line, as it is pasted, and scrolls sideways where it is longer. */
 .code.cmd{display:flex;align-items:center;gap:var(--s2);padding-right:var(--s3)}
-.code.cmd>span{flex:1;min-width:0;white-space:nowrap;overflow-x:auto;overflow-wrap:normal;scrollbar-width:thin}
+.code.cmd>span{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere}
 .code.cmd .copy{position:static;flex:none}
 
 
