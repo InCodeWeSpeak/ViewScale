@@ -29,9 +29,11 @@
         <button type="button" class="on" aria-pressed="true" data-os="windows">Windows</button>
         <button type="button" aria-pressed="false" data-os="linux">Linux</button>
       </div>
+      <!-- How the script is run: PowerShell on Windows; on Linux as the person
+           signed in, or as root through sudo. -->
+      <div class="stack" id="runAs" role="radiogroup" aria-label="Run as"></div>
       <div class="code cmd" id="command"><span id="commandLine"></span><button
         class="btn copy" type="button" id="copyCommand">Copy</button></div>
-      <p class="hint centre" id="commandWhere"></p>
     </div>
   </div>
 </div>
@@ -61,13 +63,21 @@ async function checkCode(c){
   refresh();
 }
 
-// One line for every code, run as anybody: on Linux the script asks for root
-// itself when a permanent code needs it, sudo or su as the computer has them.
-// Windows asks for an administrator itself.
+// Each OS's ways to run it. On Linux the script still asks for root itself
+// when a permanent code needs it, sudo or su as the computer has them; Run as
+// root starts it under sudo. Windows asks for an administrator itself.
+const WAYS={windows:[['ps','Run in PowerShell']],linux:[['user','Run as user'],['root','Run as root']]};
+const WAY={windows:'ps',linux:'user'};
+const runAs=document.getElementById('runAs');
+function drawWays(){
+  runAs.innerHTML=WAYS[JOIN_OS].map(([v,label])=>`<label class="check"><input type="radio" name="runAs"
+    value="${v}" ${WAY[JOIN_OS]===v?'checked':''}><span>${label}</span></label>`).join('');
+}
+runAs.addEventListener('change',e=>{WAY[JOIN_OS]=e.target.value;refresh()});
 function scriptFor(c){
   return JOIN_OS==='windows'
     ?`curl.exe -fsSLk ${location.origin}/api/daemon/downloads/join.ps1?code=${c} | Out-String | iex`
-    :`curl -fsSLk ${location.origin}/api/daemon/downloads/join.sh?code=${c} | sh`;
+    :`curl -fsSLk ${location.origin}/api/daemon/downloads/join.sh?code=${c} | ${WAY.linux==='root'?'sudo sh':'sh'}`;
 }
 
 function refresh(){
@@ -82,9 +92,8 @@ function refresh(){
   hint.textContent=!whole?'Enter the join code above.':SAID===null?'Checking…':SAID;
   hint.hidden=!next.hidden;
   if(next.hidden)return;
+  drawWays();
   commandLine.textContent=scriptFor(c);
-  // Where it is pasted: the curl.exe line is PowerShell's, not cmd's.
-  document.getElementById('commandWhere').textContent=JOIN_OS==='windows'?'Run in PowerShell.':'Run in a terminal.';
 }
 // Typed as digits; the dashes go in after every third one, up to the nine of
 // a permanent code.
