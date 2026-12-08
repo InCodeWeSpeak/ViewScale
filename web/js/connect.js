@@ -585,7 +585,7 @@ function installModal(a){
   return `<dialog class="ask" oncancel="event.preventDefault();installClose()">
     <form onsubmit="event.preventDefault();installGo()">
     <div class="mhead"><h2>Install</h2>${closeX('installClose()')}</div>
-    <div class="mbody">${!ready?'<div class="row m">Loading… <span class="spin"></span></div>':''}
+    <div class="mbody">${!ready?'<div class="wait">Loading…</div>':''}
       ${ready&&a.personal?`<label class="check"><input type="checkbox" id="installPersonal" ${a.personalOn?'checked':''} ${a.busy?'disabled':''}
           onchange="installSet('personalOn',this.checked)"><span>Personal</span></label>`:''}
       ${ready&&!a.personalOn?field('Segment',`<select id="installSegment" onchange="installSet('segment',this.value)" ${a.busy?'disabled':''}>${
@@ -749,7 +749,7 @@ function page(n){
   const slot=sessioned&&!termOff&&online&&!wall;
   const screen=wall
     ?`<div class="accempty">${ackWall(...wall)}</div>`
-    :!online?`<div class="accempty"><div class="empty"><b><span class="spin"></span> <span id="retryin">${retryWords()}</span></b></div></div>`
+    :!online?`<div class="accempty"><div class="wait" id="retryin">${retryWords()}</div></div>`
     :termOff?`<div class="accempty">${offLink(pol,'does not allow the Shell.')}</div>`
     :sessioned?'':consolePanel(n,pol);
   const modes=modesOf(n,pol);
@@ -800,7 +800,7 @@ function render(){
   panelScroll(app,true);
 
   const n=DEVICE;
-  if(!BOOTED)app.innerHTML=`<div class="acc"><header class="acctop"><span class="spin"></span></header></div>`;
+  if(!BOOTED)app.innerHTML=`<div class="acc"><div class="accempty"><div class="wait"></div></div></div>`;
   else if(FAULT||!n)app.innerHTML=`<div class="acc"><div class="accempty"><div class="empty">
       <b>${FAULT?esc(FAULT):'No Such Device'}</b>
       ${GUEST||GUEST_TOKEN?'':`<a class="btn" href="${consoleAt('devices')}" onclick="backToList(event)">Back to Devices</a>`}</div></div></div>`;
@@ -1301,8 +1301,8 @@ function filesBody(n){
   return `<input id="filepath" class="filepath mono" value="${esc(FILES_TYPED??FILES_AT)}" placeholder="This computer"
       aria-label="Path" autocomplete="off" spellcheck="false" oninput="FILES_TYPED=this.value"
       onkeydown="if(event.key==='Enter'){event.preventDefault();filesGo(this.value.trim())}">
-    <div class="filelist">${up}${FILES_WAITING?`<div class="fileempty m">Waiting for approval…</div>`
-      :FILES_BUSY?`<div class="fileempty"><span class="spin"></span></div>`
+    <div class="filelist">${up}${FILES_WAITING?`<div class="wait">Waiting for approval…</div>`
+      :FILES_BUSY?`<div class="wait"></div>`
       :rows||`<div class="fileempty m">Empty</div>`}</div>
     ${!moving?'':moving.way==='zip'?`<div class="field"><label><span class="spin"></span> Zipping…</label>
       <span class="hint">${esc(moving.name)}</span></div>`

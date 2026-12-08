@@ -208,9 +208,6 @@ td .code .copy,.rows>.r .code .copy{position:static}
 .empty{border:1px dashed var(--line2);border-radius:var(--r);
   padding:40px var(--s5);text-align:center;color:var(--fg2)}
 .empty b{display:block;color:var(--fg);margin-bottom:var(--s1)}
-/* What a dialog is waiting on, in the same dashed box as an empty list. */
-.waitbox{display:flex;align-items:center;justify-content:center;gap:var(--s2);
-  padding:var(--s3);border:1px dashed var(--line2);border-radius:var(--r);color:var(--fg2)}
 /* A Device joined: the one thing left to say, and Connect under it. */
 .joinedbox{display:flex;flex-direction:column;align-items:center;gap:var(--s2);text-align:center;
   padding:var(--s5);border:1px solid var(--line);border-radius:var(--r);background:var(--band)}
@@ -469,9 +466,19 @@ dialog>form{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
 @keyframes sp{to{transform:rotate(360deg)}}
 @keyframes sl{to{transform:translateX(400%)}}
 
-.spin{width:1em;height:1em;border:2px solid currentColor;
-  border-right-color:transparent;border-radius:50%;
-  display:inline-block;flex:none;animation:sp .6s linear infinite}
+/* Anything being waited on looks as the Connect page's screen does while it
+   connects: a ring on a muted track, centred, the state under it and nothing
+   round it. .spin is the same ring at the size of the text, for inside a
+   button or a label. */
+.spin{width:1em;height:1em;border:2px solid var(--line2);border-top-color:currentColor;border-radius:50%;
+  display:inline-block;flex:none;vertical-align:-.15em}
+.wait{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--s3);
+  padding:var(--s4);color:var(--fg2);font-size:var(--fs3);text-align:center}
+.wait::before,.screennote.connecting::before{content:"";width:22px;height:22px;flex:none;border-radius:50%;
+  border:2px solid var(--line2);border-top-color:var(--fg2)}
+@media(prefers-reduced-motion:no-preference){
+  .spin,.wait::before,.screennote.connecting::before{animation:sp 1s linear infinite}
+}
 /* A busy button keeps the width its label had, so the row around it does not
    jump. The spinner that replaces the label has to be centred in that width --
    left by default, which read as the spinner belonging to whatever was

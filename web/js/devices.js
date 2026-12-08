@@ -216,7 +216,7 @@ F.devices=id=>{
       ADD_POLICY=(offered.find(p=>p.id===last)||offered[0]).id;
     }
     const policy=pickRow('Policy',`<select id="adPolicy" onchange="addPolicy(this.value)">${pickOptions(offered,ADD_POLICY)}</select>`);
-    const waitbox=words=>`<div class="waitbox"><span class="spin"></span>${words}</div>`;
+    const waitbox=words=>`<div class="wait">${words}</div>`;
     if(!code){
       if(!CODE_ASKED){CODE_ASKED=true;newCode()}
       return modal({title,save:null,size:'medium',danger:more,
