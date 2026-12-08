@@ -13,8 +13,9 @@ import (
 )
 
 var (
-	scrSendInput = platform.User32.NewProc("SendInput")
-	scrVkKeyScan = platform.User32.NewProc("VkKeyScanW")
+	scrSendInput     = platform.User32.NewProc("SendInput")
+	scrVkKeyScan     = platform.User32.NewProc("VkKeyScanW")
+	scrMapVirtualKey = platform.User32.NewProc("MapVirtualKeyW")
 	// Loaded lazily and by name: sas.dll is present on Windows desktops but this
 	// binary is built for devices that may not have it.
 	scrSendSAS = windows.NewLazySystemDLL("sas.dll").NewProc("SendSAS")
@@ -172,14 +173,47 @@ func press(vk uint16, up bool) rawInput {
 	if up {
 		flags |= keyUp
 	}
-	return keyEvent(vk, 0, flags)
+	return keyEvent(vk, scanOf(vk), flags)
 }
 
-// typed goes in as characters rather than keys.
+// scanOf is the scan code of a virtual key in this keyboard's layout. A key
+// sent with none reaches a page with no KeyboardEvent.code, which a KVM
+// console in a browser reads instead of the character.
+func scanOf(vk uint16) uint16 {
+	scan, _, _ := scrMapVirtualKey.Call(uintptr(vk), 0)
+	return uint16(scan)
+}
+
+// typed is text as key presses: each character this keyboard's layout has is
+// its own key, with Shift pressed around it where it needs one, as a person
+// types it. A page that reads keys rather than characters -- a KVM console --
+// takes nothing else. A character the layout has no key for, or needs Ctrl or
+// Alt for, goes in as the character itself.
 func typed(text string) []rawInput {
 	out := make([]rawInput, 0, len(text)*2)
-	for _, unit := range utf16Of(text) {
-		out = append(out, keyEvent(0, unit, keyUnicode), keyEvent(0, unit, keyUnicode|keyUp))
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	for _, r := range text {
+		if r == '\n' || r == '\r' {
+			out = append(out, press(0x0D, false), press(0x0D, true))
+			continue
+		}
+		if r <= 0xFFFF {
+			scan, _, _ := scrVkKeyScan.Call(uintptr(r))
+			if code := uint16(scan); int16(code) != -1 && code>>8&^1 == 0 {
+				vk, shift := code&0xFF, code>>8 == 1
+				if shift {
+					out = append(out, press(vkShift, false))
+				}
+				out = append(out, press(vk, false), press(vk, true))
+				if shift {
+					out = append(out, press(vkShift, true))
+				}
+				continue
+			}
+		}
+		for _, unit := range utf16Of(string(r)) {
+			out = append(out, keyEvent(0, unit, keyUnicode), keyEvent(0, unit, keyUnicode|keyUp))
+		}
 	}
 	return out
 }

@@ -78,6 +78,11 @@ type sink interface {
 	// press is the downs (true) and ups (false) of one button, in order.
 	press(button string, downs []bool)
 	scroll(notch float64)
+	// typeText types each character as the key a person presses for it, with
+	// Shift held around it where the layout needs it, so a page reading keys
+	// rather than characters -- a KVM console -- gets them as a Web or RDP
+	// Jump Device's page does. Only a character the layout has no key for
+	// goes in another way, where the platform has one.
 	typeText(text string)
 	// key is a named key or combination, pressed, held down or let go.
 	key(kind, name string) error
