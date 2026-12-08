@@ -44,7 +44,7 @@ func DeviceList(c *common.Caller, admin bool) common.ListOf {
 		(SELECT segments.name FROM segments WHERE segments.id=devices.segment_id) AS segment_name FROM `+common.DeviceFrom+") AS devices")
 	return common.ListOf{
 		Name: "devices", From: from.SQL, FromArgs: from.Args, Cols: strings.Join(cols, ","), Also: also,
-		Scope: scope, Sort: "name", Viewer: common.ViewerOf(c), Flags: []string{"session", "jump_server"}, Arrays: []string{"connections"},
+		Scope: scope, Sort: "name", Viewer: common.ViewerOf(c), Flags: []string{"installed", "session", "jump_server"}, Arrays: []string{"connections"},
 	}
 }
 

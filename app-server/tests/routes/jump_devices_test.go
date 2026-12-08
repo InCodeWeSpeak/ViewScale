@@ -40,6 +40,14 @@ func TestJumpDevice(t *testing.T) {
 		map[string]any{"name": "x", "jump_server_id": jumpServer, "address": "10.0.0.5", "protocol": "gopher"})
 	id := w.want(201, "", o, "POST", w.path("/devices"), add("switch", "10.0.0.5"))["id"].(string)
 	w.want(409, "Device name already exists.", o, "POST", w.path("/devices"), add("switch", "10.0.0.6"))
+	// installed is a boolean, as the column's 0 and 1 are: the Jump Server is
+	// installed and the Jump Device is not.
+	if rows := w.want(200, "", o, "GET", w.path("/devices?installed=true"), nil)["devices"].([]any); len(rows) != 1 || rows[0].(map[string]any)["id"] != jumpServer {
+		t.Errorf("installed=true: %v", rows)
+	}
+	if rows := w.want(200, "", o, "GET", w.path("/devices?installed=false"), nil)["devices"].([]any); len(rows) != 1 || rows[0].(map[string]any)["id"] != id {
+		t.Errorf("installed=false: %v", rows)
+	}
 	w.want(400, "port must be between 1 and 65535.", o, "POST", w.path("/devices"), map[string]any{"name": "p", "jump_server_id": jumpServer, "address": "10.0.0.5", "protocol": "ssh", "port": 70000})
 	w.want(201, "", o, "POST", w.path("/devices"), map[string]any{"name": "p", "jump_server_id": jumpServer, "address": "10.0.0.5", "protocol": "ssh", "port": 2222})
 	// RDP is taken, on 3389 unless told otherwise, and a port left out follows
