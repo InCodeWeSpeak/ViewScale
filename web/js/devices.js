@@ -249,7 +249,7 @@ F.devices=id=>{
   const personal=!n.session&&!n.segment;
   if(TAB===1)readDeviceSaid(n.id);
   const body=[
-    panel(
+    section('General',
         pickRow('Name',`<input id="ndName" value="${esc(drafted('ndName',n.name))}">`),
         // The one assigned, and whether the Device has taken it yet. Changing
         // it is a power user's, to one they are given; the one it has stays a
@@ -266,19 +266,19 @@ F.devices=id=>{
           :fact('Segment',n.segmentName?esc(n.segmentName):'<span class="m">—</span>'),
         can.edit()?pickRow('Group',groupPicker(n,group))
           :fact('Group',n.groupName?esc(n.groupName):'<span class="m">—</span>'),
-        // Each connection's own status and when it was last reached: a
-        // Device is as its connections are.
-        ...n.connections.map(c=>fact(esc(c.name),`${dot(c)}${esc(statusSince(c))} · Accessed ${stamp(c.accessed)}`)),
-        ...(n.protocol?[]:[fact('OS',osi(n)),
-        fact('ViewScale Machine',esc(n.ver))]))
-    // Under it, where it is on the network: the addresses its daemon
-    // reported, then each Web, SSH or RDP connection, where it answers. They
-    // are added and changed from the Connect page.
-    +((n.daemon||n.connections.some(c=>c.protocol!=='daemon'))?panel(...(n.daemon?[
+    )
+    // Under it, one section a connection, in the order they are listed: its
+    // own state, when it was last reached and where it is. The daemon's is
+    // where the computer it runs on is said.
+    +n.connections.map(c=>section(esc(c.name),
+      fact('Status',`<span class="row">${dot(c)}${esc(statusSince(c))}</span>`),
+      fact('Accessed',stamp(c.accessed)),
+      ...(c.protocol==='daemon'?[
         fact('Hostname',esc(n.host)),
-        fact('Local IPs',n.localIps.length?esc(n.localIps.join(', ')):'<span class="m">—</span>')]:[]),
-      ...n.connections.filter(c=>c.protocol!=='daemon').map(c=>
-        fact(esc(c.name),esc(connWhere(c))))):''),
+        fact('Local IPs',n.localIps.length?esc(n.localIps.join(', ')):'<span class="m">—</span>'),
+        fact('OS',osi(n)),
+        fact('ViewScale Machine',esc(n.ver))]
+      :[fact('Address',`<span class="mono">${esc(connWhere(c))}</span>`)]))).join(''),
     // Instructions are read before anything is done; notes are kept for
     // whoever comes next. Each tab has people's and agents' side by side.
     lazyView(DEVICE_SAID[n.id],said=>panel(

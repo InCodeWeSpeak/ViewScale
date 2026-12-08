@@ -463,6 +463,8 @@ const blockRow=(label,control)=>ONE_FIELD.test(control)
   ?`<label class="block"><span>${label}</span>${control}</label>`
   :`<div class="block"><span>${label}</span>${control}</div>`;
 const panel=(...rows)=>`<div class="field"><div class="rows">${rows.filter(Boolean).join('')}</div></div>`;
+// A panel under a title of its own, for a dialog in parts.
+const section=(title,...rows)=>`<div class="field"><label>${title}</label><div class="rows">${rows.filter(Boolean).join('')}</div></div>`;
 
 const closeX=oc=>`<button class="btn icon right" type="button" aria-label="Close"
   aria-label="Close" onclick="${oc}">${I.x}</button>`;
