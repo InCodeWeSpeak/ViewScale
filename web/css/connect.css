@@ -218,7 +218,11 @@
 .jumphost{flex:1;min-height:0;display:flex;flex-direction:column}
 .jumpform{max-width:28rem;margin:auto;width:100%;display:flex;flex-direction:column;gap:var(--s3);padding:var(--s4)}
 .jumpform textarea{resize:vertical;width:14rem;max-width:100%}
-.jumpterm{flex:1;min-height:0;background:#000;padding:var(--s2)}
+/* The gap round the Shell is the terminal's own padding, not its box's: the
+   fit reads the box's height with any padding in it, and fitted a row more
+   than shows, the prompt's, under the window's bottom edge. */
+.jumpterm{flex:1;min-height:0;background:#000;overflow:hidden}
+.jumpterm .xterm{height:100%;padding:var(--s2)}
 .jumpterm[hidden],.jumpform[hidden]{display:none}
 
 
