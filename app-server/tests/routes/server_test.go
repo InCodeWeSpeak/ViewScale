@@ -229,17 +229,22 @@ func TestJoinScriptAddress(t *testing.T) {
 		{"[2001:db8::1]:8080", "https://[2001:db8::1]:8080"},
 		{"app.example:8443", "https://app.example:8443"},
 	} {
-		sh := do(s, "GET", "/api/daemon/downloads/join.sh", nil, "Host", c.arrived)
+		sh := do(s, "GET", "/api/daemon/join.sh", nil, "Host", c.arrived)
 		if want := `${VSMACHINE_APP_SERVER:-` + c.want + `}`; sh.Code != 200 || !strings.Contains(sh.Body.String(), want) {
 			t.Errorf("join.sh at %s: %d %s", c.arrived, sh.Code, sh.Body)
 		}
-		ps := do(s, "GET", "/api/daemon/downloads/join.ps1", nil, "Host", c.arrived)
+		ps := do(s, "GET", "/api/daemon/join.ps1", nil, "Host", c.arrived)
 		if want := `else { '` + c.want + `' }`; ps.Code != 200 || !strings.Contains(ps.Body.String(), want) {
 			t.Errorf("join.ps1 at %s: %d %s", c.arrived, ps.Code, ps.Body)
 		}
 	}
+	for _, old := range []string{"/api/daemon/downloads/join.sh", "/api/daemon/downloads/join.ps1"} {
+		if w := do(s, "GET", old, nil); w.Code != 404 {
+			t.Errorf("%s: %d, want 404", old, w.Code)
+		}
+	}
 	for _, arrived := range []string{"'$(x)", "a.example:x@evil.example"} {
-		if w := do(s, "GET", "/api/daemon/downloads/join.sh", nil, "Host", arrived); w.Code != 400 {
+		if w := do(s, "GET", "/api/daemon/join.sh", nil, "Host", arrived); w.Code != 400 {
 			t.Errorf("join.sh at %s: %d %s", arrived, w.Code, w.Body)
 		}
 	}

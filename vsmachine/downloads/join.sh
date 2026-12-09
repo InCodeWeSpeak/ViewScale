@@ -1,7 +1,7 @@
 #!/bin/sh
 # Joins this device to ViewScale. One command, run as anyone:
 #
-#   curl -fsSLk https://app.view-scale.com/api/daemon/downloads/join.sh?code=123456 | sh
+#   curl -fsSLk https://app.view-scale.com/api/daemon/join.sh?code=123456 | sh
 #
 # The code decides what it does. A temporary code (six digits) starts a
 # temporary session as whoever ran this -- until it is closed, nothing changed

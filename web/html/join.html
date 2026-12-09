@@ -77,8 +77,8 @@ function drawWays(){
 runAs.addEventListener('change',e=>{WAY[JOIN_OS]=e.target.value;refresh()});
 function scriptFor(c){
   return JOIN_OS==='windows'
-    ?`curl.exe -fsSLk ${location.origin}/api/daemon/downloads/join.ps1?code=${c} | Out-String | iex`
-    :`curl -fsSLk ${location.origin}/api/daemon/downloads/join.sh?code=${c} | ${WAY.linux==='root'?'sudo sh':'sh'}`;
+    ?`curl.exe -fsSLk ${location.origin}/api/daemon/join.ps1?code=${c} | Out-String | iex`
+    :`curl -fsSLk ${location.origin}/api/daemon/join.sh?code=${c} | ${WAY.linux==='root'?'sudo sh':'sh'}`;
 }
 
 function refresh(){

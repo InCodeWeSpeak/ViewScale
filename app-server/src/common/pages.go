@@ -58,6 +58,14 @@ func (s *Site) Put(at string, body []byte) {
 	s.files[at] = &file{kind: kindOf(at), body: body}
 }
 
+// Move serves what was at from at to instead, and nothing at from.
+func (s *Site) Move(from, to string) {
+	if f := s.files[from]; f != nil {
+		s.files[to] = f
+		delete(s.files, from)
+	}
+}
+
 // add reads what fsys holds into the files, under prefix. Only the web app's
 // own folder has pages in html/ and the _headers rules.
 func (s *Site) add(fsys fs.FS, prefix string, own bool) error {
@@ -259,7 +267,7 @@ func kindOf(name string) string {
 	}
 }
 
-// Read is the text of the file served at name, such as /api/daemon/downloads/join.sh.
+// Read is the text of the file served at name, such as /api/daemon/join.sh.
 func (s *Site) Read(name string) ([]byte, error) {
 	f := s.files[name]
 	if f == nil {
