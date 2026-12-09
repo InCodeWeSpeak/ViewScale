@@ -2,6 +2,8 @@
 
 Work together: remote access for AI agents and people. Self-hosted.
 
+[Buy me a coffee](https://buymeacoffee.com/incodewespeak)
+
 ## Run
 
 Save this as `compose.yaml`, set your email and password, then run `docker compose up -d`.
