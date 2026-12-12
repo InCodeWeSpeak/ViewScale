@@ -1,8 +1,6 @@
 package routes_test
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
 	"net/http/httptest"
 	"testing"
 )
@@ -15,7 +13,7 @@ func TestInstallNeedsRoot(t *testing.T) {
 	srv := httptest.NewServer(w.h)
 	defer srv.Close()
 	temp := w.want(201, "", w.owner, "POST", w.path("/join-codes"), map[string]any{"segment_id": w.segment(), "policy_id": w.policy()})["code"]
-	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	pub, priv, _ := deviceKey()
 	id := w.want(200, "", "", "POST", "/api/daemon", map[string]any{
 		"code": temp, "installed": false, "hostname": "desk", "os": "linux", "arch": "amd64", "publicKey": b64.EncodeToString(pub),
 	})["deviceId"].(string)

@@ -710,7 +710,7 @@ func beginTOTP(ctx context.Context, db *sql.DB, key []byte, f *data.TwoFactor) (
 }
 
 // changePassword sets the account's password. One already set is given again
-// first, and the account's other Sessions end.
+// first, and the account's other Sessions end, agents and API keys included.
 func (m *Members) changePassword(r *http.Request, s *common.Session, b common.Body) error {
 	ctx := r.Context()
 	// What was typed never reaches the trail.
@@ -746,7 +746,7 @@ func (m *Members) changePassword(r *http.Request, s *common.Session, b common.Bo
 // setPassword is an Admin giving another member a new password, from a
 // browser and never an agent: there is no reset by email, so this is how a
 // forgotten one is replaced. Up to the Admin's own rank, so never the Owner's
-// but by the Owner. Every person Session of theirs ends.
+// but by the Owner. Every Session of theirs ends, agents and API keys included.
 func (m *Members) setPassword(w http.ResponseWriter, r *http.Request, b common.Body, userID string) error {
 	ctx := r.Context()
 	c, err := common.Require(ctx, m.DB, r, common.Admin)

@@ -47,15 +47,6 @@ func NewServer(cfg common.Config, db *sql.DB, site *common.Site, mail common.Mai
 	return s
 }
 
-// serverPublicKey is the public half of the key this app server signs its
-// releases with, as a Device keeps it; empty with no key, as in a test that
-// gives none.
-func (s *Server) serverPublicKey() string {
-	if s.cfg.ServerPrivateKey == nil {
-		return ""
-	}
-	return common.ServerPublicKey(s.cfg.ServerPrivateKey)
-}
 
 // The most a request may carry. Nothing but an agent's file upload needs more
 // than a few kilobytes, and a body is read into memory before anything else
@@ -403,7 +394,7 @@ func (s *Server) routes() {
 	joinscript := &Joinscript{DB: s.db, Site: s.site, Limits: s.limits}
 	joinscript.Register(s.Handle)
 	(&Joincodes{DB: s.db}).Register(s.Handle)
-	(&Daemon{DB: s.db, Hub: s.hub, Limits: s.limits, ServerPublicKey: s.serverPublicKey()}).Register(s.Handle)
+	(&Daemon{DB: s.db, Hub: s.hub, Limits: s.limits, ServerKey: s.cfg.ServerKey}).Register(s.Handle)
 	(&Devices{DB: s.db, Hub: s.hub}).Register(s.Handle)
 	gate := &Connect{DB: s.db, Cfg: s.cfg, Hub: s.hub}
 	gate.Register(s.Handle)

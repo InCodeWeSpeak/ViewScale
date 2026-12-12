@@ -11,7 +11,10 @@ package common
 
 import (
 	"context"
+	"crypto/ecdh"
+	"crypto/rand"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"github.com/coder/websocket"
@@ -50,7 +53,7 @@ func (h *Hub) device(id string) *Device {
 	defer h.mu.Unlock()
 	m := h.devices[id]
 	if m == nil {
-		m = &Device{hub: h, id: id, viewers: map[string]map[*viewer]bool{}, agents: map[string]string{}, hosts: map[string]time.Time{}}
+		m = &Device{hub: h, id: id, viewers: map[string]map[*viewer]bool{}, agents: map[string]*agentChannel{}, hosts: map[string]time.Time{}}
 		h.devices[id] = m
 	}
 	return m
@@ -93,9 +96,9 @@ type Device struct {
 	daemon    *daemon
 	// viewers are the clients' sockets, by the channel each holds.
 	viewers map[string]map[*viewer]bool
-	// agents are the agents' channels held here, by channel, each with the
-	// Session holding it: an agent's channel has no socket.
-	agents map[string]string
+	// agents are the agents' channels held here, by channel: an agent's
+	// channel has no socket.
+	agents map[string]*agentChannel
 	// hosts are the Connections that made invites to this Device: the zero
 	// time while one has a channel here, and otherwise when its last one
 	// closed.
@@ -201,10 +204,18 @@ func notification(method string, params any) []byte {
 var errClosed = errors.New("closed")
 
 // An agent holds no socket and no key, so the app server is its end of the
-// channel. Each tool call is one ask, sent to the Device as a request and
-// answered as one, matched by the request's id. The channel's id is kept on
-// the agent's MCP session row; which Device carries it is kept here, since a
-// Jump Device's channel rides on its Jump Server.
+// channel, and holds the viewer key a browser would. Each tool call is one
+// ask, sent to the Device as a request and answered as one, matched by the
+// request's id, both sealed with the channel's keys as a person's frames are.
+// The channel's id is kept on the agent's MCP session row; which Device
+// carries it, and its keys, are kept here, since a Jump Device's channel
+// rides on its Jump Server.
+
+// agentChannel is an agent's channel: the Session holding it, and its keys.
+type agentChannel struct {
+	session string
+	keys    *channelKeys
+}
 
 // OpenAgent opens an agent's channel the way every channel opens, and waits
 // for the Device's answer: a refusal is the refusal of the call that asked.
@@ -213,11 +224,25 @@ var errClosed = errors.New("closed")
 // knows, or nothing that takes access away could ever close it.
 func (h *Hub) OpenAgent(ctx context.Context, deviceID string, o Open) error {
 	m := h.device(deviceID)
-	if _, err := m.current().ask(context.WithoutCancel(ctx), "channel.open", o.params(), answerWait, o.Channel); err != nil {
+	viewer, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
 		return err
 	}
+	o.ViewerKey = base64.RawURLEncoding.EncodeToString(viewer.PublicKey().Bytes())
+	ok, err := m.current().ask(context.WithoutCancel(ctx), "channel.open", o.params(), answerWait, o.Channel)
+	if err != nil {
+		return err
+	}
+	deviceKey, err := base64.RawURLEncoding.DecodeString(str(ok["deviceKey"]))
+	if err != nil {
+		return errUnsealed
+	}
+	keys, err := channelKeysFor(viewer, deviceKey, o.Channel)
+	if err != nil {
+		return errUnsealed
+	}
 	m.mu.Lock()
-	m.agents[o.Channel] = o.Session
+	m.agents[o.Channel] = &agentChannel{session: o.Session, keys: keys}
 	m.mu.Unlock()
 	m.settleSoon()
 	return nil
@@ -227,19 +252,23 @@ func (h *Hub) OpenAgent(ctx context.Context, deviceID string, o Open) error {
 // the Device, or held before the app server restarted.
 var errNoAgentChannel = &Error{Status: http.StatusNotFound, Message: "Channel not found.", Reason: "no_such_channel"}
 
-// agentOn is the Device carrying an agent's channel, nil for none.
-func (h *Hub) agentOn(channel string) *Device {
+// errUnsealed is an agent's channel or ask whose sealing did not hold.
+var errUnsealed = Failed(http.StatusBadGateway, "Channel", "Device answer not sealed")
+
+// agentOn is the Device carrying an agent's channel and the channel, nil for
+// none.
+func (h *Hub) agentOn(channel string) (*Device, *agentChannel) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, m := range h.devices {
 		m.mu.Lock()
-		_, ok := m.agents[channel]
+		a := m.agents[channel]
 		m.mu.Unlock()
-		if ok {
-			return m
+		if a != nil {
+			return m, a
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // AgentAsk is one ask on an open channel, and the Device's answer to it.
@@ -250,11 +279,32 @@ func (h *Hub) AgentAsk(ctx context.Context, channel, method string, params map[s
 	if params == nil {
 		params = map[string]any{}
 	}
-	m := h.agentOn(channel)
+	m, a := h.agentOn(channel)
 	if m == nil {
 		return nil, errNoAgentChannel
 	}
-	return m.current().ask(ctx, "agent.ask", map[string]any{"channel_id": channel, "method": method, "params": params}, askWait, channel)
+	inner, err := json.Marshal(map[string]any{"method": method, "params": params})
+	if err != nil {
+		return nil, err
+	}
+	sealed := base64.RawURLEncoding.EncodeToString(a.keys.sealToDevice(inner))
+	answer, err := m.current().ask(ctx, "agent.ask", map[string]any{"channel_id": channel, "sealed": sealed}, askWait, channel)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(str(answer["sealed"]))
+	if err != nil {
+		return nil, errUnsealed
+	}
+	plain, err := a.keys.openFromDevice(raw)
+	if err != nil {
+		return nil, errUnsealed
+	}
+	var result map[string]any
+	if json.Unmarshal(plain, &result) != nil {
+		return nil, errUnsealed
+	}
+	return result, nil
 }
 
 // AgentClose closes an agent's channel, when it connects elsewhere or its
@@ -266,7 +316,7 @@ func (h *Hub) AgentClose(channel, reason string) {
 	if reason == "" {
 		reason = "Disconnected."
 	}
-	m := h.agentOn(channel)
+	m, _ := h.agentOn(channel)
 	if m == nil {
 		return
 	}
@@ -705,9 +755,9 @@ func (m *Device) recheck(ctx context.Context, only map[string]bool, reason strin
 			}
 		}
 	}
-	for _, s := range m.agents {
-		if s != "" && asked(s) && !slices.Contains(sessions, s) {
-			sessions = append(sessions, s)
+	for _, a := range m.agents {
+		if a.session != "" && asked(a.session) && !slices.Contains(sessions, a.session) {
+			sessions = append(sessions, a.session)
 		}
 	}
 	m.mu.Unlock()
@@ -744,8 +794,8 @@ func (m *Device) recheck(ctx context.Context, only map[string]bool, reason strin
 			}
 		}
 	}
-	for channel, s := range m.agents {
-		if s != "" && !standing[s] && asked(s) {
+	for channel, a := range m.agents {
+		if a.session != "" && !standing[a.session] && asked(a.session) {
 			ending[channel] = true
 			delete(m.agents, channel)
 		}
@@ -875,7 +925,7 @@ func (m *Device) settle(ctx context.Context) {
 // with it, an agent's held one too.
 func (m *Device) closeAll(reason string) {
 	m.mu.Lock()
-	m.agents = map[string]string{}
+	m.agents = map[string]*agentChannel{}
 	var all []*viewer
 	for _, vs := range m.viewers {
 		for v := range vs {
@@ -893,7 +943,10 @@ func (m *Device) closeAll(reason string) {
 // because the app server is one of its two ends. Most of what travels on it is
 // meant for somebody else and passes through unread.
 type daemon struct {
-	c       *websocket.Conn
+	c *websocket.Conn
+	// keys seal what is written to it and open what is read, in the order
+	// each goes: one writer, one reader.
+	keys    *Socket
 	mu      sync.Mutex
 	waiting map[int64]*waiter
 	// out is what is to be written to it, in order, by one writer, so nothing
@@ -941,7 +994,7 @@ func (d *daemon) write() {
 		case o := <-d.out:
 			d.queued.Add(-int64(len(o.data)))
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			err := d.c.Write(ctx, o.typ, o.data)
+			err := d.c.Write(ctx, o.typ, d.keys.Seal(byte(o.typ), o.data))
 			cancel()
 			select {
 			case d.room <- struct{}{}:
@@ -1018,10 +1071,6 @@ func (d *daemon) ask(ctx context.Context, method string, params map[string]any, 
 		return nil, ErrOffline
 	}
 	id := lastID.Add(1)
-	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
-	if len(b) > MaxMessage {
-		return nil, errTooLarge
-	}
 	w := &waiter{channel: channel, answer: make(chan *msg, 1), longer: make(chan time.Duration, 1)}
 	d.mu.Lock()
 	d.waiting[id] = w
@@ -1031,8 +1080,11 @@ func (d *daemon) ask(ctx context.Context, method string, params map[string]any, 
 		delete(d.waiting, id)
 		d.mu.Unlock()
 	}()
-	if err := d.send(b); err != nil {
-		return nil, ErrOffline
+	if err := d.post(&id, method, params); err != nil {
+		if err == errClosed {
+			return nil, ErrOffline
+		}
+		return nil, err
 	}
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
@@ -1069,18 +1121,36 @@ func (d *daemon) offer(method string, params any) bool {
 	if d == nil {
 		return false
 	}
-	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": lastID.Add(1), "method": method, "params": params})
-	if len(b) > MaxMessage {
-		return false
-	}
-	return d.send(b) == nil
+	id := lastID.Add(1)
+	return d.post(&id, method, params) == nil
 }
 
 // notify is a message the Device is not asked to answer.
-func (d *daemon) notify(method string, params any) {
-	if d != nil {
-		_ = d.send(notification(method, params))
+func (d *daemon) notify(method string, params any) error {
+	if d == nil {
+		return errClosed
 	}
+	return d.post(nil, method, params)
+}
+
+// post queues method for the Device, a request when id is set. The socket
+// seals it as it is written.
+func (d *daemon) post(id *int64, method string, params any) error {
+	if d == nil {
+		return errClosed
+	}
+	m := map[string]any{"jsonrpc": "2.0", "method": method, "params": params}
+	if id != nil {
+		m["id"] = *id
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	if len(b) > MaxMessage {
+		return errTooLarge
+	}
+	return d.send(b)
 }
 
 // answered hands an answer to whoever asked, and says whether anybody did.
@@ -1116,21 +1186,35 @@ func (d *daemon) waitLonger(channel string, wait time.Duration) {
 	}
 }
 
-// Connect is a daemon's connection, signed, as the app server checked it.
+// Connect is a daemon's connection: the Device and the keys its socket is
+// sealed with.
 type Connect struct {
 	DeviceID string
-	// Facts are what the computer says it is, which ride the upgrade.
-	Facts map[string]any
+	Keys     *Socket
 }
 
-// ConnectDaemon takes the Device's socket. What the computer says it is is
-// recorded first; one deleted is 410 before it gets here. The socket
-// replaces any before it: one Device, one connection. It returns once the
-// socket has closed.
+// helloWait is how long a socket may wait for the Device's first message.
+const helloWait = 15 * time.Second
+
+// ConnectDaemon takes the Device's socket; one deleted is 410 before it gets
+// here. Its first message is what the computer says it is, sealed: one that
+// does not open is closed with 4401 having taken nothing, so the socket of
+// anybody without the Device's key replaces nothing. That is recorded first.
+// The socket then replaces any before it: one Device, one connection. It
+// returns once the socket has closed.
 func (h *Hub) ConnectDaemon(w http.ResponseWriter, r *http.Request, c Connect) error {
 	ctx := context.WithoutCancel(r.Context())
+	conn, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return nil
+	}
+	conn.SetReadLimit(MaxMessage + 1024)
+	p, err := hello(ctx, conn, c.Keys)
+	if err != nil {
+		closeSoon(conn, 4401, "Not proven.")
+		return nil
+	}
 	m := h.device(c.DeviceID)
-	p := c.Facts
 	m.mu.Lock()
 	to := m.install
 	m.mu.Unlock()
@@ -1176,10 +1260,12 @@ func (h *Hub) ConnectDaemon(w http.ResponseWriter, r *http.Request, c Connect) e
 		installed, runAs, devicesCut(str(p["version"]), 40), devicesCut(str(p["os_version"]), 120), devicesCut(str(p["hostname"]), 120), orNil(osName),
 		devicesCut(str(p["arch"]), 40), desktop, time.Now().Unix(), devicesCut(strings.Join(locals, ","), 400), c.DeviceID)
 	if err != nil {
+		closeSoon(conn, websocket.StatusInternalError, "")
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return NotFoundAs(http.StatusGone, "Device")
+		closeSoon(conn, 4410, "gone")
+		return nil
 	}
 
 	// Install from the Connect page lands here: the computer's own service
@@ -1192,16 +1278,13 @@ func (h *Hub) ConnectDaemon(w http.ResponseWriter, r *http.Request, c Connect) e
 	if to != nil {
 		if _, err := h.db.ExecContext(ctx, "UPDATE devices SET owner_id=?,segment_id=?,policy_id=?,name=COALESCE(?,name) WHERE id=?",
 			nullable(to.OwnerID), nullable(to.SegmentID), to.PolicyID, nullable(to.Name), c.DeviceID); err != nil {
+			closeSoon(conn, websocket.StatusInternalError, "")
 			return err
 		}
 	}
 
-	conn, err := websocket.Accept(w, r, nil)
-	if err != nil {
-		return nil
-	}
-	conn.SetReadLimit(MaxMessage + 1024)
 	d := newDaemon(conn)
+	d.keys = c.Keys
 
 	// An object forgotten since is not the Device's any more.
 	for {
@@ -1235,9 +1318,37 @@ func (h *Hub) ConnectDaemon(w http.ResponseWriter, r *http.Request, c Connect) e
 	// Nobody could be on it while it was gone: every host not back yet has a
 	// minute from now before their invites end.
 	m.deviceBack(ctx)
+	// The release this app server runs, and the hash of this Device's build
+	// of it, which it updates to when the version differs from its own.
+	if sum := ReleaseBuilds[str(p["os"])+"-"+str(p["arch"])]; Version != "" && sum != "" {
+		d.notify("release.set", map[string]any{"version": Version, "sha256": sum})
+	}
 
 	m.read(ctx, d)
 	return nil
+}
+
+// hello is the Device's first message on its socket, opened: device.hello,
+// with what the computer is.
+func hello(ctx context.Context, conn *websocket.Conn, keys *Socket) (map[string]any, error) {
+	waited, cancel := context.WithTimeout(ctx, helloWait)
+	defer cancel()
+	typ, data, err := conn.Read(waited)
+	if err != nil {
+		return nil, err
+	}
+	plain, err := keys.Open(byte(typ), data)
+	if err != nil {
+		return nil, err
+	}
+	var said struct {
+		Method string         `json:"method"`
+		Params map[string]any `json:"params"`
+	}
+	if json.Unmarshal(plain, &said) != nil || said.Method != "device.hello" || said.Params == nil {
+		return nil, errUnsealedMessage
+	}
+	return said.Params, nil
 }
 
 // silentFor is how long a Device's socket may say nothing before it is taken
@@ -1251,9 +1362,15 @@ func (m *Device) read(ctx context.Context, d *daemon) {
 		// The Device pings every minute, so three with nothing heard is a
 		// socket gone without closing: it is closed, and the Device is offline.
 		heard, cancel := context.WithTimeout(ctx, silentFor)
-		typ, data, err := d.c.Read(heard)
+		typ, sealed, err := d.c.Read(heard)
 		cancel()
 		if err != nil {
+			return
+		}
+		// A message that does not open is not the Device's: the socket ends.
+		data, err := d.keys.Open(byte(typ), sealed)
+		if err != nil {
+			d.close(websocket.StatusPolicyViolation, "Not proven.")
 			return
 		}
 		// Bytes travel as bytes and are passed through without being read,

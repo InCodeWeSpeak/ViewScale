@@ -121,7 +121,7 @@ func TestAgentAsksOnJumpDeviceNeverReachThisComputer(t *testing.T) {
 			defer d.CloseChannel(id, nil)
 			opened[ask.jumpDevice] = id
 		}
-		_, err := d.AgentAsk(wire.AgentAskParams{ChannelID: id, Method: ask.method, Params: json.RawMessage(ask.params)})
+		_, err := agentAsk(d, id, ask.method, json.RawMessage(ask.params))
 		if !errors.Is(err, wire.Coded(wire.Code(ask.code), "")) {
 			t.Errorf("%s on %s answered %v, not %s", ask.method, ask.jumpDevice, err, ask.code)
 		}

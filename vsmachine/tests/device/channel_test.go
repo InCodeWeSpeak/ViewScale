@@ -13,6 +13,7 @@ import (
 	"net"
 	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -239,20 +240,60 @@ func TestOnReadsParamsOrDrops(t *testing.T) {
 // is no such ask, and when what it carries does not read.
 func TestAgentAskRefusals(t *testing.T) {
 	d := device.New(device.Config{})
-	d.AddChannel(d.Prepare(&device.Channel{ChannelID: "held", Audience: wire.AudienceAgent, Allow: lanes.NewAllowance()}))
+	d.AddChannel(d.Prepare(&device.Channel{ChannelID: "held", Audience: wire.AudienceAgent, Keys: testKeys(t, "held"), Allow: lanes.NewAllowance()}))
 	for _, tc := range []struct {
-		ask  wire.AgentAskParams
-		want string
+		channel, method string
+		params          json.RawMessage
+		want            string
 	}{
-		{wire.AgentAskParams{ChannelID: "gone", Method: "chat.list"}, "Channel not found."},
-		{wire.AgentAskParams{ChannelID: "held", Method: "no.such"}, "Unknown method: no.such."},
-		{wire.AgentAskParams{ChannelID: "held", Method: "terminal.type", Params: json.RawMessage(`{"text":`)}, "Invalid params."},
-		{wire.AgentAskParams{ChannelID: "held", Method: "screen.use", Params: json.RawMessage(`{}`)}, "actions is required."},
+		{"gone", "chat.list", nil, "Channel not found."},
+		{"held", "no.such", nil, "Unknown method: no.such."},
+		{"held", "screen.use", json.RawMessage(`{}`), "actions is required."},
 	} {
-		if _, err := d.AgentAsk(tc.ask); err == nil || err.Error() != tc.want {
-			t.Errorf("%s on %s: %v, not %q", tc.ask.Method, tc.ask.ChannelID, err, tc.want)
+		if _, err := agentAsk(d, tc.channel, tc.method, tc.params); err == nil || err.Error() != tc.want {
+			t.Errorf("%s on %s: %v, not %q", tc.method, tc.channel, err, tc.want)
 		}
 	}
+	// An ask not sealed with the channel's keys is refused unread.
+	if _, err := d.AgentAsk(wire.AgentAskParams{ChannelID: "held", Sealed: wire.B64.EncodeToString([]byte("not sealed at all"))}); err == nil || !strings.Contains(err.Error(), "sealed must be") {
+		t.Errorf("an unsealed ask: %v", err)
+	}
+}
+
+// testKeys are keys for a channel a test builds itself.
+func testKeys(t *testing.T, channel string) *seal.ChannelKeys {
+	t.Helper()
+	a, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	b, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	keys, err := seal.ChannelKeysFor(a, b.PublicKey().Bytes(), channel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return keys
+}
+
+// agentAsk is an agent's ask as the app server sends it, sealed with the
+// channel's keys, and the answer opened. The channel's own keys seal toward
+// the Device as the app server's do, since both ends derive the same two.
+func agentAsk(d *device.Daemon, channel, method string, params json.RawMessage) (any, error) {
+	plain, _ := json.Marshal(wire.AgentAsk{Method: method, Params: params})
+	p := wire.AgentAskParams{ChannelID: channel}
+	c := d.Channel(channel)
+	if c != nil && c.Keys != nil {
+		sealed, _ := c.Keys.SealToDeviceBytes(plain)
+		p.Sealed = wire.B64.EncodeToString(sealed)
+	}
+	out, err := d.AgentAsk(p)
+	if err != nil {
+		return nil, err
+	}
+	raw, _ := wire.B64.DecodeString(out.(map[string]string)["sealed"])
+	opened, err := c.Keys.OpenFromDeviceBytes(raw)
+	if err != nil {
+		return nil, err
+	}
+	var result any
+	return result, json.Unmarshal(opened, &result)
 }
 
 // ---- the screen's pace ----
@@ -482,14 +523,13 @@ func askingDaemon(installed bool, held wire.PolicyForDevice) (*device.Daemon, *a
 	return d, ui
 }
 
-// opening is one channel asked for by this account: a person's, sealed, or an
-// agent's.
+// opening is one channel asked for by this account, sealed: a person's, or
+// an agent's with the key the app server holds for it.
 func opening(t *testing.T, id string, audience wire.Audience, user string) wire.ChannelOpenParams {
 	t.Helper()
 	p := wire.ChannelOpenParams{ChannelID: id, Audience: audience, Who: "Maya Lin", Email: "maya@example.com", UserID: user, Client: "browser"}
 	if audience == wire.AudienceAgent {
 		p.Client = "agent"
-		return p
 	}
 	viewer, err := ecdh.X25519().GenerateKey(rand.Reader)
 	if err != nil {
@@ -741,7 +781,7 @@ func TestTerminalAskedOncePerAudience(t *testing.T) {
 		t.Fatal(err)
 	}
 	read := func() error {
-		_, err := d.AgentAsk(wire.AgentAskParams{ChannelID: "a1", Method: "terminal.read", Params: json.RawMessage(`{}`)})
+		_, err := agentAsk(d, "a1", "terminal.read", json.RawMessage(`{}`))
 		return err
 	}
 	done := make(chan error, 1)
@@ -762,7 +802,7 @@ func TestTerminalAskedOncePerAudience(t *testing.T) {
 		t.Fatal(err)
 	}
 	go func() {
-		_, err := d.AgentAsk(wire.AgentAskParams{ChannelID: "a2", Method: "terminal.read", Params: json.RawMessage(`{}`)})
+		_, err := agentAsk(d, "a2", "terminal.read", json.RawMessage(`{}`))
 		done <- err
 	}()
 	ui.next(t)

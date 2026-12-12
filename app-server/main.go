@@ -55,7 +55,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 	if err := os.MkdirAll(cfg.Data, 0o700); err != nil {
 		return err
 	}
-	if cfg.SealKey, cfg.ServerPrivateKey, err = common.ServerKeyIn(cfg.Data); err != nil {
+	if cfg.SealKey, cfg.ServerKey, err = common.ServerKeyIn(cfg.Data); err != nil {
 		return err
 	}
 	db, err := common.OpenStore(ctx, cfg.DB)
@@ -87,13 +87,13 @@ func run(ctx context.Context, log *slog.Logger) error {
 	if err := files.Mount("/api/daemon/downloads", os.DirFS(cfg.Downloads)); err != nil {
 		return fmt.Errorf("downloads: %w", err)
 	}
-	// The builds beside it, described and signed with this app server's own
-	// key, held in memory and served over whatever manifest the downloads
-	// folder holds. Devices update when the version differs from theirs, told
-	// as they connect.
+	// The builds beside it, described in a manifest held in memory and served
+	// over whatever one the downloads folder holds. Devices update when the
+	// version differs from theirs, told on their sealed socket as they
+	// connect, with the hash of their build.
 	if common.Version == "" {
 		log.Warn("no release version: Devices are not told to update")
-	} else if release, err := common.MakeRelease(cfg.Downloads, common.Version, cfg.ServerPrivateKey); err != nil {
+	} else if release, err := common.MakeRelease(cfg.Downloads, common.Version); err != nil {
 		return fmt.Errorf("release: %w", err)
 	} else if release == nil {
 		log.Warn("no daemon builds: Devices are not told to update", "folder", cfg.Downloads)

@@ -107,7 +107,7 @@ func (a *Auth) withPassword(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if err := a.Limits.CodeIP.Take(c.IP); err != nil {
+	if err := a.Limits.CodeIP.Take(common.Network(c.IP)); err != nil {
 		return err
 	}
 	if err := a.Limits.CodeEmail.Take(address); err != nil {
@@ -232,7 +232,7 @@ func (a *Auth) nextStep(w http.ResponseWriter, r *http.Request, b common.Body) e
 	if err != nil {
 		return err
 	}
-	if err := a.Limits.CodeIP.Take(c.IP); err != nil {
+	if err := a.Limits.CodeIP.Take(common.Network(c.IP)); err != nil {
 		return err
 	}
 	stepHash := hash(token)
@@ -348,7 +348,7 @@ func (a *Auth) sendCode(r *http.Request, f *data.TwoFactor) error {
 	ctx := r.Context()
 	// The address counted only once the caller is, so one caller sending a new
 	// address each time is stopped at its own limit.
-	if err := a.Limits.LinkIP.Take(common.From(ctx).IP); err != nil {
+	if err := a.Limits.LinkIP.Take(common.Network(common.From(ctx).IP)); err != nil {
 		return err
 	}
 	if err := a.Limits.LinkEmail.Take(f.Address); err != nil {
@@ -480,7 +480,7 @@ func (a *Auth) withIAP(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	// The keys may be fetched for whoever asks: counted.
-	if err := a.Limits.LinkIP.Take(common.From(ctx).IP); err != nil {
+	if err := a.Limits.LinkIP.Take(common.Network(common.From(ctx).IP)); err != nil {
 		return err
 	}
 	s, err := data.ProviderSettingsOf(ctx, a.DB)
@@ -562,7 +562,7 @@ func (a *Auth) startOIDC(w http.ResponseWriter, r *http.Request) error {
 	name := "sso"
 	// The single sign-on provider is fetched for whoever asks: counted.
 	if name == "sso" {
-		if err := a.Limits.LinkIP.Take(common.From(ctx).IP); err != nil {
+		if err := a.Limits.LinkIP.Take(common.Network(common.From(ctx).IP)); err != nil {
 			return err
 		}
 	}
@@ -644,7 +644,7 @@ func (a *Auth) callback(w http.ResponseWriter, r *http.Request) error {
 		return unverifiable
 	}
 	if name == "sso" {
-		if err := a.Limits.LinkIP.Take(common.From(ctx).IP); err != nil {
+		if err := a.Limits.LinkIP.Take(common.Network(common.From(ctx).IP)); err != nil {
 			return err
 		}
 	}

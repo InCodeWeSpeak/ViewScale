@@ -20,14 +20,43 @@ import (
 // agents do as it stands when the ask arrives, and one the Policy says to ask
 // about waits in the call for the person at the computer to answer.
 
-func (d *Daemon) AgentAsk(p wire.AgentAskParams) (any, error) {
-	c := d.Channel(p.ChannelID)
-	// Only an agent's held channel is asked on this way: anything sealed
-	// travels on the channel itself.
-	if c == nil || c.Keys != nil {
+func (d *Daemon) AgentAsk(params wire.AgentAskParams) (any, error) {
+	c := d.Channel(params.ChannelID)
+	// Only an agent's held channel is asked on this way: a person's asks
+	// travel on the channel itself.
+	if c == nil || c.Audience != wire.AudienceAgent || c.Keys == nil {
 		return nil, wire.RefusedBy(wire.NotFound(wire.CodeNoSuchChannel, "Channel"))
 	}
+	// The ask is sealed with the channel's keys, as a person's frames are,
+	// and so is the answer: the app server holds the viewer key for the agent.
+	var p wire.AgentAsk
+	sealed, err := wire.B64.DecodeString(params.Sealed)
+	if err == nil {
+		sealed, err = c.Keys.OpenFromViewerBytes(sealed)
+	}
+	if err != nil || json.Unmarshal(sealed, &p) != nil {
+		return nil, errUnsealedAsk
+	}
 	c.touch()
+	result, err := d.agentAsk(c, p)
+	if err != nil {
+		return nil, err
+	}
+	plain, err := json.Marshal(result)
+	if err != nil {
+		return nil, err
+	}
+	answer, err := c.Keys.SealToViewerBytes(plain)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]string{"sealed": wire.B64.EncodeToString(answer)}, nil
+}
+
+var errUnsealedAsk = wire.RefusedBy(wire.MustBe("unsealed_ask", "sealed", "an ask sealed with the channel's keys"))
+
+// agentAsk is one ask, opened.
+func (d *Daemon) agentAsk(c *Channel, p wire.AgentAsk) (any, error) {
 	method := methods()[p.Method]
 	if method.ask == nil {
 		return nil, wire.RefusedBy(wire.Unknown("no_such_ask", "method", p.Method))
@@ -35,10 +64,6 @@ func (d *Daemon) AgentAsk(p wire.AgentAskParams) (any, error) {
 	// A Jump Device's channel asks only what a Jump Device has.
 	if c.JumpDevice != nil && !method.jumpDevice {
 		return nil, wire.RefusedBy(wire.FeatureUnavailable("on_jump_device", p.Method, "channel is to a Jump Device"))
-	}
-	// What does not read is refused before anybody is asked anything.
-	if len(p.Params) > 0 && !json.Valid(p.Params) {
-		return nil, wire.Refused("unreadable_ask", wire.TextBadParams)
 	}
 	if k := method.needs(p.Params); k != "" {
 		if err := d.approvalNow(c, k); err != nil {

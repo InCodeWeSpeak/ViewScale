@@ -2,12 +2,17 @@ package device_test
 
 import (
 	"context"
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
 	"net/http"
 	"testing"
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/direct"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lanes"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/seal"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/uplink"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
@@ -16,7 +21,7 @@ import (
 type socketOnly struct{ opened chan struct{} }
 
 func (s socketOnly) Status(string) {}
-func (s socketOnly) Opened(context.Context, http.Header) bool {
+func (s socketOnly) Opened(context.Context) bool {
 	s.opened <- struct{}{}
 	return false
 }
@@ -33,11 +38,7 @@ func TestBulkOnOneChannelHoldsUpNoOther(t *testing.T) {
 	a := newAppServer(t)
 	a.frames = make(chan []byte, 4)
 	opened := make(chan struct{}, 1)
-	up := uplink.New(a.url(), "/connect", func() http.Header {
-		h := http.Header{}
-		h.Set("X-Device-Signature", "test")
-		return h
-	}, socketOnly{opened})
+	up := uplink.New(a.url(), "/connect", &testHandshake{server: a.public}, socketOnly{opened})
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	go up.Run(ctx)
@@ -93,4 +94,33 @@ func TestBulkOnOneChannelHoldsUpNoOther(t *testing.T) {
 	if fileParts > 150 {
 		t.Fatalf("the other channel's message waited behind %d of %d parts of the file", fileParts, parts)
 	}
+}
+
+// testHandshake seals a socket as the daemon does, as the Device the fake
+// app server expects: an all-zero seed, id dev_test.
+type testHandshake struct {
+	server string
+	once   *ecdh.PrivateKey
+}
+
+func (h *testHandshake) Start(context.Context) (http.Header, error) {
+	h.once, _ = ecdh.X25519().GenerateKey(rand.Reader)
+	header := http.Header{}
+	header.Set("X-Device-Key", wire.B64.EncodeToString(h.once.PublicKey().Bytes()))
+	return header, nil
+}
+
+func (h *testHandshake) Finish(header http.Header) (*seal.Socket, []byte, error) {
+	me, _ := store.IdentityFrom(make([]byte, 32))
+	server, _ := base64.StdEncoding.DecodeString(h.server)
+	serverOnce, err := wire.B64.DecodeString(header.Get("X-ViewScale-Key"))
+	if err != nil {
+		return nil, nil, err
+	}
+	keys, err := seal.DeviceSocket(me.Key, h.once, server, serverOnce, "dev_test")
+	if err != nil {
+		return nil, nil, err
+	}
+	hello, err := wire.Notify("device.hello", wire.HelloParams{})
+	return keys, hello, err
 }

@@ -276,14 +276,22 @@ func (j *Joinscript) check(w http.ResponseWriter, r *http.Request) error {
 	if err := common.Known(r.URL, "code"); err != nil {
 		return err
 	}
-	if err := j.Limits.JoinIP.Take(common.From(r.Context()).IP); err != nil {
+	if err := j.Limits.JoinIP.Take(common.Network(common.From(r.Context()).IP)); err != nil {
 		return err
 	}
 	live := false
 	if asked, ok := common.JoinCode(r.URL.Query().Get("code")); ok {
+		// Counted with the join's misses, as it tests codes as a join does.
+		sixDigits := asked < 1_000_000
+		if sixDigits && j.Limits.JoinMiss.Spent("") {
+			return common.ErrTooMany
+		}
 		kind, expires, found, err := data.JoinCodeExpiry(r.Context(), j.DB, asked)
 		if err != nil {
 			return err
+		}
+		if sixDigits && !found {
+			_ = j.Limits.JoinMiss.Take("")
 		}
 		live = found && (kind != "temporary" || expires > common.Now())
 	}

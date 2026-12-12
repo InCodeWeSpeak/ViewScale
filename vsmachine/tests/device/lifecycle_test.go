@@ -231,7 +231,7 @@ func TestOwnWindowStarts(t *testing.T) {
 	done := make(chan int, 1)
 	go func() {
 		done <- device.RunDaemon(device.Config{Version: "test", Keys: store.Folder{Dir: dir},
-			Held: &store.Config{DeviceID: "dev_test"}, Seed: make([]byte, 32), AppServer: a.url(),
+			Held: &store.Config{DeviceID: "dev_test", ServerPublicKey: a.public}, Seed: make([]byte, 32), AppServer: a.url(),
 			Mode: device.Installed, Services: &fakeServices{keys: store.Folder{Dir: dir}}, Context: ctx,
 			Window: func(c device.Controls) device.UI { return window.NewUI(c) }})
 	}()

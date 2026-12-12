@@ -449,7 +449,7 @@ func enrol(keys store.Folder, appServer, code string, installed bool) (*store.Co
 	}
 	body, err := json.Marshal(map[string]any{
 		"code":             code,
-		"publicKey":        ident.SigningPublic(),
+		"publicKey":        ident.Public(),
 		"hostname":         facts.Hostname,
 		"os":               facts.OS,
 		"osVersion":        facts.OSVersion,

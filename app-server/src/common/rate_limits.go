@@ -5,6 +5,7 @@
 package common
 
 import (
+	"net/netip"
 	"sync"
 	"time"
 )
@@ -30,6 +31,13 @@ type Limits struct {
 	LinkEmail, LinkIP, CodeIP, CodeEmail, JoinIP *Limit
 	// RegisterIP is an agent's client registering itself.
 	RegisterIP *Limit
+	// JoinMiss is every six-digit code not found, from anywhere, counted as
+	// one: a temporary code lives fifteen minutes, so many addresses at 30 a
+	// minute each could otherwise try all 900 000. Once spent, every six-digit
+	// code is refused for the rest of the minute, found or not, so a refusal
+	// tells nothing. Nine-digit codes, nine hundred million of them, are left
+	// to the per-address limit.
+	JoinMiss *Limit
 }
 
 // Defaults are the limits an app server runs with.
@@ -41,6 +49,7 @@ func Defaults() *Limits {
 		CodeEmail:  NewLimit(4, time.Minute),
 		JoinIP:     NewLimit(30, time.Minute),
 		RegisterIP: NewLimit(10, time.Minute),
+		JoinMiss:   NewLimit(300, time.Minute),
 	}
 }
 
@@ -86,6 +95,29 @@ func (l *Limit) Take(key string) error {
 	}
 	w.n++
 	return nil
+}
+
+// Spent is whether key has no call left in its window, without counting one.
+func (l *Limit) Spent(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	w := l.windows[key]
+	return w != nil && l.Now().Sub(w.start) < l.Period && w.n >= l.Most
+}
+
+// Network is what a caller's address is counted as: an IPv4 address itself,
+// and an IPv6 address by its /64, which is one subscriber's and hands them
+// more addresses than any limit could count one by one.
+func Network(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	if a = a.Unmap(); !a.Is6() {
+		return a.String()
+	}
+	p, _ := a.Prefix(64)
+	return p.String()
 }
 
 // Windows is how many keys are held.

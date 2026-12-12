@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -18,7 +17,7 @@ import (
 
 // The fast tier is the app server, its API and MCP over HTTP, with no lab VM
 // and no ssh. It checks what a deploy can break -- the pages served, their
-// headers, every route's door, the database answering, the signed manifest,
+// headers, every route's door, the database answering, the manifest,
 // OAuth and the agent endpoint, a daemon's channel -- and leaves the rules
 // behind each route to app-server/tests.
 
@@ -132,24 +131,21 @@ func pageChecks(t *table) {
 
 func downloadChecks(t *table, scr *scratch) {
 	const group = "Downloads"
-	t.check(group, "the manifest names a version and verifies against the server key", func() error {
-		pub, err := get("/api/daemon/downloads/server_public_key.pub")
-		if err != nil {
-			return err
-		}
+	t.check(group, "the manifest names a version and a hash for each build", func() error {
 		body, err := get("/api/daemon/downloads/manifest.json")
 		if err != nil {
 			return err
 		}
-		sig, err := get("/api/daemon/downloads/manifest.sig")
-		if err != nil {
-			return err
-		}
 		if scr != nil && body.status == 404 {
-			return skip("a scratch app server has no daemon builds to sign: the image build makes them")
+			return skip("a scratch app server has no daemon builds: the image build makes them")
 		}
-		if pub.status != 200 || body.status != 200 || sig.status != 200 {
-			return fmt.Errorf("server_public_key.pub %d, manifest.json %d, manifest.sig %d", pub.status, body.status, sig.status)
+		if body.status != 200 {
+			return fmt.Errorf("manifest.json %d", body.status)
+		}
+		for _, gone := range []string{"manifest.sig", "server_public_key.pub"} {
+			if old, err := get("/api/daemon/downloads/" + gone); err != nil || old.status != 404 {
+				return fmt.Errorf("%s still served", gone)
+			}
 		}
 		var m struct {
 			Version string                       `json:"version"`
@@ -159,21 +155,13 @@ func downloadChecks(t *table, scr *scratch) {
 		if m.Version == "" {
 			return errors.New("the manifest names no version")
 		}
-		key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(pub.raw)))
-		if err != nil || len(key) != ed25519.PublicKeySize {
-			return errors.New("the server public key does not read")
-		}
-		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sig.raw)))
-		if err != nil || !ed25519.Verify(key, body.raw, raw) {
-			return errors.New("manifest.sig does not verify against the server key")
-		}
-		changed := bytes.Clone(body.raw)
-		changed[len(changed)/2] ^= 1
-		if ed25519.Verify(key, changed, raw) {
-			return errors.New("a changed manifest verifies")
-		}
 		if len(m.Builds) == 0 {
-			return skip(m.Version + " verifies, but names no builds: none were made for this app server")
+			return skip(m.Version + " names no builds: none were made for this app server")
+		}
+		for platform, build := range m.Builds {
+			if len(build["sha256"]) != 64 {
+				return fmt.Errorf("%s has no sha256", platform)
+			}
 		}
 		return note(fmt.Sprintf("%s, %d builds", m.Version, len(m.Builds)))
 	})
@@ -561,6 +549,53 @@ func apiChecks(t *table, acc *account) {
 			return err
 		}
 		return acc.person.refused(400, "Unknown field: nmae.", "PATCH", fmt.Sprintf("/api/policies/%v", policies[0]["id"]), map[string]any{"nmae": "smoke"})
+	})
+
+	needs("a password change ends the member's API keys and agent tokens, and a key makes no key", func() error {
+		if acc.role != "owner" && acc.role != "admin" {
+			return skip("adding a member needs an Admin")
+		}
+		email, password := "smoke-"+lower(10)+"@example.com", secret()
+		made, err := acc.person.want(201, "POST", "/api/members", map[string]any{"email": email, "role": "operator", "password": password})
+		if err != nil {
+			return err
+		}
+		id, _ := made["user_id"].(string)
+		acc.later(func() { acc.person.do("DELETE", "/api/members/"+id, nil) })
+		m, err := signIn(email, password)
+		if err != nil {
+			return err
+		}
+		key, _, err := m.apiKey("smoke password change")
+		if err != nil {
+			return err
+		}
+		// A stolen key that could make keys would outlast its own revoking.
+		if err := key.refused(409, "API keys requires a browser Session.", "POST", "/api/sessions", map[string]any{"kind": "api_key", "name": "smoke"}); err != nil {
+			return err
+		}
+		agent, err := m.oauth()
+		if err != nil {
+			return err
+		}
+		if _, err := key.want(200, "GET", "/api/me", nil); err != nil {
+			return err
+		}
+		if _, err := agent.tool("devices_list", nil); err != nil {
+			return err
+		}
+		if _, err := m.person.want(204, "PATCH", "/api/members/me", map[string]any{"password": secret(), "current_password": password}); err != nil {
+			return err
+		}
+		if a, err := key.do("GET", "/api/me", nil); err != nil || a.status != 401 {
+			return fmt.Errorf("after the password change the API key answered %d %v", a.status, err)
+		}
+		if a, err := agent.rpc("tools/list", nil); err != nil || a.status != 401 {
+			return fmt.Errorf("after the password change the agent token answered %d %v", a.status, err)
+		}
+		// The browser that changed it stays signed in.
+		_, err = m.person.want(200, "GET", "/api/me", nil)
+		return err
 	})
 
 	needs("a made-up id and another record's id answer the same 404", func() error {

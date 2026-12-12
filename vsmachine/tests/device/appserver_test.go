@@ -3,12 +3,15 @@ package device_test
 import (
 	"bufio"
 	"context"
+	"crypto/ecdh"
+	"crypto/rand"
 	"crypto/sha1"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/seal"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
@@ -19,6 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -36,11 +40,17 @@ import (
 type fakeAppServer struct {
 	t      *testing.T
 	server *httptest.Server
+	// key is its X25519 key, as the app server's is; public is its public
+	// half as a Device holds it; device is the public key of the Device the
+	// tests run, made from an all-zero seed.
+	key    *ecdh.PrivateKey
+	public string
+	device []byte
 
 	mu sync.Mutex
 	// refuse is a status the next upgrades are answered with; 0 takes them.
 	refuse int
-	// version is the release said in X-ViewScale-Version on each upgrade taken.
+	// version is the release said in release.set on each socket taken.
 	version string
 	conns   []*serverConn
 	said    []said
@@ -62,7 +72,10 @@ type said struct {
 }
 
 func newAppServer(t *testing.T) *fakeAppServer {
-	a := &fakeAppServer{t: t, heard: make(chan said, 256), opened: make(chan *serverConn, 16)}
+	key, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	device, _ := store.IdentityFrom(make([]byte, 32))
+	a := &fakeAppServer{t: t, key: key, public: base64.StdEncoding.EncodeToString(key.PublicKey().Bytes()),
+		device: device.Key.PublicKey().Bytes(), heard: make(chan said, 256), opened: make(chan *serverConn, 16)}
 	a.server = httptest.NewTLSServer(http.HandlerFunc(a.serve))
 	t.Cleanup(func() {
 		a.mu.Lock()
@@ -84,8 +97,15 @@ func (a *fakeAppServer) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(refuse)
 		return
 	}
-	if r.Header.Get("X-Device-Signature") == "" || r.Header.Get("Sec-WebSocket-Key") == "" {
-		w.WriteHeader(http.StatusUnauthorized)
+	deviceOnce, err := wire.B64.DecodeString(r.Header.Get("X-Device-Key"))
+	if err != nil || r.Header.Get("Sec-WebSocket-Key") == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	once, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	keys, err := seal.ServerSocket(a.key, once, a.device, deviceOnce, "dev_test")
+	if err != nil {
+		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
 	sum := sha1.Sum([]byte(r.Header.Get("Sec-WebSocket-Key") + ws.Magic))
@@ -93,13 +113,18 @@ func (a *fakeAppServer) serve(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	via := ""
-	if version != "" {
-		via = "X-ViewScale-Version: " + version + "\r\n"
-	}
-	fmt.Fprintf(rw, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n%s\r\n", base64.StdEncoding.EncodeToString(sum[:]), via)
+	fmt.Fprintf(rw, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\nX-ViewScale-Key: %s\r\n\r\n",
+		base64.StdEncoding.EncodeToString(sum[:]), wire.B64.EncodeToString(once.PublicKey().Bytes()))
 	rw.Flush()
-	c := &serverConn{conn: raw, reader: rw.Reader}
+	c := &serverConn{conn: raw, reader: rw.Reader, keys: keys}
+	// The Device's first message is what it is, and proves it.
+	if opcode, payload, err := c.read(); err != nil || opcode != ws.OpText || !strings.Contains(string(payload), `"device.hello"`) {
+		raw.Close()
+		return
+	}
+	if version != "" {
+		c.notify("release.set", wire.ReleaseSetParams{Version: version, SHA256: strings.Repeat("ab", 32)})
+	}
 	a.mu.Lock()
 	a.conns = append(a.conns, c)
 	a.mu.Unlock()
@@ -190,6 +215,11 @@ type serverConn struct {
 	conn   net.Conn
 	reader *bufio.Reader
 	wmu    sync.Mutex
+	// keys seal what it writes and open what it reads; last is the last
+	// message it sealed, as it went on the wire.
+	keys *seal.Socket
+	mu   sync.Mutex
+	last []byte
 }
 
 func (c *serverConn) read() (int, []byte, error) {
@@ -232,10 +262,28 @@ func (c *serverConn) read() (int, []byte, error) {
 	if opcode == ws.OpClose {
 		return 0, nil, errors.New("closed")
 	}
+	if opcode == ws.OpText || opcode == ws.OpBinary {
+		plain, err := c.keys.Open(byte(opcode), payload)
+		return opcode, plain, err
+	}
 	return opcode, payload, nil
 }
 
+// write sends payload, sealed when it is a message.
 func (c *serverConn) write(opcode int, payload []byte) error {
+	if opcode == ws.OpText || opcode == ws.OpBinary {
+		c.wmu.Lock()
+		payload = c.keys.Seal(byte(opcode), payload)
+		c.wmu.Unlock()
+		c.mu.Lock()
+		c.last = payload
+		c.mu.Unlock()
+	}
+	return c.writeRaw(opcode, payload)
+}
+
+// writeRaw sends payload as it is.
+func (c *serverConn) writeRaw(opcode int, payload []byte) error {
 	header := []byte{byte(0x80 | opcode)}
 	switch n := len(payload); {
 	case n < 126:
@@ -354,6 +402,13 @@ func runDaemon(t *testing.T, a *fakeAppServer, mode device.Mode) *running {
 // runDaemonWith is runDaemon with its service manager set up first.
 func runDaemonWith(t *testing.T, a *fakeAppServer, mode device.Mode, set func(*fakeServices)) *running {
 	t.Helper()
+	return runDaemonHolding(t, a, mode, set, a.public)
+}
+
+// runDaemonHolding is runDaemonWith on a Device that holds serverKey, the app
+// server's public key, as one that joined does.
+func runDaemonHolding(t *testing.T, a *fakeAppServer, mode device.Mode, set func(*fakeServices), serverKey string) *running {
+	t.Helper()
 	dir := t.TempDir()
 	keys := store.Folder{Dir: dir}
 	if mode == device.Temporary {
@@ -375,7 +430,7 @@ func runDaemonWith(t *testing.T, a *fakeAppServer, mode device.Mode, set func(*f
 	go func() {
 		defer close(r.done)
 		r.code = device.RunDaemon(device.Config{
-			Version: "test", Keys: keys, Held: &store.Config{DeviceID: "dev_test"}, Seed: seed,
+			Version: "test", Keys: keys, Held: &store.Config{DeviceID: "dev_test", ServerPublicKey: serverKey}, Seed: seed,
 			AppServer: a.url(), Mode: mode,
 			UI: quietUI{}, Services: r.services, Context: ctx,
 		})

@@ -196,7 +196,7 @@ func TestAgentTypesAndReads(t *testing.T) {
 	ask := func(method string, params any) any {
 		t.Helper()
 		raw, _ := json.Marshal(params)
-		answer, err := d.AgentAsk(wire.AgentAskParams{ChannelID: "a1", Method: method, Params: raw})
+		answer, err := agentAsk(d, "a1", method, raw)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -204,6 +204,9 @@ func TestAgentTypesAndReads(t *testing.T) {
 	}
 	ask("terminal.type", wire.SessionTypeParams{Text: "echo agent-typed", Enter: true})
 	waitUntil(t, 20*time.Second, func() bool {
-		return strings.Count(ask("terminal.read", struct{}{}).(wire.SessionReadResult).Text, "agent-typed") >= 2
+		var read wire.SessionReadResult
+		b, _ := json.Marshal(ask("terminal.read", struct{}{}))
+		json.Unmarshal(b, &read)
+		return strings.Count(read.Text, "agent-typed") >= 2
 	})
 }

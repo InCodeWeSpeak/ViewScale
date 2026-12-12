@@ -14,11 +14,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/jumpdevice"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/desktop"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/jumpdevice"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/service"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
@@ -94,17 +94,13 @@ func New(cfg Config) *Daemon {
 		cfg.Desktop = desktop.Local{}
 	}
 	d := &Daemon{
-		version: cfg.Version, appServer: cfg.AppServer, deviceID: held.DeviceID,
+		version: cfg.Version, appServer: cfg.AppServer, deviceID: held.DeviceID, serverPublicKey: held.ServerPublicKey,
 		seed: cfg.Seed, store: cfg.Keys, policy: store.OpenPolicy(cfg.Keys.Dir), installed: cfg.Mode != Temporary,
 		services: cfg.Services, role: cfg.Role,
 		children: cfg.Children, chatLog: chat.New(), Ui: cfg.UI,
 	}
 	if d.services == nil {
 		d.services = service.System{Role: cfg.Role}
-	}
-	if held.ServerPublicKey != "" {
-		key := held.ServerPublicKey
-		d.serverPublicKey.Store(&key)
 	}
 	d.gate = gate.New(d.policy, asker{d})
 	d.screen = viewing.New(cfg.Desktop, d.gate)
@@ -119,7 +115,7 @@ func New(cfg Config) *Daemon {
 			w.Notify(who, text, d.children != nil && d.children.Chatting())
 		}
 	})
-	d.up = uplink.New(cfg.AppServer, "/api/daemon/"+held.DeviceID+"/connect", d.signedConnect, d)
+	d.up = uplink.New(cfg.AppServer, "/api/daemon/"+held.DeviceID+"/connect", dialer{d}, d)
 	d.elevatedSession.Store(held.ElevatedSession)
 	d.reg.open, d.reg.pending = map[string]*Channel{}, map[string]*Channel{}
 	d.uninstalling = cfg.Mode == Uninstalling

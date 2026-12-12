@@ -75,7 +75,7 @@ func (h *Hub) sendJumpDevices(ctx context.Context, d *daemon, deviceID string, a
 	d.mu.Lock()
 	same := d.jumpDevices == string(sum[:]) && !again
 	d.mu.Unlock()
-	if !same && d.send(notification("jump_devices.set", map[string]any{"devices": held})) == nil {
+	if !same && d.notify("jump_devices.set", map[string]any{"devices": held}) == nil {
 		d.mu.Lock()
 		d.jumpDevices = string(sum[:])
 		d.mu.Unlock()

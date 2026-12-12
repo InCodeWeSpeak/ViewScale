@@ -335,10 +335,10 @@ func TestAnAgentOnADevice(t *testing.T) {
 		done <- said
 	}()
 	open := d.next("channel.open")
-	if open.Params["audience"] != "agent" || open.Params["client"] != "agent" || open.Params["viewer_key"] != nil {
+	if open.Params["audience"] != "agent" || open.Params["client"] != "agent" || open.Params["viewer_key"] == nil {
 		t.Fatalf("opened with %v", open.Params)
 	}
-	d.say(map[string]any{"jsonrpc": "2.0", "id": *open.ID, "result": map[string]any{}})
+	d.openAgent(open)
 	if said := <-done; said["connected"] != true || said["name"] != "desk" || said["device_id"] != id {
 		t.Fatalf("connect: %v", said)
 	}
@@ -349,11 +349,11 @@ func TestAnAgentOnADevice(t *testing.T) {
 		said, _ := w.tool(access, win, "terminal_type", map[string]any{"device": id, "text": "uptime"})
 		done <- said
 	}()
-	ask := d.next("agent.ask")
+	ask := d.nextAsk()
 	if ask.Params["method"] != "terminal.type" || ask.Params["channel_id"] != open.Params["channel_id"] {
 		t.Fatalf("asked %v", ask.Params)
 	}
-	d.say(map[string]any{"jsonrpc": "2.0", "id": *ask.ID, "result": map[string]any{"typed": true}})
+	d.answerAsk(ask, map[string]any{"typed": true})
 	if said := <-done; said["typed"] != true {
 		t.Fatalf("type: %v", said)
 	}
@@ -365,11 +365,11 @@ func TestAnAgentOnADevice(t *testing.T) {
 		said, _ := w.tool(access, win, "terminal_type", map[string]any{"device": id, "key": "ctrl+c"})
 		done <- said
 	}()
-	ask = d.next("agent.ask")
+	ask = d.nextAsk()
 	if p := ask.Params["params"].(map[string]any); p["key"] != "ctrl+c" || p["text"] != "" || p["enter"] != false {
 		t.Fatalf("key asked as %v", p)
 	}
-	d.say(map[string]any{"jsonrpc": "2.0", "id": *ask.ID, "result": map[string]any{"typed": true}})
+	d.answerAsk(ask, map[string]any{"typed": true})
 	<-done
 	if said, _ := w.tool(access, win, "terminal_type", map[string]any{"device": id}); !strings.Contains(serverText(said["error"]), "text or key is required.") {
 		t.Fatalf("neither text nor key: %v", said)
@@ -378,7 +378,7 @@ func TestAnAgentOnADevice(t *testing.T) {
 		said, _ := w.tool(access, win, "terminal_type", map[string]any{"device": id, "text": "uptime"})
 		done <- said
 	}()
-	ask = d.next("agent.ask")
+	ask = d.nextAsk()
 	d.say(map[string]any{"jsonrpc": "2.0", "id": *ask.ID, "error": map[string]any{"code": 1, "message": "No such channel.", "reason": "no_such_channel"}})
 	if said := <-done; !strings.Contains(serverText(said["error"]), "ten minutes unused") {
 		t.Fatalf("a channel gone: %v", said)
@@ -396,7 +396,7 @@ func TestAnAgentOnADevice(t *testing.T) {
 		done <- said
 	}()
 	open = d.next("channel.open")
-	d.say(map[string]any{"jsonrpc": "2.0", "id": *open.ID, "result": nil})
+	d.openAgent(open)
 	<-done
 	w.want(204, "", w.owner, "PATCH", w.path("/instructions/settings"), map[string]any{"agent_instruction": "Ask first."})
 	// The settings as read by the next call carry the new instruction.
@@ -453,7 +453,7 @@ func TestAnAgentOnAJumpDevice(t *testing.T) {
 	if open.Params["jump_device"] != connection || open.Params["audience"] != "agent" {
 		t.Fatalf("opened with %v", open.Params)
 	}
-	d.say(map[string]any{"jsonrpc": "2.0", "id": *open.ID, "result": map[string]any{}})
+	d.openAgent(open)
 	if said := <-done; said["connected"] != true || said["device_id"] != id {
 		t.Fatalf("connect: %v", said)
 	}
@@ -465,11 +465,11 @@ func TestAnAgentOnAJumpDevice(t *testing.T) {
 		said, _ := w.tool(access, win, "sign_in_create", map[string]any{"device": "switch", "user": "admin", "password": "hunter2"})
 		done <- said
 	}()
-	ask := d.next("agent.ask")
+	ask := d.nextAsk()
 	if p := ask.Params["params"].(map[string]any); ask.Params["method"] != "sign_in.create" || ask.Params["channel_id"] != open.Params["channel_id"] || p["user"] != "admin" || p["password"] != "hunter2" {
 		t.Fatalf("asked %v", ask.Params)
 	}
-	d.say(map[string]any{"jsonrpc": "2.0", "id": *ask.ID, "result": map[string]any{"signed_in": true}})
+	d.answerAsk(ask, map[string]any{"signed_in": true})
 	if said := <-done; said["signed_in"] != true {
 		t.Fatalf("sign in: %v", said)
 	}
@@ -483,11 +483,11 @@ func TestAnAgentOnAJumpDevice(t *testing.T) {
 		said, _ := w.tool(access, win, "terminal_type", map[string]any{"device": id, "text": "show version"})
 		done <- said
 	}()
-	ask = d.next("agent.ask")
+	ask = d.nextAsk()
 	if ask.Params["method"] != "terminal.type" || ask.Params["channel_id"] != open.Params["channel_id"] {
 		t.Fatalf("asked %v", ask.Params)
 	}
-	d.say(map[string]any{"jsonrpc": "2.0", "id": *ask.ID, "result": map[string]any{"typed": true}})
+	d.answerAsk(ask, map[string]any{"typed": true})
 	if said := <-done; said["typed"] != true {
 		t.Fatalf("type: %v", said)
 	}
@@ -526,7 +526,7 @@ func TestAConnectOutlastsItsCaller(t *testing.T) {
 	}()
 	open := d.next("channel.open")
 	cancel()
-	d.say(map[string]any{"jsonrpc": "2.0", "id": *open.ID, "result": map[string]any{}})
+	d.openAgent(open)
 	<-done
 
 	// The person said Allow: the channel is on the window, and revoking the

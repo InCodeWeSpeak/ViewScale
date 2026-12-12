@@ -151,7 +151,7 @@ const DOCS=[
 <p>The <b>Team</b> page lists the members and their roles. Press <b>Add</b> to add someone with an email, a first and last name and, where people sign in with a password, a password. Nothing is sent, so tell them the password. <b>Password</b> starts as a random one, which can be typed over. Its <b>Segments</b>, <b>Policies</b> and <b>Devices</b> tabs give them what they reach from the start; open a member later to change any of it. Every role follows the same rule: a member reaches a Device when both its Segment and its Policy are ticked on their <b>Segments</b> and <b>Policies</b> tabs, or when the Device is ticked on their <b>Devices</b> tab. A Device ticked there is reached whatever its Segment and Policy, and nothing else from them comes with it. Nothing ticked is nothing reached.</p>
 <p><b>Automatically Assign New Segments</b> gives the member every Segment made later. A new member starts with it and with every Segment there is, except a <b>Limited</b> member, who starts with nothing. Policies are not assigned: a Policy decides what is done on a Device, not who reaches it.</p>
 <p><b>Disable</b> takes away a member's access but keeps them on the team. Once disabled, <b>Delete</b> takes them off the team and deletes their personal Devices and temporary sessions. Codes they made are cancelled.</p>
-<p>An Admin's <b>Sign-in</b> tab on a member sets a new password, typed twice, with <b>Set Password</b>, and ends their sessions; there is no password reset by email. <b>Reset</b> beside <b>2FA</b> there clears their authenticator, so their next sign-in sets it up again.</p>
+<p>An Admin's <b>Sign-in</b> tab on a member sets a new password, typed twice, with <b>Set Password</b>, and ends their sessions, agents and API keys; there is no password reset by email. <b>Reset</b> beside <b>2FA</b> there clears their authenticator, so their next sign-in sets it up again.</p>
 <p>The <b>Settings</b> tab of <b>Team</b> has a panel for each way people sign in: <b>Password</b>, <b>Single Sign-On</b> and <b>Identity-Aware Proxy</b>. Tick <b>Enabled</b> on any of them; at least one stays on. The way you signed in with is ticked and cannot be turned off from your own session. A panel shows its fields only while Enabled is ticked, and keeps them while it is off. Turning a way off signs out everyone who signed in with it. Agents and API keys are not affected.</p>
 <p>With <b>Password</b>, <b>Enforce 2FA</b> is the same for everybody: <b>Off</b>, <b>Authenticator App</b> or <b>Email Code</b>. With an authenticator app, somebody who has none set up sets one up at their next sign-in. <b>Single Sign-On</b> takes the provider's <b>Issuer</b>, <b>Client ID</b> and <b>Client Secret</b>; register the <b>Redirect URI</b> shown with the provider. The provider handles passwords and 2FA, and changing the provider signs out everyone who signed in through it.</p>
 <p><b>Identity-Aware Proxy</b> is for a proxy in front of ViewScale that signs people in itself, such as Cloudflare Access or Google IAP. It puts a signed token in a header on every request; the sign-in page sends it, and nobody types anything. <b>Provider</b> fills in the <b>Header</b>, <b>Keys URL</b> and <b>Issuer</b> for Cloudflare Access or Google IAP; for Cloudflare, put your team's name in place of <code>&lt;team&gt;</code>. <b>Audience</b> is the application's audience tag from the proxy, and <b>Email Claim</b> the claim that holds the address, <code>email</code> unless the proxy says otherwise. The keys are fetched when it is saved, so a wrong <b>Keys URL</b> is refused then. The proxy handles 2FA. The person must already be a member: nobody is added by signing in.</p>
@@ -237,7 +237,7 @@ const DOCS=[
 <pre><code>curl -H "Authorization: Bearer &lt;key&gt;" \\
 https://&lt;your host&gt;/api/devices</code></pre>
 <p>To stop a key, click <b>Revoke</b> next to it. It is listed with your Connections too.</p>
-<p class="perm">Every member makes their own keys. A key acts as you, with your role.</p>`],
+<p class="perm">Every member makes their own keys, from a browser. A key acts as you, with your role. Changing your password ends every key you hold.</p>`],
   ['about','Reference','About','',`
 <p>Remote access to computers, for people and for AI agents, under Policies their owners set. What happens on a computer is encrypted between it and whoever is reaching it.</p>
 <div class="rows">
@@ -353,7 +353,7 @@ document.addEventListener('keydown',e=>{
 // A topic's links are written #docs/<topic>; drawn, they are addresses.
 const docsLinked=body=>body.replace(/href="#(docs\/[^"]*)"/g,(_,route)=>`href="${addressOf(route)}"`);
 
-// About's release is the one the Devices take, read from the signed manifest
+// About's release is the one the Devices take, read from the manifest
 // they update from.
 const ABOUT_PLATFORMS={'windows-amd64':'Windows x64','windows-arm64':'Windows ARM64','linux-amd64':'Linux x64','linux-arm64':'Linux ARM64'};
 function aboutRelease(){

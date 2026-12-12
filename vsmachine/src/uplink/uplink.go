@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/seal"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
 )
@@ -23,10 +24,9 @@ import (
 type Device interface {
 	// Status is the socket's state: "connecting" or "connected".
 	Status(state string)
-	// Opened is the socket open and signed in, with the headers the app server
-	// answered the upgrade with; ctx ends with the socket. True ends the run:
-	// an uninstall that has said so.
-	Opened(ctx context.Context, header http.Header) (end bool)
+	// Opened is the socket open and sealed; ctx ends with the socket. True
+	// ends the run: an uninstall that has said so.
+	Opened(ctx context.Context) (end bool)
 	// Message is a request or notification, and Frame a channel's frame.
 	Message(msg wire.Envelope)
 	Frame(payload []byte)
@@ -64,13 +64,21 @@ type dialError struct{ err error }
 func (e *dialError) Error() string { return e.err.Error() }
 func (e *dialError) Unwrap() error { return e.err }
 
+// Handshake seals the socket: Start is the upgrade's headers, and Finish,
+// given the headers the app server answered with, the socket's keys and the
+// first message the Device says on it, which proves it.
+type Handshake interface {
+	Start(ctx context.Context) (http.Header, error)
+	Finish(header http.Header) (*seal.Socket, []byte, error)
+}
+
 // Uplink is the socket as it stands, under its own lock: the link while one
 // is open, and what the app server was last told the Device ends for, which
 // the socket closes with.
 type Uplink struct {
 	appServer string
 	url       string
-	header    func() http.Header
+	handshake Handshake
 	device    Device
 
 	mu     sync.Mutex
@@ -78,10 +86,10 @@ type Uplink struct {
 	ending string
 }
 
-// New is the socket to appServer, dialled at path with the headers header
-// makes at each dial.
-func New(appServer, path string, header func() http.Header, device Device) *Uplink {
-	return &Uplink{appServer: appServer, url: appServer + path, header: header, device: device}
+// New is the socket to appServer, dialled at path and sealed by handshake at
+// each dial.
+func New(appServer, path string, handshake Handshake, device Device) *Uplink {
+	return &Uplink{appServer: appServer, url: appServer + path, handshake: handshake, device: device}
 }
 
 // ---- writing ----
@@ -96,6 +104,7 @@ func New(appServer, path string, header func() http.Header, device Device) *Upli
 // kept small, so what is interactive waits behind little of it.
 type socket struct {
 	conn   *ws.Conn
+	keys   *seal.Socket
 	urgent chan outgoing
 	bulk   chan outgoing
 	done   chan struct{}
@@ -112,14 +121,16 @@ type outgoing struct {
 // What the kernel may hold for the socket.
 const linkSendBuffer = 256 << 10
 
-func newSocket(conn *ws.Conn) *socket {
+func newSocket(conn *ws.Conn, keys *seal.Socket, hello []byte) *socket {
 	conn.LimitSendBuffer(linkSendBuffer)
-	l := &socket{conn: conn, urgent: make(chan outgoing), bulk: make(chan outgoing), done: make(chan struct{})}
-	go l.run()
+	l := &socket{conn: conn, keys: keys, urgent: make(chan outgoing), bulk: make(chan outgoing), done: make(chan struct{})}
+	go l.run(hello)
 	return l
 }
 
-func (l *socket) run() {
+// run writes hello first, before anything else can be, then the rest.
+func (l *socket) run(hello []byte) {
+	l.write(outgoing{opcode: ws.OpText, payload: hello})
 	for {
 		select {
 		case m := <-l.urgent:
@@ -141,7 +152,7 @@ func (l *socket) run() {
 }
 
 func (l *socket) write(m outgoing) {
-	l.conn.WriteMessage(m.opcode, m.payload)
+	l.conn.WriteMessage(m.opcode, l.keys.Seal(byte(m.opcode), m.payload))
 	if m.written != nil {
 		close(m.written)
 	}
@@ -289,18 +300,27 @@ func (u *Uplink) Run(ctx context.Context) {
 }
 
 func (u *Uplink) connect(ctx context.Context) error {
-	conn, response, err := ws.Dial(ctx, u.url, u.header())
+	header, err := u.handshake.Start(ctx)
+	if err != nil {
+		return &dialError{err}
+	}
+	conn, response, err := ws.Dial(ctx, u.url, header)
 	if err != nil {
 		if response != nil && response.StatusCode == http.StatusGone {
 			return errGone
 		}
 		return &dialError{err}
 	}
+	keys, hello, err := u.handshake.Finish(response.Header)
+	if err != nil {
+		conn.Close(1000, "")
+		return &dialError{err}
+	}
 	// The app server answers the ping sent every minute, so three minutes with
 	// nothing heard is a link that died without saying so, and redialling is
 	// what brings the Device back.
 	conn.ReadWithin(3 * time.Minute)
-	l := newSocket(conn)
+	l := newSocket(conn, keys, hello)
 	u.mu.Lock()
 	u.link = l
 	u.mu.Unlock()
@@ -316,7 +336,7 @@ func (u *Uplink) connect(ctx context.Context) error {
 		close(l.done)
 	}()
 	go u.keepUp(linked)
-	if u.device.Opened(linked, response.Header) {
+	if u.device.Opened(linked) {
 		return errEnded
 	}
 
@@ -332,6 +352,11 @@ func (u *Uplink) connect(ctx context.Context) error {
 			if ctx.Err() == nil {
 				audit.System("Disconnected: " + strings.TrimSuffix(err.Error(), ".") + ".")
 			}
+			return err
+		}
+		// What does not open is not the app server's: the socket ends.
+		if payload, err = keys.Open(byte(opcode), payload); err != nil {
+			audit.System("Disconnected: message not sealed by the app server.")
 			return err
 		}
 		if opcode == ws.OpBinary {

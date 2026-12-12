@@ -300,12 +300,13 @@ func UserPasswordHash(ctx context.Context, db *sql.DB, userID string) (string, e
 	return hash.String, err
 }
 
-// UserSetPassword writes an account's password hash and ends every person
-// Session of theirs but the one that changed it.
+// UserSetPassword writes an account's password hash and ends every Session
+// of theirs but the one that changed it: browsers, agents and API keys alike,
+// so whoever held one with the old password holds nothing.
 func UserSetPassword(ctx context.Context, db *sql.DB, userID, sessionID, hash string) error {
 	if _, err := db.ExecContext(ctx, "UPDATE users SET password_hash=? WHERE id=?", hash, userID); err != nil {
 		return err
 	}
-	_, err := common.End(ctx, db, "user_id=? AND kind='person' AND id<>?", userID, sessionID)
+	_, err := common.End(ctx, db, "user_id=? AND id<>?", userID, sessionID)
 	return err
 }

@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"crypto/ecdh"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -18,6 +21,7 @@ import (
 	daemon "github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/device"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
 )
 
 // daemonChecks run the real daemon in this process against the app server:
@@ -32,8 +36,10 @@ func daemonChecks(t *table, acc *account) {
 		"it comes online holding the Policy it joined with",
 		"a person's channel opens and answers a ping",
 		"Connect off in its Policy refuses the next channel",
+		"an agent's channel opens sealed and a sealed ask is answered",
 		"a socket cut under it is dialled again",
 		"an RDP Jump Device through it is on 3389, asks for a user, and says what refused it",
+		"a socket for its id without its key is closed 4401 and takes nothing",
 		"deleted, it is told so, forgets its key, removes its service and ends",
 	}
 	if acc == nil {
@@ -85,6 +91,25 @@ func daemonChecks(t *table, acc *account) {
 	})
 
 	t.check(group, names[4], func() error {
+		if _, err := acc.person.want(204, "PATCH", "/api/policies/"+d.policy, map[string]any{"agent_connect": "allow"}); err != nil {
+			return err
+		}
+		agent, err := acc.agentOf()
+		if err != nil {
+			return err
+		}
+		agent = agent.inWindow("smoke-sealed-" + lower(4))
+		if _, err := agent.tool("instructions_list", map[string]any{"device": d.id}); err != nil {
+			return err
+		}
+		if _, err := agent.tool("connect", map[string]any{"device": d.id}); err != nil {
+			return fmt.Errorf("connect: %w", err)
+		}
+		_, err = agent.tool("chat_list", map[string]any{"device": d.id})
+		return err
+	})
+
+	t.check(group, names[5], func() error {
 		if d.relay == nil {
 			return skip("the app server is reached by name, through a proxy a relay cannot stand in for")
 		}
@@ -105,9 +130,47 @@ func daemonChecks(t *table, acc *account) {
 		return acc.person.openDevice(d.id, func(*channel) error { return nil })
 	})
 
-	t.check(group, names[5], func() error { return rdpThrough(acc, d) })
+	t.check(group, names[6], func() error { return rdpThrough(acc, d) })
 
-	t.check(group, names[6], func() error {
+	t.check(group, names[7], func() error {
+		before, err := d.onlineSince()
+		if err != nil {
+			return err
+		}
+		// A one-time key of its own, but not the Device's key: the hello
+		// cannot be sealed as the app server expects, so it opens nothing.
+		once, _ := ecdh.X25519().GenerateKey(rand.Reader)
+		h := http.Header{}
+		h.Set("X-Device-Key", wire.B64.EncodeToString(once.PublicKey().Bytes()))
+		c, _, err := ws.Dial(context.Background(), d.address+"/api/daemon/"+d.id+"/connect", h)
+		if err != nil {
+			return fmt.Errorf("the upgrade itself: %w", err)
+		}
+		defer c.Close(1000, "")
+		hello := make([]byte, 64)
+		rand.Read(hello)
+		c.WriteMessage(ws.OpText, hello)
+		c.ReadWithin(10 * time.Second)
+		for {
+			if _, _, err := c.ReadMessage(); err != nil {
+				var closed *ws.CloseError
+				if !errors.As(err, &closed) || closed.Code != 4401 {
+					return fmt.Errorf("closed with %v, not 4401", err)
+				}
+				break
+			}
+		}
+		after, err := d.onlineSince()
+		if err != nil {
+			return err
+		}
+		if after != before {
+			return fmt.Errorf("its socket was replaced: online since %v, then %v", before, after)
+		}
+		return nil
+	})
+
+	t.check(group, names[8], func() error {
 		if _, err := acc.person.want(204, "DELETE", "/api/devices/"+d.id, nil); err != nil {
 			return err
 		}
@@ -134,11 +197,13 @@ func daemonChecks(t *table, acc *account) {
 type inProcess struct {
 	acc              *account
 	id, policy, code string
-	keys             store.Folder
-	services         *notedServices
-	relay            *relay
-	ended            chan int
-	stop             context.CancelFunc
+	// address is where it dials.
+	address  string
+	keys     store.Folder
+	services *notedServices
+	relay    *relay
+	ended    chan int
+	stop     context.CancelFunc
 }
 
 func startInProcess(acc *account) (*inProcess, error) {
@@ -174,13 +239,14 @@ func startInProcess(acc *account) (*inProcess, error) {
 		return nil, err
 	}
 	joined, err := nobody.do("POST", "/api/daemon", map[string]any{
-		"code": d.code, "publicKey": ident.SigningPublic(), "hostname": "smoke-daemon", "os": "windows",
+		"code": d.code, "publicKey": ident.Public(), "hostname": "smoke-daemon", "os": "windows",
 		"osVersion": "smoke", "arch": "amd64", "vsmachineVersion": "0.0.0", "installed": true, "runAs": "user"})
 	if err != nil {
 		d.remove()
 		return nil, err
 	}
 	d.id, _ = joined.body["deviceId"].(string)
+	serverKey, _ := joined.body["serverPublicKey"].(string)
 	if (joined.status != 200 && joined.status != 201) || d.id == "" {
 		d.remove()
 		return nil, fmt.Errorf("the join answered %d: %s", joined.status, joined.said())
@@ -205,25 +271,39 @@ func startInProcess(acc *account) (*inProcess, error) {
 	// A relay the run can cut stands between the daemon and an app server
 	// reached at an address and port, such as a scratch one. One reached by
 	// name sits behind a proxy that reads the name, so it is dialled direct.
-	address := server
+	d.address = server
 	if ip := net.ParseIP(target.Hostname()); ip != nil && target.Port() != "" {
 		if d.relay, err = newRelay(target.Host); err != nil {
 			d.remove()
 			return nil, err
 		}
-		address = target.Scheme + "://" + d.relay.address()
+		d.address = target.Scheme + "://" + d.relay.address()
 	}
 	d.services = &notedServices{}
 	ctx, stop := context.WithCancel(context.Background())
 	d.stop = stop
 	go func() {
 		d.ended <- daemon.RunDaemon(daemon.Config{
-			Version: "smoke", Keys: d.keys, Held: &store.Config{DeviceID: d.id}, Seed: seed,
-			AppServer: address, Mode: daemon.Installed,
+			Version: "smoke", Keys: d.keys, Held: &store.Config{DeviceID: d.id, ServerPublicKey: serverKey}, Seed: seed,
+			AppServer: d.address, Mode: daemon.Installed,
 			UI: silentUI{}, Services: d.services, Context: ctx,
 		})
 	}()
 	return d, nil
+}
+
+// onlineSince is when the Device's socket came online; it fails when the
+// Device is not online.
+func (d *inProcess) onlineSince() (float64, error) {
+	rows, err := d.acc.person.list("/api/devices?id="+d.id, "devices")
+	if err != nil {
+		return 0, err
+	}
+	if len(rows) != 1 || !online(rows[0]) {
+		return 0, errors.New("not online")
+	}
+	since, _ := firstConnection(rows[0])["online_since"].(float64)
+	return since, nil
 }
 
 // until waits for the Device's row to be ok.

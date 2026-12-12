@@ -306,7 +306,15 @@ func Answer(id json.RawMessage, result any, err error) ([]byte, error) {
 
 // ---- params, one struct per message ----
 
-// What a Device says it is with every connect, carried by the upgrade itself.
+// release.set: the release the app server runs, and the hash of this
+// Device's build of it, told on the sealed socket as it connects.
+type ReleaseSetParams struct {
+	Version string `json:"version"`
+	SHA256  string `json:"sha256"`
+}
+
+// device.hello: what a Device says it is, the first message on every socket,
+// which proves it.
 type HelloParams struct {
 	Version    string  `json:"version"`
 	Installed  bool    `json:"installed"`
@@ -425,9 +433,15 @@ type DeviceElevateParams struct {
 // An agent's ask on its held channel, carried by the app server as one request and
 // answered as one.
 type AgentAskParams struct {
-	ChannelID string          `json:"channel_id"`
-	Method    string          `json:"method"`
-	Params    json.RawMessage `json:"params,omitempty"`
+	ChannelID string `json:"channel_id"`
+	// Sealed is an AgentAsk sealed with the channel's keys, base64url.
+	Sealed string `json:"sealed"`
+}
+
+// AgentAsk is what an agent's ask carries, sealed: the method and its params.
+type AgentAsk struct {
+	Method string          `json:"method"`
+	Params json.RawMessage `json:"params,omitempty"`
 }
 
 // What an agent's asks carry, where it is not what the same message carries on

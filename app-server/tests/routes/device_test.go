@@ -2,8 +2,12 @@ package routes_test
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/ecdh"
+	"crypto/hkdf"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -23,15 +27,36 @@ type standIn struct {
 	t  *testing.T
 	id string
 	c  *websocket.Conn
+	// keys seal its socket; agents are the agents' channels' keys, by
+	// channel.
+	keys   *common.Socket
+	agents map[string]*standInKeys
+	// held is what was read while waiting to be taken, read again first.
+	held []heldMessage
+	// closedWith is how it closed while waiting to be taken.
+	closedWith websocket.StatusCode
 }
 
 var b64 = base64.RawURLEncoding
 
+// testServerKey is the server key of every world here, so a stand-in can
+// seal its socket with it.
+var testServerKey, _ = ecdh.X25519().GenerateKey(rand.Reader)
+
+// deviceKey is a Device's key: its public half as it joins, and the key.
+func deviceKey() ([]byte, *ecdh.PrivateKey, error) {
+	key, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, nil, err
+	}
+	return key.PublicKey().Bytes(), key, nil
+}
+
 // joined is a Device joined with a permanent code, with its key.
-func (w *world) joined(srv *httptest.Server) (string, ed25519.PrivateKey) {
+func (w *world) joined(srv *httptest.Server) (string, *ecdh.PrivateKey) {
 	w.t.Helper()
 	code := w.want(201, "", w.owner, "POST", w.path("/join-codes"), map[string]any{"kind": "permanent", "segment_id": w.segment(), "policy_id": w.policy()})["code"]
-	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	pub, priv, _ := deviceKey()
 	out := w.want(200, "", "", "POST", "/api/daemon", map[string]any{
 		"code": code, "installed": true, "hostname": "desk", "os": "linux", "arch": "amd64", "publicKey": b64.EncodeToString(pub),
 	})
@@ -45,21 +70,133 @@ func dial(t *testing.T, srv *httptest.Server, path string, h http.Header) (*webs
 	return websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+path, &websocket.DialOptions{HTTPHeader: h})
 }
 
-// connect is the Device's signed connection.
-func connectDaemon(t *testing.T, srv *httptest.Server, id string, key ed25519.PrivateKey) (*standIn, *http.Response, error) {
+// connectDaemon is the Device's sealed connection, as the daemon makes it:
+// a one-time key on the upgrade, the socket's keys from the app server's
+// answer, and what the computer is said first.
+func connectDaemon(t *testing.T, srv *httptest.Server, id string, key *ecdh.PrivateKey) (*standIn, *http.Response, error) {
 	t.Helper()
-	at := fmt.Sprint(time.Now().Unix())
-	facts, _ := json.Marshal(map[string]any{"installed": true, "version": "1.2.3", "hostname": "desk", "os": "linux", "local_ips": []string{"10.0.0.5"}})
+	_, once, _ := deviceKey()
 	h := http.Header{}
-	h.Set("X-Device-Time", at)
-	h.Set("X-Device-Signature", b64.EncodeToString(ed25519.Sign(key, []byte("viewscale-connect-1\n"+id+"\n"+at))))
-	h.Set("X-Device-Facts", b64.EncodeToString(facts))
+	h.Set("X-Device-Key", b64.EncodeToString(once.PublicKey().Bytes()))
 	c, res, err := dial(t, srv, "/api/daemon/"+id+"/connect", h)
 	if err != nil {
 		return nil, res, err
 	}
 	c.SetReadLimit(1 << 24)
-	return &standIn{t, id, c}, res, nil
+	serverOnce, _ := b64.DecodeString(res.Header.Get("X-ViewScale-Key"))
+	keys, err := common.DeviceSocket(key, once, testServerKey.PublicKey().Bytes(), serverOnce, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &standIn{t: t, id: id, c: c, keys: keys, agents: map[string]*standInKeys{}}
+	d.say(map[string]any{"jsonrpc": "2.0", "method": "device.hello", "params": map[string]any{
+		"installed": true, "version": "1.2.3", "hostname": "desk", "os": "linux", "arch": "amd64", "local_ips": []string{"10.0.0.5"}}})
+	// Taken once a ping is answered; what came before the pong is read again.
+	d.write(websocket.MessageText, []byte("ping"))
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	for {
+		typ, b, err := d.readSocket(ctx)
+		if err != nil {
+			// Closed without being taken, as a key that is not the Device's is.
+			d.closedWith = websocket.CloseStatus(err)
+			return d, res, nil
+		}
+		if string(b) == "pong" {
+			return d, res, nil
+		}
+		d.held = append(d.held, heldMessage{typ, b})
+	}
+}
+
+type heldMessage struct {
+	typ websocket.MessageType
+	b   []byte
+}
+
+// read is the next message, opened.
+func (d *standIn) read(ctx context.Context) (websocket.MessageType, []byte, error) {
+	if len(d.held) > 0 {
+		m := d.held[0]
+		d.held = d.held[1:]
+		return m.typ, m.b, nil
+	}
+	return d.readSocket(ctx)
+}
+
+// readSocket is the next message off the socket, opened.
+func (d *standIn) readSocket(ctx context.Context) (websocket.MessageType, []byte, error) {
+	typ, sealed, err := d.c.Read(ctx)
+	if err != nil {
+		return typ, nil, err
+	}
+	plain, err := d.keys.Open(byte(typ), sealed)
+	return typ, plain, err
+}
+
+// write sends b, sealed.
+func (d *standIn) write(typ websocket.MessageType, b []byte) error {
+	return d.c.Write(context.Background(), typ, d.keys.Seal(byte(typ), b))
+}
+
+// standInKeys are an agent's channel's keys at the Device's end, derived as
+// vsmachine/src/seal derives them.
+type standInKeys struct{ toViewer, toDevice cipher.AEAD }
+
+// openAgent answers an agent's channel.open as the Device does: with a key
+// of its own for the channel, the channel's keys derived from it and the
+// viewer key the app server sent.
+func (d *standIn) openAgent(open rpc) {
+	d.t.Helper()
+	viewer, err := b64.DecodeString(fmt.Sprint(open.Params["viewer_key"]))
+	if err != nil {
+		d.t.Fatalf("viewer_key %v", open.Params["viewer_key"])
+	}
+	mine, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	peer, err := ecdh.X25519().NewPublicKey(viewer)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	shared, _ := mine.ECDH(peer)
+	side := func(direction string) cipher.AEAD {
+		key, _ := hkdf.Key(sha256.New, shared, []byte(fmt.Sprint(open.Params["channel_id"])), "viewscale-channel-2\n"+direction, 32)
+		block, _ := aes.NewCipher(key)
+		aead, _ := cipher.NewGCM(block)
+		return aead
+	}
+	d.agents[fmt.Sprint(open.Params["channel_id"])] = &standInKeys{toViewer: side("to-viewer"), toDevice: side("to-device")}
+	d.say(map[string]any{"jsonrpc": "2.0", "id": *open.ID, "result": map[string]any{"deviceKey": b64.EncodeToString(mine.PublicKey().Bytes())}})
+}
+
+// nextAsk is the next agent.ask, opened: its params are its channel, method
+// and params as an agent asked them.
+func (d *standIn) nextAsk() rpc {
+	d.t.Helper()
+	ask := d.next("agent.ask")
+	channel := fmt.Sprint(ask.Params["channel_id"])
+	k := d.agents[channel]
+	raw, _ := b64.DecodeString(fmt.Sprint(ask.Params["sealed"]))
+	if k == nil || len(raw) < 12 {
+		d.t.Fatalf("ask not sealed: %v", ask.Params)
+	}
+	plain, err := k.toDevice.Open(nil, raw[:12], raw[12:], nil)
+	if err != nil {
+		d.t.Fatalf("ask did not open: %v", err)
+	}
+	var inner map[string]any
+	json.Unmarshal(plain, &inner)
+	ask.Params = map[string]any{"channel_id": channel, "method": inner["method"], "params": inner["params"]}
+	return ask
+}
+
+// answerAsk answers ask with result, sealed as the Device seals it.
+func (d *standIn) answerAsk(ask rpc, result any) {
+	d.t.Helper()
+	plain, _ := json.Marshal(result)
+	nonce := make([]byte, 12)
+	rand.Read(nonce)
+	sealed := d.agents[fmt.Sprint(ask.Params["channel_id"])].toViewer.Seal(nonce, nonce, plain, nil)
+	d.say(map[string]any{"jsonrpc": "2.0", "id": *ask.ID, "result": map[string]any{"sealed": b64.EncodeToString(sealed)}})
 }
 
 type rpc struct {
@@ -74,7 +211,7 @@ func (d *standIn) next(method string) rpc {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	for {
-		typ, b, err := d.c.Read(ctx)
+		typ, b, err := d.read(ctx)
 		if err != nil {
 			d.t.Fatalf("waiting for %s: %v", method, err)
 		}
@@ -93,11 +230,11 @@ func (d *standIn) next(method string) rpc {
 // before: a ping's pong comes after anything that sent.
 func (d *standIn) quiet(method string) {
 	d.t.Helper()
-	d.c.Write(context.Background(), websocket.MessageText, []byte("ping"))
+	d.write(websocket.MessageText, []byte("ping"))
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	for {
-		typ, b, err := d.c.Read(ctx)
+		typ, b, err := d.read(ctx)
 		if err != nil {
 			d.t.Fatalf("waiting for pong: %v", err)
 		}
@@ -114,6 +251,9 @@ func (d *standIn) quiet(method string) {
 // closed is how the socket closed, whatever was said on it first.
 func (d *standIn) closed() websocket.StatusCode {
 	d.t.Helper()
+	if d.closedWith != 0 {
+		return d.closedWith
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	for {
@@ -126,7 +266,7 @@ func (d *standIn) closed() websocket.StatusCode {
 func (d *standIn) say(v any) {
 	d.t.Helper()
 	b, _ := json.Marshal(v)
-	if err := d.c.Write(context.Background(), websocket.MessageText, b); err != nil {
+	if err := d.write(websocket.MessageText, b); err != nil {
 		d.t.Fatal(err)
 	}
 }
@@ -160,10 +300,10 @@ func TestADeviceFromJoinToGone(t *testing.T) {
 	defer srv.Close()
 	id, key := w.joined(srv)
 
-	// Unsigned, or signed by another key, opens nothing.
-	_, other, _ := ed25519.GenerateKey(rand.Reader)
-	if _, res, err := connectDaemon(t, srv, id, other); err == nil || res.StatusCode != 401 {
-		t.Fatalf("another key: %v %v", res, err)
+	// Another key's socket is closed having taken nothing.
+	_, other, _ := deviceKey()
+	if o, _, err := connectDaemon(t, srv, id, other); err != nil || o.closed() != 4401 {
+		t.Fatalf("another key: %v", err)
 	}
 	d, _, err := connectDaemon(t, srv, id, key)
 	if err != nil {
@@ -197,10 +337,10 @@ func TestADeviceFromJoinToGone(t *testing.T) {
 	}
 
 	// A ping is answered.
-	d.c.Write(context.Background(), websocket.MessageText, []byte("ping"))
+	d.write(websocket.MessageText, []byte("ping"))
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if _, b, err := d.c.Read(ctx); err != nil || string(b) != "pong" {
+	if _, b, err := d.read(ctx); err != nil || string(b) != "pong" {
 		t.Fatalf("ping answered %q, %v", b, err)
 	}
 
@@ -223,11 +363,11 @@ func TestADeviceFromJoinToGone(t *testing.T) {
 	v.Write(context.Background(), websocket.MessageBinary, []byte("sealed up"))
 	ctx2, cancel2 := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel2()
-	typ, framed, err := d.c.Read(ctx2)
+	typ, framed, err := d.read(ctx2)
 	if err != nil || typ != websocket.MessageBinary || !strings.HasSuffix(string(framed), channel+"sealed up") || string(framed[:4]) != "VSF1" {
 		t.Fatalf("the Device read %q, %v", framed, err)
 	}
-	d.c.Write(context.Background(), websocket.MessageBinary, append(append([]byte("VSF1"), byte(len(channel))), append([]byte(channel), "sealed down"...)...))
+	d.write(websocket.MessageBinary, append(append([]byte("VSF1"), byte(len(channel))), append([]byte(channel), "sealed down"...)...))
 	ctx3, cancel3 := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel3()
 	if _, b, err := v.Read(ctx3); err != nil || string(b) != "sealed down" {
@@ -283,51 +423,86 @@ func TestADeviceFromJoinToGone(t *testing.T) {
 }
 
 // STUN_URLS reach both ends of a channel as one server.
-// The connect's upgrade says the release this app server runs, which the
-// Device compares with its own; with no release known, nothing is said.
+// A Device is told the release this app server runs as it connects, with
+// the hash of its own platform's build, on its sealed socket; with no
+// release known, nothing is said.
 func TestConnectSaysTheRelease(t *testing.T) {
 	w := newWorld(t)
 	srv := httptest.NewServer(w.h)
 	defer srv.Close()
 	defer func(was string) { common.Version = was }(common.Version)
+	common.ReleaseBuilds["linux-amd64"] = strings.Repeat("ab", 32)
+	defer delete(common.ReleaseBuilds, "linux-amd64")
 	for _, version := range []string{"0.200.0", ""} {
 		common.Version = version
 		id, key := w.joined(srv)
-		d, res, err := connectDaemon(t, srv, id, key)
+		d, _, err := connectDaemon(t, srv, id, key)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := res.Header.Get("X-ViewScale-Version"); got != version {
-			t.Fatalf("X-ViewScale-Version %q, wanted %q", got, version)
-		}
-		if _, said := res.Header["X-Viewscale-Version"]; version == "" && said {
-			t.Fatal("X-ViewScale-Version said with no release known")
+		if version == "" {
+			d.quiet("release.set")
+		} else if said := d.next("release.set"); said.Params["version"] != version || said.Params["sha256"] != strings.Repeat("ab", 32) {
+			t.Fatalf("release.set %v", said.Params)
 		}
 		d.c.Close(websocket.StatusNormalClosure, "")
 	}
 }
 
-// A Device is given the app server's server key as it joins, and again as
-// it connects, for one that joined before keys were given.
+// A Device is given the app server's X25519 key as it joins, and a key that
+// is not one refuses the join.
 func TestDeviceIsGivenTheServerPublicKey(t *testing.T) {
 	w := newWorld(t)
 	srv := httptest.NewServer(w.h)
 	defer srv.Close()
 	code := w.want(201, "", w.owner, "POST", w.path("/join-codes"), map[string]any{"kind": "permanent", "segment_id": w.segment(), "policy_id": w.policy()})["code"]
-	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	w.want(400, "publicKey must be an X25519 public key in base64url.", "", "POST", "/api/daemon", map[string]any{
+		"code": code, "installed": true, "hostname": "desk", "os": "linux", "arch": "amd64", "publicKey": "short",
+	})
+	pub, priv, _ := deviceKey()
 	out := w.want(200, "", "", "POST", "/api/daemon", map[string]any{
 		"code": code, "installed": true, "hostname": "desk", "os": "linux", "arch": "amd64", "publicKey": b64.EncodeToString(pub),
 	})
-	if out["serverPublicKey"] != w.release || w.release == "" {
+	if out["serverPublicKey"] != w.release || w.release != base64.StdEncoding.EncodeToString(testServerKey.PublicKey().Bytes()) {
 		t.Fatalf("joined with server key %v, wanted %q", out["serverPublicKey"], w.release)
 	}
-	d, res, err := connectDaemon(t, srv, out["deviceId"].(string), priv)
+	d, _, err := connectDaemon(t, srv, out["deviceId"].(string), priv)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer d.c.Close(websocket.StatusNormalClosure, "")
-	if got := res.Header.Get("X-ViewScale-Server-Public-Key"); got != w.release {
-		t.Fatalf("X-ViewScale-Server-Public-Key %q, wanted %q", got, w.release)
+	d.next("policy.set")
+}
+
+// A socket whose first message does not open with the Device's key is
+// closed with 4401 having taken nothing: the Device's own socket stays, and
+// a message copied from it opens nothing either.
+func TestAConnectNotProvenTakesNothing(t *testing.T) {
+	w := newWorld(t)
+	srv := httptest.NewServer(w.h)
+	defer srv.Close()
+	id, key := w.joined(srv)
+	d, _, err := connectDaemon(t, srv, id, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.c.Close(websocket.StatusNormalClosure, "")
+	d.next("policy.set")
+	_, other, _ := deviceKey()
+	impostor, _, err := connectDaemon(t, srv, id, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := impostor.closed(); code != 4401 {
+		t.Fatalf("another key's socket closed %d", code)
+	}
+	d.quiet("channel.close")
+	// The same bytes again, as a copy off the wire would be, close the socket.
+	sealed := d.keys.Seal(byte(websocket.MessageText), []byte("ping"))
+	d.c.Write(context.Background(), websocket.MessageText, sealed)
+	d.c.Write(context.Background(), websocket.MessageText, sealed)
+	if code := d.closed(); code != websocket.StatusPolicyViolation {
+		t.Fatalf("a message read twice closed %d", code)
 	}
 }
 
@@ -605,15 +780,15 @@ func TestAHostileDaemon(t *testing.T) {
 	big := make([]byte, 4<<20)
 	header := append(append([]byte("VSF1"), byte(len(channel))), channel...)
 	for range 40 {
-		if err := d.c.Write(context.Background(), websocket.MessageBinary, append(header, big...)); err != nil {
+		if err := d.write(websocket.MessageBinary, append(header, big...)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	d.c.Write(context.Background(), websocket.MessageText, []byte("ping"))
+	d.write(websocket.MessageText, []byte("ping"))
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	for {
-		_, b, err := d.c.Read(ctx)
+		_, b, err := d.read(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -628,7 +803,7 @@ func TestASessionCannotCallItselfInstalled(t *testing.T) {
 	srv := httptest.NewServer(w.h)
 	defer srv.Close()
 	code := w.want(201, "", w.owner, "POST", w.path("/join-codes"), map[string]any{"segment_id": w.segment(), "policy_id": w.policy()})["code"]
-	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	pub, priv, _ := deviceKey()
 	id := w.want(200, "", "", "POST", "/api/daemon", map[string]any{
 		"code": code, "hostname": "desk", "os": "linux", "arch": "amd64", "publicKey": b64.EncodeToString(pub),
 	})["deviceId"].(string)

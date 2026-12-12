@@ -41,10 +41,14 @@ const handshakeLimit = 30 * time.Second
 
 // AnyCertificate is the TLS of every connection a Device makes to an app
 // server, and it verifies nothing. This is deliberate: the owner chose not to
-// verify, so an app server on a self-signed certificate takes a Device with
-// nothing to install or trust. It means a Device can be fooled by anyone on the
-// network path, who can stand in for the app server and the Device cannot tell.
-// Nothing here cares whether a certificate is self-signed, on any server.
+// verify, so an app server on a self-signed certificate, or one whose
+// certificate changes, takes a Device with nothing to install or trust. What
+// tells the app server apart from anything standing in for it on the network
+// path is its key instead: the Device's socket is sealed with keys only the
+// app server and the Device can work out (seal/socket.go), and an update is
+// taken only with the hash said on it. A Device that joins through a
+// stand-in learns the stand-in's key; the join is the one moment the network
+// path is trusted.
 var AnyCertificate = &tls.Config{InsecureSkipVerify: true}
 
 // AnyCertificateTransport is the transport of every HTTP client a Device

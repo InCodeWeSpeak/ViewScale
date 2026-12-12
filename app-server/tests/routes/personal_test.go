@@ -1,8 +1,6 @@
 package routes_test
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
 	"database/sql"
 	"testing"
 	"time"
@@ -11,7 +9,7 @@ import (
 // joinWith is a Device joining with code, installed or as a session.
 func (w *world) joinWith(code any, installed bool, hostname string) string {
 	w.t.Helper()
-	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	pub, _, _ := deviceKey()
 	return w.want(200, "", "", "POST", "/api/daemon", map[string]any{
 		"code": code, "installed": installed, "hostname": hostname, "os": "linux", "arch": "amd64", "publicKey": b64.EncodeToString(pub),
 	})["deviceId"].(string)

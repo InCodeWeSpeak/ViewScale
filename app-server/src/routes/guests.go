@@ -103,7 +103,7 @@ func (g *Guests) join(w http.ResponseWriter, r *http.Request) error {
 	}
 	// The join check's limiter, counted apart: guessing at join codes does
 	// not use up an address's guest links, nor the other way round.
-	if err := g.Limits.JoinIP.Take("guest:" + c.IP); err != nil {
+	if err := g.Limits.JoinIP.Take("guest:" + common.Network(c.IP)); err != nil {
 		return err
 	}
 	b, err := common.ParseBody(c.Body, "token")

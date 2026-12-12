@@ -7,7 +7,7 @@
 package common
 
 import (
-	"crypto/ed25519"
+	"crypto/ecdh"
 	"errors"
 	"flag"
 	"fmt"
@@ -63,13 +63,13 @@ type Config struct {
 	// Secrets.
 	OwnerPassword string
 	// SealKey is what the single sign-on client secret, the mail password and
-	// each TOTP secret are sealed with before they are written, and ServerPrivateKey what this app server
-	// signs its daemon builds' manifest with; a Device is given its public half
-	// as it joins. Neither is a setting: both are derived from server.key,
-	// which the app server makes in Data at first start and main reads at
-	// every start.
-	SealKey          []byte
-	ServerPrivateKey ed25519.PrivateKey
+	// each TOTP secret are sealed with before they are written, and ServerKey
+	// this app server's X25519 key, which each Device's socket is sealed with;
+	// a Device is given its public half as it joins. Neither is a setting:
+	// both are derived from server.key, which the app server makes in Data at
+	// first start and main reads at every start.
+	SealKey   []byte
+	ServerKey *ecdh.PrivateKey
 }
 
 // LoadConfig reads args and the environment, as getenv answers it.

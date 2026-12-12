@@ -152,7 +152,7 @@ var redirectShape = regexp.MustCompile(`^https:|^http://(127\.0\.0\.1|localhost)
 func (o *Oauth) register(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	c := common.From(ctx)
-	if err := o.Limits.RegisterIP.Take(c.IP); err != nil {
+	if err := o.Limits.RegisterIP.Take(common.Network(c.IP)); err != nil {
 		return err
 	}
 	b, err := common.ParseObject(c.Body)

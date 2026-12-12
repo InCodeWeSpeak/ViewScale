@@ -205,10 +205,6 @@ var (
 	ErrDeclined = Fail(http.StatusUnauthorized, "Invalid email or password.")
 	// ErrCrossOrigin is a write another site sent.
 	ErrCrossOrigin = Fail(http.StatusForbidden, "Cross-origin request rejected.")
-	// ErrClock is a daemon's signed request outside the window.
-	ErrClock = Fail(http.StatusUnauthorized, "Request timestamp is more than 5 minutes from server time.")
-	// ErrSignature is a daemon's signed request that its key did not sign.
-	ErrSignature = Fail(http.StatusUnauthorized, "Signature does not match the Device's public_key.")
 	// ErrMCPSession is a window that is not there.
 	ErrMCPSession = Fail(http.StatusNotFound, "Mcp-Session-Id not found. Send initialize again.")
 	// ErrChallengeMethod is an OAuth challenge other than S256.

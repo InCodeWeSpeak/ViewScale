@@ -73,12 +73,13 @@ func newWorld(t *testing.T, args ...string) *world {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.SealKey, cfg.ServerPrivateKey, err = common.ServerKeyIn(t.TempDir()); err != nil {
+	if cfg.SealKey, _, err = common.ServerKeyIn(t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
+	cfg.ServerKey = testServerKey
 	mail := &postbox{}
 	w := &world{t: t, db: db, h: routes.NewServer(cfg, db, files, mail, slog.New(slog.NewTextHandler(io.Discard, nil))), cookies: map[string]string{},
-		release: common.ServerPublicKey(cfg.ServerPrivateKey), seal: cfg.SealKey, mail: mail}
+		release: common.ServerPublicKey(cfg.ServerKey), seal: cfg.SealKey, mail: mail}
 	now := time.Now().Unix()
 	// The first start makes the owner; the member is added by them.
 	if _, err := routes.Bootstrap(t.Context(), db, cfg.OwnerEmail, "a long enough password"); err != nil {

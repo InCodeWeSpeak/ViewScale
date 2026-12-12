@@ -112,9 +112,10 @@ func (d *Daemon) OpenChannel(p wire.ChannelOpenParams) (*wire.ChannelOpenOk, err
 		}
 		deviceKey = wire.B64.EncodeToString(mine.PublicKey().Bytes())
 	}
-	// A person always holds a key, so a person's channel without one is refused
-	// rather than opened in the clear. Only an agent's is opened without one.
-	if keys == nil && p.Audience != wire.AudienceAgent {
+	// Every channel is sealed: a person's with their browser's key, an agent's
+	// with the one the app server holds for it. One without is refused rather
+	// than opened in the clear.
+	if keys == nil {
 		return nil, wire.RefusedBy(wire.Required("no_viewer_key", "viewer_key"))
 	}
 	var jumpDevice *wire.JumpDevice

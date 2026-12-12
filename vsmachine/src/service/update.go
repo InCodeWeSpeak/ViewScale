@@ -1,11 +1,8 @@
 package service
 
 import (
-	"crypto/ed25519"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
@@ -22,8 +19,8 @@ import (
 )
 
 // buildFiles is the file each platform's build is served as under
-// /api/daemon/downloads, the same table as the app server's common.Builds: the manifest
-// names a build by platform and hash alone.
+// /api/daemon/downloads, the same table as the app server's common.Builds: the
+// app server names a build by its hash alone.
 var buildFiles = map[string]string{
 	"linux-amd64":   "vsmachine-linux-amd64",
 	"linux-arm64":   "vsmachine-linux-arm64",
@@ -31,33 +28,20 @@ var buildFiles = map[string]string{
 	"windows-arm64": "vsmachine-windows-arm64.exe",
 }
 
-type build struct {
-	SHA256 string `json:"sha256"`
-	// What the manifest calls this release, carried down from the manifest so the
-	// line saying a Device updated can say what it updated to.
-	Version string `json:"-"`
-}
-
-type manifest struct {
-	Version string           `json:"version"`
-	Builds  map[string]build `json:"builds"`
-}
-
-// UpdateTo brings this build to the release the app server runs, which it
-// says as it takes the Device's connect: only when that differs from this
-// build is the manifest asked for, and it answers true once the new build is
-// in place of this one, for the process to end and run it. The manifest's
-// signature, with serverPublicKey -- the key of the app server this Device joined
-// -- and the build's hash are both checked, since the app server's
-// certificate is not.
-func UpdateTo(appServer, version, serverPublicKey string) bool {
+// UpdateTo brings this build to version, the release the app server said it
+// runs on the Device's sealed socket, with sum, the SHA-256 of this
+// platform's build of it. It answers true once the new build is in place of
+// this one, for the process to end and run it. The socket proves the app
+// server, so the hash is all that is trusted: the file is downloaded over a
+// certificate nobody checks and taken only if it has that hash.
+func UpdateTo(appServer, version, sum string) bool {
 	if version == "" || version == BuildVersion {
 		return false
 	}
-	updated, err := updateOnce(appServer, serverPublicKey)
+	err := updateOnce(appServer, version, sum)
 	if err == nil {
 		updateFailed = ""
-		return updated
+		return true
 	}
 	if err.Error() != updateFailed {
 		updateFailed = err.Error()
@@ -70,39 +54,30 @@ func UpdateTo(appServer, version, serverPublicKey string) bool {
 // every connect is one line rather than one each time.
 var updateFailed string
 
-// updateOnce takes the build the signed manifest names, unless the manifest
-// names this build's own version.
-func updateOnce(appServer, serverPublicKey string) (bool, error) {
-	described, err := describedBuild(appServer, serverPublicKey)
-	if err != nil {
-		return false, fmt.Errorf("asking the app server what the release is: %w", err)
-	}
-	if described.Version == BuildVersion {
-		return false, nil
+// updateOnce takes the build with hash sum.
+func updateOnce(appServer, version, sum string) error {
+	if len(sum) != 64 {
+		return errors.New("the app server named no build for this platform")
 	}
 	self, err := host.SelfPath()
 	if err != nil {
-		return false, fmt.Errorf("finding the file this is running: %w", err)
+		return fmt.Errorf("finding the file this is running: %w", err)
 	}
-
-	// The build comes from the app server this Device updates from, by its
-	// platform's file name. The hash, which is what is trusted, is the signed
-	// manifest's.
 	name, ok := buildFiles[runtime.GOOS+"-"+runtime.GOARCH]
 	if !ok {
-		return false, errors.New("no build is made for this platform")
+		return errors.New("no build is made for this platform")
 	}
 	temporary := self + ".new"
-	if err := download(appServer+"/api/daemon/downloads/"+name, temporary, described.SHA256); err != nil {
+	if err := download(appServer+"/api/daemon/downloads/"+name, temporary, sum); err != nil {
 		os.Remove(temporary)
-		return false, fmt.Errorf("downloading the new build: %w", err)
+		return fmt.Errorf("downloading the new build: %w", err)
 	}
 	if err := swapBinary(self, temporary); err != nil {
 		os.Remove(temporary)
-		return false, err
+		return err
 	}
-	audit.System("Updated to " + described.Version + ".")
-	return true, nil
+	audit.System("Updated to " + version + ".")
+	return nil
 }
 
 // swapBinary puts the downloaded build where the running one was.
@@ -133,77 +108,9 @@ func swapBinary(self, temporary string) error {
 	return nil
 }
 
-// describedBuild refuses any manifest it cannot show to be genuine.
-func describedBuild(appServer, serverPublicKey string) (build, error) {
-	var none build
-	body, err := fetch(appServer + "/api/daemon/downloads/manifest.json")
-	if err != nil {
-		return none, err
-	}
-	signature, err := fetch(appServer + "/api/daemon/downloads/manifest.sig")
-	if err != nil {
-		return none, fmt.Errorf("%w: %v", errUnsigned, err)
-	}
-	// Verified before it is parsed, and on the bytes themselves rather than on a
-	// re-encoding of them: everything after this acts on what the manifest says,
-	// so whether it is ours is settled first.
-	if err := verifyManifest(serverPublicKey, body, signature); err != nil {
-		return none, err
-	}
-
-	var described manifest
-	if err := json.Unmarshal(body, &described); err != nil {
-		return none, err
-	}
-	wanted, ok := described.Builds[runtime.GOOS+"-"+runtime.GOARCH]
-	if !ok {
-		return none, errors.New("the manifest names no build for this platform")
-	}
-	wanted.Version = described.Version
-	return wanted, nil
-}
-
-// errUnsigned is what a manifest that cannot be shown to be ours gets.
-var errUnsigned = errors.New("that manifest is not signed by the server key")
-
-// verifyManifest checks the signature covering the manifest's exact bytes,
-// with the key of the app server this Device joined.
-func verifyManifest(serverPublicKey string, body, signature []byte) error {
-	if serverPublicKey == "" {
-		return fmt.Errorf("%w: this Device holds no server key", errUnsigned)
-	}
-	key, err := base64.StdEncoding.DecodeString(serverPublicKey)
-	if err != nil || len(key) != ed25519.PublicKeySize {
-		return fmt.Errorf("%w: the server key this Device holds is unreadable", errUnsigned)
-	}
-	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(signature)))
-	if err != nil {
-		return fmt.Errorf("%w: the signature is not base64", errUnsigned)
-	}
-	if !ed25519.Verify(key, body, raw) {
-		return errUnsigned
-	}
-	return nil
-}
-
-// A manifest is small; a binary is megabytes on whatever line this Device
-// has. Either one that stalls ends, and the next connect tries again.
-var (
-	manifestClient = &http.Client{Timeout: 30 * time.Second, Transport: ws.AnyCertificateTransport}
-	binaryClient   = &http.Client{Timeout: 10 * time.Minute, Transport: ws.AnyCertificateTransport}
-)
-
-func fetch(url string) ([]byte, error) {
-	response, err := manifestClient.Get(url)
-	if err != nil {
-		return nil, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return nil, errors.New(response.Status)
-	}
-	return io.ReadAll(io.LimitReader(response.Body, 64<<20))
-}
+// A binary is megabytes on whatever line this Device has. A download that
+// stalls ends, and the next connect tries again.
+var binaryClient = &http.Client{Timeout: 10 * time.Minute, Transport: ws.AnyCertificateTransport}
 
 // download writes beside the running file, so the swap is a rename on one
 // volume, and hashes the bytes as they arrive rather than holding a whole
@@ -236,7 +143,7 @@ func download(url, path, want string) error {
 	}
 	if got := hex.EncodeToString(digest.Sum(nil)); !strings.EqualFold(got, want) {
 		os.Remove(path)
-		return errors.New("the download is not the build the manifest named")
+		return errors.New("the download is not the build the app server named")
 	}
 	return nil
 }

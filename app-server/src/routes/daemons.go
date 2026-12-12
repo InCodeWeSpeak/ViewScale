@@ -6,15 +6,14 @@
 package routes
 
 import (
-	"crypto/ed25519"
+	"crypto/ecdh"
+	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/app-server/src/common"
 	"github.com/Kevin-Duarte/viewscale-cloud/app-server/src/data"
@@ -25,11 +24,10 @@ type Daemon struct {
 	DB     *sql.DB
 	Hub    *common.Hub
 	Limits *common.Limits
-	// ServerPublicKey is the public half of the key this app server signs
-	// its releases with, which a Device is given as it joins and as it
-	// connects, and keeps: it takes an update only from a manifest this key
-	// signed.
-	ServerPublicKey string
+	// ServerKey is this app server's X25519 key, whose public half a Device
+	// is given as it joins and keeps: its socket is sealed with it, so the
+	// Device opens nothing from anything else.
+	ServerKey *ecdh.PrivateKey
 }
 
 // Register adds the routes.
@@ -56,7 +54,7 @@ var notACode = common.NotFound("Join code")
 func (d *Daemon) join(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	c := common.From(ctx)
-	if err := d.Limits.JoinIP.Take(c.IP); err != nil {
+	if err := d.Limits.JoinIP.Take(common.Network(c.IP)); err != nil {
 		return err
 	}
 	b, err := common.ParseBody(c.Body, "code", "publicKey", "hostname", "os", "osVersion", "arch", "vsmachineVersion", "installed", "runAs")
@@ -73,6 +71,10 @@ func (d *Daemon) join(w http.ResponseWriter, r *http.Request) error {
 	// With or without its dashes. What is not a code is not looked up, and
 	// is refused as one not found is.
 	code, isCode := common.JoinCode(typed)
+	sixDigits := isCode && code < 1_000_000
+	if sixDigits && d.Limits.JoinMiss.Spent("") {
+		return common.ErrTooMany
+	}
 	var j *data.DaemonCode
 	if isCode {
 		if j, err = data.DaemonCodeOf(ctx, d.DB, code); err != nil {
@@ -80,6 +82,9 @@ func (d *Daemon) join(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	found := j != nil
+	if sixDigits && !found {
+		_ = d.Limits.JoinMiss.Take("")
+	}
 	// From here a refusal is in the trail.
 	c.Trailed = found
 	// A temporary code is deleted the moment it is redeemed, by a join it
@@ -168,6 +173,9 @@ func (d *Daemon) join(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	if key, err := base64.RawURLEncoding.DecodeString(fmt.Sprint(publicKey)); err != nil || len(key) != 32 {
+		return common.MustBe("publicKey", "an X25519 public key in base64url")
+	}
 	runAs := "user"
 	if b["runAs"] == "system" {
 		runAs = "system"
@@ -196,21 +204,14 @@ func (d *Daemon) join(w http.ResponseWriter, r *http.Request) error {
 	return common.JSON(w, http.StatusOK, struct {
 		DeviceID        string `json:"deviceId"`
 		ServerPublicKey string `json:"serverPublicKey,omitempty"`
-	}{id, d.ServerPublicKey})
+	}{id, common.ServerPublicKey(d.ServerKey)})
 }
 
-// connectDomain is what a connect's signature is for, and nothing else:
-// signed in front of the Device's id and the time, so no other signature its
-// key makes can be taken for one. Written twice, here and in
-// vsmachine/src/device/app_server.go.
-const connectDomain = "viewscale-connect-1"
-
-// connectSkew is how far a connect's time may be from the app server's.
-const connectSkew = 300
-
-// socket is the Device's one connection, signed before it is opened: the
-// Device's id and the time, with the key it enrolled, so nothing is opened
-// for anybody who only knows the id.
+// socket is the Device's one connection, sealed: the Device sends a
+// one-time X25519 key, the app server answers one of its own, and both seal
+// the socket with keys only the two of them can work out (see
+// common.ServerSocket). The Device's first message proves it, and nothing is
+// taken from the socket, nor any socket replaced, until it has.
 func (d *Daemon) socket(w http.ResponseWriter, r *http.Request) error {
 	if !strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 		return common.ErrUpgrade
@@ -221,55 +222,28 @@ func (d *Daemon) socket(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	// Deleted is answered before the signature, as an id never issued is, so
+	// Deleted is answered before anything else, as an id never issued is, so
 	// nothing tells the two apart.
 	if m == nil {
 		return common.NotFoundAs(http.StatusGone, "Device")
 	}
-	at := r.Header.Get("X-Device-Time")
-	if !signedBy(m.PublicKey, connectDomain+"\n"+m.ID+"\n"+at, r.Header.Get("X-Device-Signature")) {
-		return common.ErrSignature
+	deviceOnce, err := base64.RawURLEncoding.DecodeString(r.Header.Get("X-Device-Key"))
+	if err != nil || len(deviceOnce) != 32 {
+		return common.MustBe("X-Device-Key", "an X25519 public key in base64url")
 	}
-	t, err := strconv.ParseInt(at, 10, 64)
-	if err != nil || strings.ContainsAny(at, "+-") || abs(time.Now().Unix()-t) > connectSkew {
-		return common.ErrClock
+	device, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(m.PublicKey, "="))
+	if err != nil || d.ServerKey == nil {
+		return common.ErrInternal
 	}
-	// What the computer says it is, which is recorded as the socket is taken.
-	var facts map[string]any
-	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(r.Header.Get("X-Device-Facts"), "="))
-	if err != nil || json.Unmarshal(raw, &facts) != nil || facts == nil {
-		return common.Required("hostname, os and arch")
+	once, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		return err
+	}
+	keys, err := common.ServerSocket(d.ServerKey, once, device, deviceOnce, m.ID)
+	if err != nil {
+		return common.MustBe("X-Device-Key", "an X25519 public key in base64url")
 	}
 	common.From(ctx).Unrecorded = true
-	// The release this app server runs, which the Device compares with its own
-	// and updates to when they differ.
-	if common.Version != "" {
-		w.Header().Set("X-ViewScale-Version", common.Version)
-	}
-	// The key its releases are signed with, for a Device that joined before
-	// it was given one at joining. One that holds a key keeps it.
-	if d.ServerPublicKey != "" {
-		w.Header().Set("X-ViewScale-Server-Public-Key", d.ServerPublicKey)
-	}
-	return d.Hub.ConnectDaemon(w, r, common.Connect{DeviceID: m.ID, Facts: facts})
-}
-
-// signedBy is whether the Device's enrolled key signed message.
-func signedBy(publicKey, message, signature string) bool {
-	key, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(publicKey, "="))
-	if err != nil || len(key) != ed25519.PublicKeySize {
-		return false
-	}
-	sig, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(signature, "="))
-	if err != nil {
-		return false
-	}
-	return ed25519.Verify(key, []byte(message), sig)
-}
-
-func abs(n int64) int64 {
-	if n < 0 {
-		return -n
-	}
-	return n
+	w.Header().Set("X-ViewScale-Key", base64.RawURLEncoding.EncodeToString(once.PublicKey().Bytes()))
+	return d.Hub.ConnectDaemon(w, r, common.Connect{DeviceID: m.ID, Keys: keys})
 }

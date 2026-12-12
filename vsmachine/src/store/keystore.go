@@ -19,8 +19,8 @@ type Config struct {
 	// DevicePrivateKey is this Device's private key, standard base64. The
 	// folder's permissions are its only protection.
 	DevicePrivateKey string `json:"device_private_key"`
-	// ServerPublicKey is the public key of the app server this Device joined,
-	// standard base64: an update is taken only from a manifest it signed.
+	// ServerPublicKey is the X25519 public key of the app server this Device
+	// joined, standard base64: the socket is sealed with it.
 	ServerPublicKey string `json:"server_public_key,omitempty"`
 	// An elevated session: a temporary session running as SYSTEM, which goes
 	// when somebody ends it, as opposed to a deliberate install for this

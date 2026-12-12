@@ -1,27 +1,34 @@
 package store
 
 import (
-	"crypto/ed25519"
+	"crypto/ecdh"
 	"crypto/rand"
+
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
-// One secret, generated on first run.
+// Identity is the Device's one secret, generated on first run: its X25519
+// key, whose public half the app server is given as the Device joins, and
+// which the Device's socket is sealed with.
 type Identity struct {
-	Sign ed25519.PrivateKey
+	Key *ecdh.PrivateKey
 }
 
 func NewSeed() ([]byte, error) {
-	seed := make([]byte, ed25519.SeedSize)
+	seed := make([]byte, 32)
 	_, err := rand.Read(seed)
 	return seed, err
 }
 
 func IdentityFrom(seed []byte) (*Identity, error) {
-	return &Identity{Sign: ed25519.NewKeyFromSeed(seed)}, nil
+	key, err := ecdh.X25519().NewPrivateKey(seed)
+	if err != nil {
+		return nil, err
+	}
+	return &Identity{Key: key}, nil
 }
 
-// SigningPublic is what POST /api/daemon enrols.
-func (i *Identity) SigningPublic() string {
-	return wire.B64.EncodeToString(i.Sign.Public().(ed25519.PublicKey))
+// Public is what POST /api/daemon enrols.
+func (i *Identity) Public() string {
+	return wire.B64.EncodeToString(i.Key.PublicKey().Bytes())
 }

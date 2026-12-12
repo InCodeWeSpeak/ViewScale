@@ -10,7 +10,7 @@ package common
 import (
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/ed25519"
+	"crypto/ecdh"
 	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
@@ -25,12 +25,12 @@ import (
 // serverKeySize is how many random bytes the server key is.
 const serverKeySize = 32
 
-// ServerKeyIn derives the sealing key, for AES-256, and the signing key, an
-// Ed25519 key, from dir's server.key: 32 random bytes in base64url, made the
+// ServerKeyIn derives the sealing key, for AES-256, and the server key, an
+// X25519 key, from dir's server.key: 32 random bytes in base64url, made the
 // first time. A file that is there and holds no key is refused rather than
-// replaced: what was sealed with it would never open again, and every Device
-// that joined would refuse what a new key signs.
-func ServerKeyIn(dir string) (seal []byte, sign ed25519.PrivateKey, err error) {
+// replaced: what was sealed with it would never open again, and no Device
+// that joined could open its socket.
+func ServerKeyIn(dir string) (seal []byte, server *ecdh.PrivateKey, err error) {
 	path := filepath.Join(dir, "server.key")
 	raw, err := os.ReadFile(path)
 	var secret []byte
@@ -58,11 +58,12 @@ func ServerKeyIn(dir string) (seal []byte, sign ed25519.PrivateKey, err error) {
 	if seal, err = hkdf.Key(sha256.New, secret, nil, "viewscale seal", 32); err != nil {
 		return nil, nil, err
 	}
-	seed, err := hkdf.Key(sha256.New, secret, nil, "viewscale sign", ed25519.SeedSize)
+	private, err := hkdf.Key(sha256.New, secret, nil, "viewscale server x25519", 32)
 	if err != nil {
 		return nil, nil, err
 	}
-	return seal, ed25519.NewKeyFromSeed(seed), nil
+	server, err = ecdh.X25519().NewPrivateKey(private)
+	return seal, server, err
 }
 
 func aead(key []byte) (cipher.AEAD, error) {

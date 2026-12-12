@@ -7,7 +7,7 @@
 //	go -C vsmachine run ./tests/smoke -run 'Policy|MCP'   only the checks whose group and name match
 //
 // The fast tier is the app server, its API and MCP over HTTP: pages, headers,
-// every route's door, the database answering, the signed manifest, OAuth, and
+// every route's door, the database answering, the manifest, OAuth, and
 // a real daemon run in this process. It needs no database and no ssh, takes
 // about a minute, and runs after every deploy. -scratch builds the app server
 // from this repository and starts it on a fresh database, which adds the

@@ -53,13 +53,17 @@ const keyLife = 10 * 365 * 86400
 // such as a ticket system, a script or an automation. It is a Session that
 // acts as the member who made it, their role and their Segments, until it is
 // revoked, and is listed and revoked as any Connection is. Each member makes
-// their own, whatever their role. The key is answered once, here; only its
-// hash is kept.
+// their own, whatever their role, from a browser: a key or an agent's token
+// never makes another, so one that is stolen cannot outlast itself. The key is
+// answered once, here; only its hash is kept.
 func (c *Connections) key(w http.ResponseWriter, r *http.Request, b common.Body) error {
 	ctx := r.Context()
 	caller, err := common.Require(ctx, c.DB, r, common.Limited)
 	if err != nil {
 		return err
+	}
+	if caller.Token != nil || caller.Session.Kind != "person" {
+		return common.Requires("API keys", "a browser Session")
 	}
 	if b["kind"] != "api_key" {
 		return common.MustBe("kind", "api_key")

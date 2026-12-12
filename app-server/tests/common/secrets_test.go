@@ -15,7 +15,7 @@ import (
 // updates from.
 func TestServerKey(t *testing.T) {
 	dir := t.TempDir()
-	seal, sign, err := common.ServerKeyIn(dir)
+	seal, server, err := common.ServerKeyIn(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestServerKey(t *testing.T) {
 		t.Errorf("mode %v", info.Mode().Perm())
 	}
 	// Two keys, neither of them the file's bytes nor each other.
-	if len(seal) != 32 || string(seal) == string(secret) || string(seal) == string(sign.Seed()) || string(sign.Seed()) == string(secret) {
+	if len(seal) != 32 || string(seal) == string(secret) || string(seal) == string(server.Bytes()) || string(server.Bytes()) == string(secret) {
 		t.Fatal("the keys are not derived apart")
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
@@ -44,8 +44,8 @@ func TestServerKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	againSeal, againSign, err := common.ServerKeyIn(dir)
-	if err != nil || string(againSeal) != string(seal) || !againSign.Equal(sign) {
+	againSeal, againServer, err := common.ServerKeyIn(dir)
+	if err != nil || string(againSeal) != string(seal) || !againServer.Equal(server) {
 		t.Fatalf("a second start made new keys: %v", err)
 	}
 	if plain, err := common.Unseal(againSeal, sealed); err != nil || plain != "a client secret" {

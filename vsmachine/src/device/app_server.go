@@ -2,8 +2,11 @@ package device
 
 import (
 	"context"
-	"crypto/ed25519"
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/elevate"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/lanes"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/terminal"
@@ -12,10 +15,8 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/ws"
 	"net/http"
-	"strconv"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
@@ -23,6 +24,7 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/jumpdevice"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/role"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/seal"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/service"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
@@ -71,10 +73,15 @@ type Daemon struct {
 	installing atomic.Bool
 	// An update is being fetched, so a connect while it runs starts no other.
 	updating atomic.Bool
-	// serverPublicKey is the key of the app server this Device joined, which an
-	// update's manifest must be signed with: given at joining, kept with the
-	// key, and learned on connecting only by a Device that holds none.
-	serverPublicKey atomic.Pointer[string]
+	// serverPublicKey is the X25519 key of the app server this Device
+	// joined, given at joining and kept with its own: the socket is sealed
+	// with it, so nothing but that app server is heard.
+	serverPublicKey string
+	// once is the one-time key of the socket being dialled.
+	once struct {
+		sync.Mutex
+		key *ecdh.PrivateKey
+	}
 	// Get Policy has been asked of the app server on this connection; asked again
 	// on the next if no Policy came back first.
 	policyAsked atomic.Bool
@@ -137,12 +144,9 @@ func (d *Daemon) send(payload []byte, err error) { d.up.Send(payload, err) }
 
 func (d *Daemon) Status(state string) { d.Ui.Status(state) }
 
-// Opened is the socket open: the server's key learned where none is held, an
-// update fetched where the app server runs another version, idle channels
-// closed while it lasts, and then connected.
-func (d *Daemon) Opened(ctx context.Context, header http.Header) bool {
-	d.learnServerPublicKey(header.Get("X-ViewScale-Server-Public-Key"))
-	d.updateTo(header.Get("X-ViewScale-Version"))
+// Opened is the socket open: idle channels closed while it lasts, and then
+// connected.
+func (d *Daemon) Opened(ctx context.Context) bool {
 	go d.closeIdle(ctx)
 	return d.connected()
 }
@@ -256,24 +260,48 @@ func (d *Daemon) request(method string, params json.RawMessage) (any, error) {
 	return nil, wire.Refused("unknown_method", wire.TextNoMethod)
 }
 
-// connectDomain is what a connect's signature is for, and nothing else: it is
-// signed in front of the Device's id and the time, so no other signature this
-// key makes can be taken for one. Written twice, here and in
-// its daemon route.
-const connectDomain = "viewscale-connect-1"
+// dialer is the socket's handshake: a one-time X25519 key of this Device's
+// for each socket, and the keys worked out from it, the Device's own key and
+// the app server's two (see seal.DeviceSocket).
+type dialer struct{ d *Daemon }
 
-// signedConnect is what the upgrade carries: the Device's id and the time,
-// signed with the key it enrolled, so the app server knows it before it opens
-// anything; and what this computer is, which the app server records.
-func (d *Daemon) signedConnect() http.Header {
-	at := strconv.FormatInt(time.Now().Unix(), 10)
-	signed := ed25519.Sign(d.ident.Sign, []byte(connectDomain+"\n"+d.deviceID+"\n"+at))
-	facts, _ := json.Marshal(d.hello())
+// Start is the upgrade's one header: this socket's one-time public key.
+func (x dialer) Start(context.Context) (http.Header, error) {
+	once, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	x.d.once.Lock()
+	x.d.once.key = once
+	x.d.once.Unlock()
 	h := http.Header{}
-	h.Set("X-Device-Time", at)
-	h.Set("X-Device-Signature", wire.B64.EncodeToString(signed))
-	h.Set("X-Device-Facts", wire.B64.EncodeToString(facts))
-	return h
+	h.Set("X-Device-Key", wire.B64.EncodeToString(once.PublicKey().Bytes()))
+	return h, nil
+}
+
+// errNoServerKey is a Device holding no key of the app server's.
+var errNoServerKey = errors.New("no server key held")
+
+// Finish is the socket's keys, from the app server's one-time key, and the
+// first message: what this computer is, which the app server records.
+func (x dialer) Finish(header http.Header) (*seal.Socket, []byte, error) {
+	server, err := base64.StdEncoding.DecodeString(x.d.serverPublicKey)
+	if err != nil || len(server) != 32 {
+		return nil, nil, errNoServerKey
+	}
+	serverOnce, err := wire.B64.DecodeString(header.Get("X-ViewScale-Key"))
+	if err != nil {
+		return nil, nil, err
+	}
+	x.d.once.Lock()
+	once := x.d.once.key
+	x.d.once.Unlock()
+	keys, err := seal.DeviceSocket(x.d.ident.Key, once, server, serverOnce, x.d.deviceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	hello, err := wire.Notify("device.hello", x.d.hello())
+	return keys, hello, err
 }
 
 // connected is the socket open, and so signed in: the app server is told
@@ -295,6 +323,11 @@ func (d *Daemon) connected() bool {
 
 func (d *Daemon) notification(method string, params json.RawMessage) {
 	switch method {
+	case "release.set":
+		var p wire.ReleaseSetParams
+		if json.Unmarshal(params, &p) == nil {
+			d.updateTo(p)
+		}
 	case "jump_devices.set":
 		d.jumpDevicesSet(params)
 	case "channel.close":
@@ -435,10 +468,12 @@ func (d *Daemon) installForComputer() error {
 }
 
 // updateTo is the release the app server said it runs as it took the
-// connect: an installed Device on another version fetches it, beside the
-// link, and ends to run it once it is in place. Nothing is asked of the app
-// server while the versions agree.
-func (d *Daemon) updateTo(version string) {
+// connect, on the sealed socket, with the hash of this Device's build of it:
+// an installed Device on another version fetches it, beside the link, and
+// ends to run it once it is in place. Nothing is asked of the app server
+// while the versions agree.
+func (d *Daemon) updateTo(release wire.ReleaseSetParams) {
+	version := release.Version
 	// An elevated session is a session, and a session runs the build it
 	// started with. An uninstall holds the socket only long enough to be told
 	// the app server heard it.
@@ -450,37 +485,15 @@ func (d *Daemon) updateTo(version string) {
 	}
 	go func() {
 		defer d.updating.Store(false)
-		if d.services.UpdateTo(d.appServer, version, d.ServerPublicKey()) {
+		if d.services.UpdateTo(d.appServer, version, release.SHA256) {
 			d.life.End(service.Updating)
 		}
 	}()
 }
 
-// ServerPublicKey is the key this Device takes updates signed with, empty when it
-// holds none yet.
-func (d *Daemon) ServerPublicKey() string {
-	if k := d.serverPublicKey.Load(); k != nil {
-		return *k
-	}
-	return ""
-}
-
-// learnServerPublicKey is the key the app server said as it took the connect,
-// taken only by a Device that holds none: one that joined before keys were
-// given at joining. A Device that holds one keeps it, whatever is said, so an
-// app server it did not join cannot sign its updates. An install writes it
-// beside its key.
-func (d *Daemon) learnServerPublicKey(key string) {
-	if key == "" || d.ServerPublicKey() != "" {
-		return
-	}
-	d.serverPublicKey.Store(&key)
-	if d.installed && !d.isSession() {
-		if err := d.store.Save(d.held(), d.seed); err != nil {
-			audit.System("Error: Could not keep the server public key: " + audit.OneLine(err.Error(), 200) + ".")
-		}
-	}
-}
+// ServerPublicKey is the key of the app server this Device's socket is
+// sealed with.
+func (d *Daemon) ServerPublicKey() string { return d.serverPublicKey }
 
 // ---- what the window reaches ----
 
