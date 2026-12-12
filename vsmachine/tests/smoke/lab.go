@@ -157,20 +157,29 @@ func (v *vm) shell(line string) (string, error) {
 }
 
 // service is the Device's service on the VM, vsmachine-<device id>, read
-// over ssh: the one installed there, whatever the app server says.
-func (v *vm) service() (string, error) {
+// over ssh: the one installed there, whatever the app server says. A computer
+// can hold several installs, each its own service, so with id given it is
+// that Device's; without, the first there is.
+func (v *vm) service(id string) (string, error) {
+	pattern := "vsmachine-*"
+	if id != "" {
+		pattern = "vsmachine-" + id
+	}
 	var out string
 	var err error
 	if v.windows() {
-		out, err = v.powershell(`(Get-Service vsmachine-* | Select-Object -First 1).Name`)
+		out, err = v.powershell(`(Get-Service '` + pattern + `' -ErrorAction SilentlyContinue | Select-Object -First 1).Name`)
 	} else {
-		out, err = v.ssh(`systemctl list-units --all --plain --no-legend 'vsmachine-*' | awk '{print $1}' | head -n1`)
+		out, err = v.ssh(`systemctl list-units --all --plain --no-legend '` + pattern + `' | awk '{print $1}' | head -n1`)
 	}
 	if err != nil {
 		return "", err
 	}
 	name := strings.TrimSuffix(strings.TrimSpace(out), ".service")
 	if !regexp.MustCompile(`^vsmachine-mch_\w+$`).MatchString(name) {
+		if id != "" {
+			return "", fmt.Errorf("service vsmachine-%s not installed", id)
+		}
 		return "", skip("no vsmachine service installed")
 	}
 	return name, nil

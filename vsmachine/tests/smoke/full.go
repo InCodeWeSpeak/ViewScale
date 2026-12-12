@@ -213,7 +213,7 @@ func (x *target) lifecycle() {
 			if x.sshErr != nil {
 				return skip("not signed in, and ssh does not reach the VM")
 			}
-			service, err := x.v.service()
+			service, err := x.v.service("")
 			if err != nil {
 				return err
 			}
@@ -224,12 +224,9 @@ func (x *target) lifecycle() {
 	})
 
 	x.check(group, "its service is installed and running", []string{"ssh"}, func() error {
-		service, err := x.v.service()
+		service, err := x.v.service(x.id)
 		if err != nil {
 			return err
-		}
-		if x.id != "" && service != "vsmachine-"+x.id {
-			return fmt.Errorf("the service installed is %s, the Device is %s", service, x.id)
 		}
 		var state string
 		if x.v.windows() {

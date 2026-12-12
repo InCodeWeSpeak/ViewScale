@@ -56,8 +56,17 @@ go -C vsmachine run ./tests/smoke
 ```
 
 A FAIL blocks "done" until it is fixed, or Kevin says otherwise. The full tier
-(`-tier full -app-server https://10.0.4.204:8080`: the lab Devices and ssh,
-which reach this machine by its address) runs only when Kevin says so.
+(`-tier full -app-server https://10.0.7.105:8080`: the lab VMs, over ssh, and
+their Devices on the local app server, which they reach on this machine's lab
+network address) runs only when Kevin says so.
+
+The lab is three test VMs, listed in `~/.config/viewscale-lab.json` and
+reached with `~/.ssh/lab-vm-02`: `vs-debian-gui` (Debian, GNOME on Xorg),
+`vs-debian-cli` (Debian, headless) and `vs-windows-srv` (Windows Server 2025,
+RDP). Each is joined to the local app server. They are test machines: tests
+and reviews may install on them, stop and break their daemons and use their
+accounts, putting them back as they were. Their account passwords are in
+`~/.config/viewscale-lab.env`.
 
 Smoke is not one of the forbidden verification scripts above.
 
