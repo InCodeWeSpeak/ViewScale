@@ -71,12 +71,7 @@ func SignInStepOf(ctx context.Context, db *sql.DB, stepHash string, now int64) (
 // is live and had a try left. Every try is counted before it is checked, so
 // however many arrive at once no more than tries of them are ever compared.
 func SignInCountTry(ctx context.Context, db *sql.DB, stepHash string, now int64, tries int) (bool, error) {
-	res, err := db.ExecContext(ctx, "UPDATE users SET code_tries=code_tries+1 WHERE step_hash=? AND step_expires_at>? AND code_tries<?", stepHash, now, tries)
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	return n != 0, nil
+	return common.Changed(db.ExecContext(ctx, "UPDATE users SET code_tries=code_tries+1 WHERE step_hash=? AND step_expires_at>? AND code_tries<?", stepHash, now, tries))
 }
 
 // SignInExpireStep clears a step that has used its tries.
@@ -89,13 +84,8 @@ func SignInExpireStep(ctx context.Context, db *sql.DB, stepHash string, tries in
 // SignInEndStep clears a step by the statement that ends it, and the answer is
 // whether it did.
 func SignInEndStep(ctx context.Context, db *sql.DB, stepHash string) (bool, error) {
-	res, err := db.ExecContext(ctx, `UPDATE users SET step_hash=NULL,step_expires_at=NULL,code_hash=NULL,code_expires_at=NULL,code_tries=0,totp_pending=NULL
-		WHERE step_hash=?`, stepHash)
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	return n != 0, nil
+	return common.Changed(db.ExecContext(ctx, `UPDATE users SET step_hash=NULL,step_expires_at=NULL,code_hash=NULL,code_expires_at=NULL,code_tries=0,totp_pending=NULL
+		WHERE step_hash=?`, stepHash))
 }
 
 // SignInSetCode keeps a person's one live code, replacing the one there. Its
@@ -108,13 +98,8 @@ func SignInSetCode(ctx context.Context, db *sql.DB, userID, codeHash string, exp
 // SignInSpendCode clears a code by the statement that proves it: only the
 // right code, still live, clears it, and the answer is whether it did.
 func SignInSpendCode(ctx context.Context, db *sql.DB, userID, codeHash string, now int64) (bool, error) {
-	res, err := db.ExecContext(ctx, "UPDATE users SET code_hash=NULL,code_expires_at=NULL WHERE id=? AND code_hash=? AND code_expires_at>?",
-		userID, codeHash, now)
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	return n != 0, nil
+	return common.Changed(db.ExecContext(ctx, "UPDATE users SET code_hash=NULL,code_expires_at=NULL WHERE id=? AND code_hash=? AND code_expires_at>?",
+		userID, codeHash, now))
 }
 
 // SignInIdentityUser is the account the single sign-on identity uid

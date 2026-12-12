@@ -24,7 +24,7 @@ func PoliciesList(seen *common.Expr, viewer common.Viewer) common.ListOf {
 // PoliciesCreate adds a Policy and works out its hash in one transaction, and
 // answers its row.
 func PoliciesCreate(ctx context.Context, db *sql.DB, id string, f common.Patch) (*common.Row, error) {
-	if err := recordsTx(ctx, db, func(tx *sql.Tx) error {
+	if err := common.InTx(ctx, db, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "INSERT INTO policies (id,updated_at,"+strings.Join(f.Cols, ",")+") VALUES (?,?,"+common.Placeholders(len(f.Cols))+")",
 			append([]any{id, common.Now()}, f.Args...)...)
 		if err := recordNameTaken(err); err != nil {
@@ -42,7 +42,7 @@ func PoliciesCreate(ctx context.Context, db *sql.DB, id string, f common.Patch) 
 // the Policy as stored and may refuse the write. rehash works its hash out
 // again. All of it is one transaction.
 func PoliciesUpdate(ctx context.Context, db *sql.DB, id string, f common.Patch, check func(stored *common.Row) error, rehash bool) error {
-	return recordsTx(ctx, db, func(tx *sql.Tx) error {
+	return common.InTx(ctx, db, func(tx *sql.Tx) error {
 		if check != nil {
 			stored, err := common.One(ctx, tx, "SELECT "+common.PolicyCols+" FROM policies WHERE id=?", id)
 			if err != nil {

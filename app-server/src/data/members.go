@@ -93,7 +93,7 @@ type MembersNew struct {
 // MembersAdd writes a member's account, and gives them every Segment there
 // is where they take new ones, in one write.
 func MembersAdd(ctx context.Context, db *sql.DB, m MembersNew) error {
-	return recordsTx(ctx, db, func(tx *sql.Tx) error {
+	return common.InTx(ctx, db, func(tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO users (id,email,first_name,last_name,password_hash,created_at,role,added_by_id,new_segments)
 			VALUES (?,?,?,?,NULLIF(?,''),?,?,?,?)`, m.UserID, m.Address, m.FirstName, m.LastName, m.PasswordHash, common.Now(), m.Role, m.AddedBy, m.Given); err != nil {
 			return common.Unique(err, "Member")
@@ -201,24 +201,21 @@ func MembersIsActive(ctx context.Context, db *sql.DB, userID string) (bool, erro
 
 // MembersTransfer makes to the owner and from an admin, in one write.
 func MembersTransfer(ctx context.Context, db *sql.DB, from, to string) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	for _, q := range []struct {
-		sql  string
-		args []any
-	}{
-		{"UPDATE users SET role='admin' WHERE id=?", []any{from}},
-		// An Owner has no time frame. What they were given stays theirs.
-		{"UPDATE users SET role='owner',active_from=NULL,active_until=NULL WHERE id=?", []any{to}},
-	} {
-		if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
-			return err
+	return common.InTx(ctx, db, func(tx *sql.Tx) error {
+		for _, q := range []struct {
+			sql  string
+			args []any
+		}{
+			{"UPDATE users SET role='admin' WHERE id=?", []any{from}},
+			// An Owner has no time frame. What they were given stays theirs.
+			{"UPDATE users SET role='owner',active_from=NULL,active_until=NULL WHERE id=?", []any{to}},
+		} {
+			if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
+				return err
+			}
 		}
-	}
-	return tx.Commit()
+		return nil
+	})
 }
 
 // MembersRemove takes a member out in one write: the temporary sessions
@@ -228,28 +225,25 @@ func MembersTransfer(ctx context.Context, db *sql.DB, from, to string) error {
 // Sessions, identities, codes, what they were given and the invites they
 // were sent.
 func MembersRemove(ctx context.Context, db *sql.DB, userID string) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	for _, q := range []struct {
-		sql  string
-		args []any
-	}{
-		{`DELETE FROM devices WHERE devices.owner_id=? AND devices.id IN
-			(SELECT device_connections.device_id FROM device_connections WHERE device_connections.protocol='daemon' AND device_connections.installed=0)`, []any{userID}},
-		// Their personal Devices are reached by nobody else, so they go: each
-		// is told so once this commits, and takes itself off its computer.
-		{"DELETE FROM devices WHERE owner_id=? AND segment_id IS NULL", []any{userID}},
-		{"UPDATE devices SET owner_id=NULL WHERE owner_id=? AND segment_id IS NOT NULL", []any{userID}},
-		{"DELETE FROM users WHERE id=?", []any{userID}},
-	} {
-		if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
-			return err
+	return common.InTx(ctx, db, func(tx *sql.Tx) error {
+		for _, q := range []struct {
+			sql  string
+			args []any
+		}{
+			{`DELETE FROM devices WHERE devices.owner_id=? AND devices.id IN
+				(SELECT device_connections.device_id FROM device_connections WHERE device_connections.protocol='daemon' AND device_connections.installed=0)`, []any{userID}},
+			// Their personal Devices are reached by nobody else, so they go: each
+			// is told so once this commits, and takes itself off its computer.
+			{"DELETE FROM devices WHERE owner_id=? AND segment_id IS NULL", []any{userID}},
+			{"UPDATE devices SET owner_id=NULL WHERE owner_id=? AND segment_id IS NOT NULL", []any{userID}},
+			{"DELETE FROM users WHERE id=?", []any{userID}},
+		} {
+			if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
+				return err
+			}
 		}
-	}
-	return tx.Commit()
+		return nil
+	})
 }
 
 // UserSetName sets the person's first and last name.
@@ -282,25 +276,15 @@ func UserSetPending(ctx context.Context, db *sql.DB, userID, sealed string) erro
 // that proves it is still the one a code was checked against, with the step
 // that code used. The answer is whether it did.
 func UserSaveTOTP(ctx context.Context, db *sql.DB, userID, sealed string, step int64) (bool, error) {
-	res, err := db.ExecContext(ctx, "UPDATE users SET totp_secret=totp_pending,totp_pending=NULL,totp_used_step=? WHERE id=? AND totp_pending=? AND totp_secret IS NULL",
-		step, userID, sealed)
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	return n != 0, nil
+	return common.Changed(db.ExecContext(ctx, "UPDATE users SET totp_secret=totp_pending,totp_pending=NULL,totp_used_step=? WHERE id=? AND totp_pending=? AND totp_secret IS NULL",
+		step, userID, sealed))
 }
 
 // UserUseTOTP spends a step by the statement that proves nothing has spent it
 // or a later one, and the answer is whether it did: two of the same code at
 // once, one goes.
 func UserUseTOTP(ctx context.Context, db *sql.DB, userID string, step int64) (bool, error) {
-	res, err := db.ExecContext(ctx, "UPDATE users SET totp_used_step=? WHERE id=? AND (totp_used_step IS NULL OR totp_used_step<?)", step, userID, step)
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	return n != 0, nil
+	return common.Changed(db.ExecContext(ctx, "UPDATE users SET totp_used_step=? WHERE id=? AND (totp_used_step IS NULL OR totp_used_step<?)", step, userID, step))
 }
 
 // UserClearTOTP takes TOTP off an account, and any setup open.

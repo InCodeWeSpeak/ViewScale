@@ -26,20 +26,6 @@ func recordNameTaken(err error) error {
 	return err
 }
 
-// recordsTx is do in one transaction, which takes the database's write lock
-// when it begins: a write and the hash worked out from it are never apart.
-func recordsTx(ctx context.Context, db *sql.DB, do func(*sql.Tx) error) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := do(tx); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 // NamedTable is where one kind of named record is kept: a unique name, a
 // description.
 type NamedTable struct {
@@ -65,7 +51,7 @@ func NamedList(t NamedTable, narrow *common.Expr, viewer common.Viewer) common.L
 // NamedCreate adds a record and answers its row.
 func NamedCreate(ctx context.Context, db *sql.DB, t NamedTable, id string, p common.Patch) (*common.Row, error) {
 	now := common.Now()
-	if err := recordsTx(ctx, db, func(tx *sql.Tx) error {
+	if err := common.InTx(ctx, db, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, "INSERT INTO "+t.Table+" (id,created_at,updated_at,"+strings.Join(p.Cols, ",")+") VALUES (?,?,?,"+common.Placeholders(len(p.Cols))+")",
 			append([]any{id, now, now}, p.Args...)...)
 		if err := recordNameTaken(err); err != nil {
@@ -89,7 +75,7 @@ func NamedUpdate(ctx context.Context, db *sql.DB, t NamedTable, id string, p com
 
 // NamedDelete deletes a record, in one transaction with what runs before it.
 func NamedDelete(ctx context.Context, db *sql.DB, t NamedTable, id string) error {
-	return recordsTx(ctx, db, func(tx *sql.Tx) error {
+	return common.InTx(ctx, db, func(tx *sql.Tx) error {
 		for _, q := range append(append([]string{}, t.BeforeDelete...), "DELETE FROM "+t.Table+" WHERE id=?") {
 			if _, err := tx.ExecContext(ctx, q, id); err != nil {
 				return err
@@ -103,4 +89,3 @@ func NamedDelete(ctx context.Context, db *sql.DB, t NamedTable, id string) error
 func SegmentsHoldDevices(ctx context.Context, db *sql.DB, id string) (bool, error) {
 	return common.Exists(ctx, db, "SELECT 1 FROM devices WHERE segment_id=? LIMIT 1", id)
 }
-

@@ -86,18 +86,15 @@ func DevicePersonalCount(ctx context.Context, db *sql.DB, userID string) (int64,
 // trail row, and the last_accessed_at of the connection it opened on, when it
 // opened one. An empty connection is no channel.
 func ConnectOpened(ctx context.Context, db *sql.DB, call *common.Call, row common.TrailRow, connection string) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := common.WriteTrail(ctx, tx, call, row); err != nil {
-		return err
-	}
-	if err := accessed(ctx, tx, connection, common.Now()); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return common.InTx(ctx, db, func(tx *sql.Tx) error {
+		if err := common.WriteTrail(ctx, tx, call, row); err != nil {
+			return err
+		}
+		if err := accessed(ctx, tx, connection, common.Now()); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 // accessed sets last_accessed_at on connection, if there is one.
@@ -164,28 +161,25 @@ type ConnectHold struct {
 // row, the last_accessed_at of the connection it opened on, and the hold when there is one, with
 // the time of those writes as the answer.
 func ConnectAgentOpened(ctx context.Context, db *sql.DB, call *common.Call, row common.TrailRow, connection string, hold *ConnectHold) (int64, error) {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, err
-	}
-	defer tx.Rollback()
-	if err := common.WriteTrail(ctx, tx, call, row); err != nil {
-		return 0, err
-	}
 	now := common.Now()
-	if err := accessed(ctx, tx, connection, now); err != nil {
-		return 0, err
-	}
-	if hold != nil {
+	err := common.InTx(ctx, db, func(tx *sql.Tx) error {
+		if err := common.WriteTrail(ctx, tx, call, row); err != nil {
+			return err
+		}
+		if err := accessed(ctx, tx, connection, now); err != nil {
+			return err
+		}
+		if hold == nil {
+			return nil
+		}
 		if _, err := tx.ExecContext(ctx, "UPDATE mcp_sessions SET held_device_id=?,held_connection_id=?,held_channel_id=?,last_used_at=? WHERE id=?",
 			hold.DeviceID, hold.Connection, hold.Channel, now, hold.WindowID); err != nil {
-			return 0, err
+			return err
 		}
-		if _, err := tx.ExecContext(ctx, "UPDATE sessions SET last_used_at=? WHERE id=?", now, hold.SessionID); err != nil {
-			return 0, err
-		}
-	}
-	if err := tx.Commit(); err != nil {
+		_, err := tx.ExecContext(ctx, "UPDATE sessions SET last_used_at=? WHERE id=?", now, hold.SessionID)
+		return err
+	})
+	if err != nil {
 		return 0, err
 	}
 	return now, nil
@@ -267,19 +261,16 @@ func DeviceInviteOf(ctx context.Context, db *sql.DB, inviteID, deviceID string) 
 // DeviceInviteEnd ends the invite and revokes its guest Connections, in one
 // transaction.
 func DeviceInviteEnd(ctx context.Context, db *sql.DB, inviteID string) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	now := common.Now()
-	if _, err := tx.ExecContext(ctx, "UPDATE device_invites SET ended_at=? WHERE id=? AND ended_at IS NULL", now, inviteID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE sessions SET revoked_at=? WHERE invite_id=? AND kind='guest' AND revoked_at IS NULL", now, inviteID); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return common.InTx(ctx, db, func(tx *sql.Tx) error {
+		now := common.Now()
+		if _, err := tx.ExecContext(ctx, "UPDATE device_invites SET ended_at=? WHERE id=? AND ended_at IS NULL", now, inviteID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE sessions SET revoked_at=? WHERE invite_id=? AND kind='guest' AND revoked_at IS NULL", now, inviteID); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 // DeviceIsJumpServer is whether id's Policy has Jump Server on, so that Jump Devices
@@ -292,7 +283,7 @@ func DeviceIsJumpServer(ctx context.Context, db *sql.DB, id string) (bool, error
 
 // DeviceJumpDeviceNew is a Jump Device to write, with its first connection.
 type DeviceJumpDeviceNew struct {
-	ID, Name string
+	ID, Name        string
 	Segment, Policy any
 	CreatedAt       int64
 	First           DeviceConnectionNew
@@ -301,19 +292,16 @@ type DeviceJumpDeviceNew struct {
 // DeviceJumpDeviceCreate writes a Jump Device and its first connection
 // together: nothing on it reports, so it has no daemon.
 func DeviceJumpDeviceCreate(ctx context.Context, db *sql.DB, d DeviceJumpDeviceNew) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "INSERT INTO devices (id,name,segment_id,policy_id,created_at) VALUES (?,?,?,?,?)",
-		d.ID, d.Name, d.Segment, d.Policy, d.CreatedAt); err != nil {
-		return err
-	}
-	if err := deviceConnectionWrite(ctx, tx, d.First); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return common.InTx(ctx, db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO devices (id,name,segment_id,policy_id,created_at) VALUES (?,?,?,?,?)",
+			d.ID, d.Name, d.Segment, d.Policy, d.CreatedAt); err != nil {
+			return err
+		}
+		if err := deviceConnectionWrite(ctx, tx, d.First); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 // DeviceConnectionNew is a Web, SSH or RDP connection to write.
@@ -354,24 +342,20 @@ func DeviceConnectionUpdate(ctx context.Context, db *sql.DB, id string, p common
 // when that was the Device's last, together. It answers whether the Device
 // went.
 func DeviceConnectionDelete(ctx context.Context, db *sql.DB, deviceID, id string) (bool, error) {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return false, err
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, "DELETE FROM device_connections WHERE id=? AND device_id=?", id, deviceID); err != nil {
-		return false, err
-	}
-	left, err := common.Count(ctx, tx, "SELECT COUNT(*) FROM device_connections WHERE device_id=?", deviceID)
-	if err != nil {
-		return false, err
-	}
-	if left == 0 {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM devices WHERE id=?", deviceID); err != nil {
-			return false, err
+	var gone bool
+	err := common.InTx(ctx, db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM device_connections WHERE id=? AND device_id=?", id, deviceID); err != nil {
+			return err
 		}
-	}
-	return left == 0, tx.Commit()
+		left, err := common.Count(ctx, tx, "SELECT COUNT(*) FROM device_connections WHERE device_id=?", deviceID)
+		if err != nil || left != 0 {
+			return err
+		}
+		gone = true
+		_, err = tx.ExecContext(ctx, "DELETE FROM devices WHERE id=?", deviceID)
+		return err
+	})
+	return gone, err
 }
 
 // DeviceJumpServersOf are the Devices carrying the Device's connections.

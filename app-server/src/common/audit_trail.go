@@ -93,15 +93,9 @@ func RecordTrail(ctx context.Context, db *sql.DB, c *Call, status int) error {
 	if deviceID == "" {
 		deviceID = DeviceIn(c.Path)
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := WriteTrail(ctx, tx, c, TrailRow{DeviceID: deviceID, Method: c.Method, Path: c.Path, Status: status, Payload: payload}); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
+	if err := InTx(ctx, db, func(tx *sql.Tx) error {
+		return WriteTrail(ctx, tx, c, TrailRow{DeviceID: deviceID, Method: c.Method, Path: c.Path, Status: status, Payload: payload})
+	}); err != nil {
 		return err
 	}
 	return SweepTrail(ctx, db)

@@ -16,28 +16,22 @@ import (
 )
 
 var (
-	user32  = platform.User32
-	gdi32   = platform.GDI32
-	shell32 = windows.NewLazySystemDLL("shell32.dll")
+	user32 = platform.User32
+	gdi32  = platform.GDI32
 
 	procDefWindowProc   = user32.NewProc("DefWindowProcW")
 	procRegisterClassEx = user32.NewProc("RegisterClassExW")
 	procCreateWindowEx  = user32.NewProc("CreateWindowExW")
-	procDestroyWindow   = user32.NewProc("DestroyWindow")
 	procShowWindow      = user32.NewProc("ShowWindow")
 	procSetWindowPos    = user32.NewProc("SetWindowPos")
 	procGetMessage      = user32.NewProc("GetMessageW")
 	procGetKeyState     = user32.NewProc("GetKeyState")
 	procTranslateMsg    = user32.NewProc("TranslateMessage")
 	procDispatchMessage = user32.NewProc("DispatchMessageW")
-	procPostQuitMessage = user32.NewProc("PostQuitMessage")
 	procSendMessage     = user32.NewProc("SendMessageW")
 	procPostMessage     = user32.NewProc("PostMessageW")
 	procSetWindowText   = user32.NewProc("SetWindowTextW")
 	procGetWindowText   = user32.NewProc("GetWindowTextW")
-	procInvalidateRect  = user32.NewProc("InvalidateRect")
-	procBeginPaint      = user32.NewProc("BeginPaint")
-	procEndPaint        = user32.NewProc("EndPaint")
 	procDrawText        = user32.NewProc("DrawTextW")
 	procLoadCursor      = user32.NewProc("LoadCursorW")
 	procMessageBox      = user32.NewProc("MessageBoxW")
@@ -45,15 +39,13 @@ var (
 	procSetFocus        = user32.NewProc("SetFocus")
 	procMoveWindow      = user32.NewProc("MoveWindow")
 
-	procCreateFont    = gdi32.NewProc("CreateFontW")
-	procDeleteObject  = gdi32.NewProc("DeleteObject")
-	procSelectObject  = gdi32.NewProc("SelectObject")
-	procSetBkMode     = gdi32.NewProc("SetBkMode")
-	procSetTextColor  = gdi32.NewProc("SetTextColor")
-	procSetBkColor    = gdi32.NewProc("SetBkColor")
-	procCreateBrush   = gdi32.NewProc("CreateSolidBrush")
-	procGetSysColor   = user32.NewProc("GetSysColor")
-	procShellExecuteW = shell32.NewProc("ShellExecuteW")
+	procCreateFont   = gdi32.NewProc("CreateFontW")
+	procDeleteObject = gdi32.NewProc("DeleteObject")
+	procSelectObject = gdi32.NewProc("SelectObject")
+	procSetTextColor = gdi32.NewProc("SetTextColor")
+	procSetBkColor   = gdi32.NewProc("SetBkColor")
+	procCreateBrush  = gdi32.NewProc("CreateSolidBrush")
+	procGetSysColor  = user32.NewProc("GetSysColor")
 )
 
 const (
@@ -110,15 +102,6 @@ type winMsg struct {
 	time    uint32
 	x, y    int32
 	private uint32
-}
-
-type paintStruct struct {
-	hdc       uintptr
-	erase     int32
-	paint     platform.Rect
-	restore   int32
-	incUpdate int32
-	reserved  [32]byte
 }
 
 // ---- the UI ----

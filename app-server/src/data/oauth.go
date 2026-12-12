@@ -72,20 +72,17 @@ type OAuthGrant struct {
 // OAuthOpenGrant opens a Session with open, which answers its id, and leaves
 // the grant on it, in one transaction.
 func OAuthOpenGrant(ctx context.Context, db *sql.DB, open func(common.Querier) (string, error), g OAuthGrant) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	id, err := open(tx)
-	if err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, "UPDATE sessions SET user_agent=?,client_id=?,scopes=?,code_hash=?,code_challenge=?,code_redirect=?,code_expires_at=? WHERE id=?",
-		g.ClientName, g.ClientID, g.Scopes, g.CodeHash, g.Challenge, g.Redirect, common.Now()+g.Life, id); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return common.InTx(ctx, db, func(tx *sql.Tx) error {
+		id, err := open(tx)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE sessions SET user_agent=?,client_id=?,scopes=?,code_hash=?,code_challenge=?,code_redirect=?,code_expires_at=? WHERE id=?",
+			g.ClientName, g.ClientID, g.Scopes, g.CodeHash, g.Challenge, g.Redirect, common.Now()+g.Life, id); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 // OAuthRefresh is the Session a refresh token names.
@@ -136,12 +133,7 @@ func OAuthCodeSession(ctx context.Context, db *sql.DB, codeHash string) (*OAuthC
 // OAuthSpendCode clears a code off its Session by the statement that proves
 // this request is the one that spent it, and the answer is whether it did.
 func OAuthSpendCode(ctx context.Context, db *sql.DB, id, codeHash string) (bool, error) {
-	res, err := db.ExecContext(ctx, "UPDATE sessions SET code_hash=NULL,code_challenge=NULL,code_redirect=NULL,code_expires_at=NULL WHERE id=? AND code_hash=?", id, codeHash)
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	return n != 0, nil
+	return common.Changed(db.ExecContext(ctx, "UPDATE sessions SET code_hash=NULL,code_challenge=NULL,code_redirect=NULL,code_expires_at=NULL WHERE id=? AND code_hash=?", id, codeHash))
 }
 
 // OAuthSetTokens puts a new pair on a Session, and the answer is whether it
@@ -154,12 +146,7 @@ func OAuthSetTokens(ctx context.Context, db *sql.DB, sessionID, tokenHash, refre
 		q += " AND refresh_hash=?"
 		args = append(args, spending)
 	}
-	res, err := db.ExecContext(ctx, q, args...)
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	return n != 0, nil
+	return common.Changed(db.ExecContext(ctx, q, args...))
 }
 
 // OAuthScopes are the scopes on a Session.

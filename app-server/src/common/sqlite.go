@@ -193,3 +193,27 @@ func RunSQL(args []string) error {
 	}
 	return json.NewEncoder(os.Stdout).Encode(out)
 }
+
+// InTx is do in one transaction, committed when do returns nil and rolled
+// back otherwise. It takes the database's write lock when it begins: a write
+// and what is worked out from it are never apart.
+func InTx(ctx context.Context, db *sql.DB, do func(*sql.Tx) error) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := do(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Changed is whether a statement changed a row, as ExecContext answered it.
+func Changed(res sql.Result, err error) (bool, error) {
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n != 0, err
+}

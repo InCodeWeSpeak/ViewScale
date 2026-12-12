@@ -47,12 +47,7 @@ func GuestSessionID(ctx context.Context, db *sql.DB, tokenHash, inviteID string,
 // GuestInviteClaim claims the invite in the same statement that checks it, and
 // says whether this call was the one that did.
 func GuestInviteClaim(ctx context.Context, db *sql.DB, inviteID string, now int64) (bool, error) {
-	res, err := db.ExecContext(ctx, "UPDATE device_invites SET claimed_at=? WHERE id=? AND claimed_at IS NULL AND ended_at IS NULL", now, inviteID)
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	return n != 0, nil
+	return common.Changed(db.ExecContext(ctx, "UPDATE device_invites SET claimed_at=? WHERE id=? AND claimed_at IS NULL AND ended_at IS NULL", now, inviteID))
 }
 
 // GuestSessionNew is a guest Connection to write.

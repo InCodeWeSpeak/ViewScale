@@ -35,12 +35,7 @@ func DaemonCodeOf(ctx context.Context, db *sql.DB, code int64) (*DaemonCode, err
 // DaemonCodeRedeem deletes the code, and says whether this call was the one
 // that did.
 func DaemonCodeRedeem(ctx context.Context, db *sql.DB, code int64) (bool, error) {
-	res, err := db.ExecContext(ctx, "DELETE FROM join_codes WHERE code=?", code)
-	if err != nil {
-		return false, err
-	}
-	n, _ := res.RowsAffected()
-	return n != 0, nil
+	return common.Changed(db.ExecContext(ctx, "DELETE FROM join_codes WHERE code=?", code))
 }
 
 // DaemonIssuer is userID as an enabled member, and whether they are one.
@@ -82,22 +77,19 @@ type DaemonDeviceNew struct {
 
 // DaemonDeviceCreate writes the Device and its daemon, named Daemon, together.
 func DaemonDeviceCreate(ctx context.Context, db *sql.DB, m DaemonDeviceNew) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO devices (id,name,policy_id,owner_id,segment_id,created_at,join_code) VALUES (?,?,?,?,?,?,?)`,
-		m.ID, m.Name, m.PolicyID, m.OwnerID, m.SegmentID, m.CreatedAt, m.JoinCode); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO device_connections (id,device_id,name,protocol,hostname,os,os_version,arch,vsmachine_version,
-			public_key,installed,run_as,created_at)
-		VALUES (?,?,'Daemon','daemon',?,?,?,?,?,?,?,?,?)`,
-		common.NewID("con"), m.ID, m.Hostname, m.OS, m.OSVersion, m.Arch, m.Version, m.PublicKey, m.Installed, m.RunAs, m.CreatedAt); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return common.InTx(ctx, db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO devices (id,name,policy_id,owner_id,segment_id,created_at,join_code) VALUES (?,?,?,?,?,?,?)`,
+			m.ID, m.Name, m.PolicyID, m.OwnerID, m.SegmentID, m.CreatedAt, m.JoinCode); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO device_connections (id,device_id,name,protocol,hostname,os,os_version,arch,vsmachine_version,
+				public_key,installed,run_as,created_at)
+			VALUES (?,?,'Daemon','daemon',?,?,?,?,?,?,?,?,?)`,
+			common.NewID("con"), m.ID, m.Hostname, m.OS, m.OSVersion, m.Arch, m.Version, m.PublicKey, m.Installed, m.RunAs, m.CreatedAt); err != nil {
+			return err
+		}
+		return nil
+	})
 }
 
 // DaemonDevice is a Device as its socket reads it.
