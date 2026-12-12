@@ -5,7 +5,6 @@ import (
 	"log/slog"
 	"sync"
 	"sync/atomic"
-	"time"
 
 	"github.com/nakagami/grdp/plugin"
 )
@@ -65,28 +64,14 @@ const (
 	codecPlanar       uint16 = 0x0004
 	codecClearCodec   uint16 = 0x0008
 	codecProgressive  uint16 = 0x0009
-	codecAVC420       uint16 = 0x000B
-	codecAVC444       uint16 = 0x000E
-	codecAVC444v2     uint16 = 0x000F
 )
 
 // Capability versions and flags
 const (
-	capVersion8          uint32 = 0x00080004
-	capVersion81         uint32 = 0x00080105
-	capVersion10         uint32 = 0x000A0002
-	capVersion101        uint32 = 0x000A0100
-	capVersion102        uint32 = 0x000A0200
-	capVersion103        uint32 = 0x000A0301
-	capVersion104        uint32 = 0x000A0400
-	capVersion105        uint32 = 0x000A0502
-	capVersion106        uint32 = 0x000A0600
-	capVersion1061       uint32 = 0x000A0601
-	capVersion107        uint32 = 0x000A0701
-	capFlagThinClient    uint32 = 0x00000001
-	capFlagSmallCache    uint32 = 0x00000002
-	capFlagAVC420Enabled uint32 = 0x00000010 // v8.1: explicitly enable AVC420
-	capFlagAVCDisabled   uint32 = 0x00000020 // v10+: disable AVC
+	capVersion8        uint32 = 0x00080004
+	capFlagThinClient  uint32 = 0x00000001
+	capFlagSmallCache  uint32 = 0x00000002
+	capFlagAVCDisabled uint32 = 0x00000020 // v10+: disable AVC
 )
 
 const headerSize = 8
@@ -110,7 +95,7 @@ type BitmapUpdate struct {
 // Buffers are acquired with acquireBitmapBuf, handed to the onBitmap
 // callback, and released with releaseBitmapBuf once the (synchronous)
 // callback returns.  This eliminates per-rectangle allocations on the
-// hot CaVideo / AVC partial-blit paths.
+// hot CaVideo partial-blit paths.
 var bitmapBufPool = sync.Pool{
 	New: func() any { return []byte(nil) },
 }
@@ -162,15 +147,6 @@ type surface struct {
 	outputX       uint32
 	outputY       uint32
 	mapped        bool
-	// shadowStale is true when the CPU surface shadow (data) may not match the
-	// pixels currently shown on the GPU display.  It is set when an AVC frame
-	// advances the GPU display (onNV12/onI420) without a corresponding BGRA
-	// shadow update (decoded == nil), and cleared by a full-surface blit.  While
-	// stale, the region-only shadow blit fast path is bypassed in favour of a
-	// full blit so the shadow is fully repaired before the next partial update.
-	// Initialised true so the first frame on a fresh (zero-filled) surface always
-	// takes the full-blit path.
-	shadowStale bool
 }
 
 type vBarEntry struct {
@@ -225,28 +201,6 @@ type GfxHandler struct {
 	zgfx         *zgfxContext
 	rfx          *rfxDecoder
 	progressive  *rfxProgressiveDecoder
-	h264dec      H264Decoder
-	// h264dec2 is the auxiliary H.264 decoder used for AVC444v2 LC=2 chroma-upgrade
-	// frames.  It decodes stream2, which carries chroma values for positions not
-	// covered by stream1's 4:2:0 quantiser.  The decoded I420 planes are combined
-	// with the luma and chroma planes cached from the most recent LC=0/1 main-stream
-	// decode to reconstruct full 4:4:4 YUV before converting to BGRA.
-	h264dec2 H264Decoder
-	// avc444YPlane caches the luma (Y) and half-res chroma (U/V) planes from the
-	// last main-stream AVC444 decode, for use when an LC=2 chroma-upgrade frame arrives.
-	avc444YPlane avc444YPlane
-	// avc444IDRYPlane caches the luma and half-res chroma planes from the most
-	// recently decoded stream1 IDR frame.  When a standalone LC=2 packet carries
-	// a stream2 IDR, it should be combined with the matching stream1 IDR luma
-	// (not the latest P-frame luma stored in avc444YPlane), so we keep this
-	// separate snapshot.
-	avc444IDRYPlane avc444YPlane
-	// lc2SampleLogged is set after the first LC=2 combine output has been
-	// sampled for green/pink colour diagnostics.  Reset on each stream1 IDR so
-	// we can observe the combine quality at every GOP boundary.
-	lc2SampleLogged       bool
-	lc2PFrameSampleLogged bool // logged first P-frame LC=2 combine after IDR
-	lc0SampleLogged       bool // logged first LC=0 IDR frame pixel samples
 	// framesDecoded is accessed from both read and decode goroutines.
 	framesDecoded atomic.Uint32
 	sendFn        func(data []byte)
@@ -261,120 +215,6 @@ type GfxHandler struct {
 	// doneCh is closed by Close() to signal decodeLoop and writeLoop to exit.
 	doneCh    chan struct{}
 	closeOnce sync.Once
-	// onDecoderBroken is called once when the H.264 decoder becomes permanently
-	// unrecoverable (all soft resets exhausted).  The caller should reconnect
-	// the RDP session to create a fresh decoder.
-	onDecoderBroken       func()
-	decoderBrokenNotified bool
-	// watchdogCh receives signals from background timers inside ffmpegDecoder
-	// when stall-probe or IDR-wait timeouts expire independently of server
-	// frame rate.  decodeLoop selects on this channel so it calls
-	// maybeNotifyDecoderBroken even when no server frames are arriving.
-	watchdogCh chan struct{}
-	// lastDecodedFrame records when a visible AVC frame was last produced.
-	// Local-input watchdogs compare against this timestamp so recovery does
-	// not wait for a subsequent H.264 packet to arrive.
-	lastDecodedFrame atomic.Int64
-	inputWatchdogMu  sync.Mutex
-	inputWatchdog    *time.Timer
-	inputWatchdogNS  int64
-	// lastLC2RecvTime records when the most recent AVC444 LC=2 frame arrived,
-	// regardless of whether it could be decoded.  Used to detect the
-	// "server sending LC=2 only, aux decoder absent" deadlock.
-	lastLC2RecvTime atomic.Int64
-	// auxDecoderBrokenTimer fires after auxDecoderBrokenTimeout when h264dec2
-	// is nil.  When it fires it signals watchdogCh so that decodeLoop can call
-	// maybeRenegotiateCapabilities and break the LC=2-only deadlock.
-	auxDecoderBrokenTimer   *time.Timer
-	auxDecoderBrokenTimerMu sync.Mutex
-	// onKeyframeRequest is called to ask the server to send a fresh IDR
-	// keyframe.  Optional: if nil, the decoder will wait for the next
-	// server-initiated keyframe.
-	onKeyframeRequest func()
-	// lastKeyframeRequest is the wall-clock time of the most recent keyframe
-	// request sent to the server.  Used to rate-limit repeat requests.
-	lastKeyframeRequest time.Time
-	// softResetCount tracks how many in-place decoder resets have been
-	// attempted since the last server-triggered RESET_GRAPHICS.
-	softResetCount int
-	// noIDRSoftResetCount tracks soft resets triggered specifically by the
-	// no-IDR broken reason.  This counter is kept separate from softResetCount
-	// so that a prior HW-stall reset (which increments softResetCount) does not
-	// consume the no-IDR recovery budget.  Reset on RESET_GRAPHICS and on a
-	// successful frame decode.
-	noIDRSoftResetCount int
-	// usingSWFallback is set after a HW stall forces a switch to software
-	// decoding.  Both h264dec and h264dec2 are created SW-only while this
-	// flag is true, avoiding repeated VideoToolbox stalls that would
-	// otherwise trigger a full RDP reconnect.
-	usingSWFallback bool
-	// swFallbackPrimed is set after a SW fallback decoder has been primed
-	// with the cached (stale) stream1 IDR.  It stays armed for the whole SW
-	// fallback window - until a genuine fresh IDR resyncs the decoder
-	// (maybeCacheStream1IDR) or RESET_GRAPHICS - so that consecutive dropped
-	// frames caused by the stale prime can be detected and escalated to a
-	// reconnect instead of producing endless green/zero-UV frames.  It is NOT
-	// cleared by a single successful decode: stale-prime corruption only
-	// appears once the following P-frames diverge from the missing reference.
-	swFallbackPrimed bool
-	// swFallbackDroppedCount counts dropped frames since the SW fallback
-	// decoder was primed.  If it exceeds swFallbackDropLimit the decoder is
-	// declared broken and onDecoderBroken is fired.
-	swFallbackDroppedCount int
-	// swFallbackFirstDropTime records when the current run of consecutive
-	// stale-prime drops started.  It bounds how long corruption may persist
-	// before escalating to a reconnect, giving the ForceRefresh resync IDR a
-	// chance to heal the picture first.  Reset whenever a clean frame decodes.
-	swFallbackFirstDropTime time.Time
-	// lc2EverDecoded is set to true after the first successful AVC444 LC=2
-	// chroma-upgrade decode.  maybeRenegotiateCapabilities uses this to
-	// distinguish "LC=2 was working and then broke" (reconnect needed) from
-	// "LC=2 never worked this session" (server may not support stream2 priming;
-	// gracefully degrade to LC=0 only without reconnecting).
-	lc2EverDecoded bool
-	// auxDecoderNoIDRRetries counts how many times maybeRenegotiateCapabilities
-	// has been called in the "stream2EverSeen but lc2EverDecoded=false" case
-	// this session.  Each attempt sends a ForceRefresh; after
-	// auxDecoderMaxIDRRetries consecutive attempts the session degrades to LC=0
-	// only (no reconnect - the server consistently omits stream2 IDRs).
-	// Reset on RESET_GRAPHICS, when LC=2 successfully decodes, and whenever
-	// maybeRenegotiateCapabilities returns early due to no recent LC=2 activity
-	// (e.g. during a HW-decoder GOP-boundary stall) so a resumed burst gets
-	// fresh retries rather than inheriting the previous count.
-	auxDecoderNoIDRRetries int
-	// lc2PermanentlyDegraded is set when the server has not delivered a stream2
-	// IDR despite repeated keyframe requests and lc2EverDecoded is still false.
-	// Once set, LC=2 frames are silently skipped for the remainder of the session
-	// without arming the renegotiation timer - avoiding an endless reconnect loop.
-	// Cleared on RESET_GRAPHICS so a fresh AVC444 sequence gets a clean slate.
-	// Cleared in primeAuxDecoder on a stream2 IDR to allow late recovery.
-	lc2PermanentlyDegraded bool
-	// stream2EverSeen is set when a non-empty stream2 payload is observed inside
-	// an LC=0 packet.  VirtualBox VRDE never includes stream2 in LC=0 packets,
-	// so stream2EverSeen stays false for the whole session.  Windows does include
-	// stream2 in LC=0 IDRs, so stream2EverSeen becomes true as soon as the first
-	// LC=0 AVC444 packet arrives.  maybeRenegotiateCapabilities uses this to
-	// distinguish "server never sends stream2" (VirtualBox → permanent degrade)
-	// from "stream2 seen but aux decoder not yet primed" (Windows, Chrome just
-	// launched → transient, wait for IDR rather than logging a WARN).
-	// Reset on RESET_GRAPHICS since the server starts a fresh AVC444 sequence.
-	stream2EverSeen bool
-	// lastStream1IDR caches the most recent stream1 H.264 IDR NAL data in
-	// Annex B format.  When VideoToolbox stalls and the decoder falls back to
-	// software, this data is fed immediately to the new SW decoder so it can
-	// decode subsequent P-frames without waiting for the server to send a fresh
-	// IDR via ForceRefresh (which some servers, e.g. VirtualBox VRDE, ignore).
-	// Cleared on RESET_GRAPHICS to avoid feeding a stale IDR to a new pipeline.
-	lastStream1IDR []byte
-	// lastStream1IDRTime is the wall-clock time when the most recent stream1 IDR
-	// was cached, logged for diagnostics (e.g. how stale the priming IDR was).
-	// lastStream1IDRFrame is framesDecoded at the same instant, logged for diagnostics.
-	lastStream1IDRTime  time.Time
-	lastStream1IDRFrame uint32
-	// avc444Disabled, when true, limits the CAPS_ADVERTISE to v8.0 and v8.1
-	// (AVC420 only).  The server will never send AVC444/AVC444v2 frames, which
-	// avoids the LC=2 colour degradation seen with VirtualBox VRDE.
-	avc444Disabled bool
 	// queueDepthHint is a minimum queueDepth to report in FRAME_ACKNOWLEDGE
 	// PDUs.  A higher value makes the server believe the client has a larger
 	// decode backlog, causing it to slow down or reduce encoding quality.
@@ -386,35 +226,9 @@ type GfxHandler struct {
 	// Safe: all emitBitmap* calls run on the single decode goroutine.
 	singleUpdate [1]BitmapUpdate
 	// updatesBuf is a pre-allocated slice reused by emitCaVideoRects and
-	// blitAndEmitAVCRegions to avoid make() on every multi-region frame.
-	// Safe: both functions run on the single decode goroutine and never call
-	// each other.
+	// to avoid make() on every multi-region frame.
+	// Safe: it runs on the single decode goroutine.
 	updatesBuf []BitmapUpdate
-	// avcStream1 and avcStream2 are pre-allocated AVC stream structs reused by
-	// fillAVC444Stream and the decode methods to avoid a heap allocation for
-	// the stream header (struct + regions slice) on every H.264 frame.
-	// Safe: all AVC decode calls run on the single decode goroutine.
-	avcStream1 avc420Stream
-	avcStream2 avc420Stream
-	// regionHintBuf is a pre-allocated slice reused by the SetRegionHint call
-	// sites to avoid a make([][4]uint16, ...) on every H.264 frame that carries
-	// dirty region metadata.
-	// Safe: used only on the single decode goroutine.
-	regionHintBuf [][4]uint16
-	// onH264Raw is called with raw H.264 NAL unit data when h264dec is nil
-	// (e.g. WASM builds without CGo).  The caller can forward the data to a
-	// JavaScript WebCodecs VideoDecoder instead.
-	// destX, destY are the top-left canvas coordinates.
-	onH264Raw func(destX, destY, w, h int, isKey bool, data []byte)
-	// onI420 is called after a successful H.264 decode when I420 planar data
-	// is available.  The caller can upload the planes to an SDL2 IYUV texture
-	// for GPU-accelerated YUV→RGB conversion, bypassing the CPU colour path.
-	// destX, destY are absolute canvas coordinates.
-	onI420 func(destX, destY, w, h int, y []byte, yStride int, u []byte, uStride int, v []byte, vStride int)
-	// onNV12 is like onI420 but receives native NV12 output.  It is preferred
-	// by SDL2 clients when available because VideoToolbox commonly outputs
-	// NV12 and SDL_UpdateNVTexture can upload it directly.
-	onNV12 func(destX, destY, w, h int, y []byte, yStride int, uv []byte, uvStride int)
 }
 
 // NewGfxHandler creates a new RDPGFX handler.
@@ -426,358 +240,25 @@ func NewGfxHandler(onBitmap func([]BitmapUpdate)) *GfxHandler {
 		zgfx:         newZgfxContext(),
 		rfx:          newRfxDecoder(),
 		progressive:  newRfxProgressiveDecoder(),
-		// h264dec2 starts nil; primeAuxDecoder creates it on the first stream2 IDR
-		// so it is always primed before decoding LC=2 P-frames.
-		onBitmap:   onBitmap,
-		decodeCh:   make(chan decodePkt, 1024),
-		ackCh:      make(chan []byte, 512),
-		doneCh:     make(chan struct{}),
-		watchdogCh: make(chan struct{}, 4),
+		onBitmap:     onBitmap,
+		decodeCh:     make(chan decodePkt, 1024),
+		ackCh:        make(chan []byte, 512),
+		doneCh:       make(chan struct{}),
 	}
-	g.h264dec = newH264DecoderWithWatchdog(g.watchdogCh)
 	go g.decodeLoop()
 	go g.writeLoop()
 	return g
 }
 
-// inputStallSilentThreshold is the minimum time without a decoded frame before
-// the local-input watchdog considers the HW decoder potentially stalled.
-// Kept in the non-build-tagged file so both normal and !h264 builds compile.
-// Must be kept in sync with avcHWReadyFreezeThreshold in h264_ffmpeg.go.
-const inputStallSilentThreshold = 7 * time.Second
-
-const localInputRecoveryGrace = 750 * time.Millisecond
-
-// auxDecoderBrokenTimeout is the maximum time we wait for an LC=0 stream2 IDR
-// to arrive and recreate the aux decoder (h264dec2) after it has been torn down.
-// If LC=2 frames keep arriving beyond this window without an LC=0 IDR, the RDPGFX
-// capabilities are re-advertised to force the server to issue RESET_GRAPHICS and
-// restart the video pipeline with a fresh LC=0 IDR for both streams.
-const auxDecoderBrokenTimeout = 10 * time.Second
-
-// auxDecoderMaxIDRRetries is the maximum number of ForceRefresh keyframe
-// requests sent while waiting for a stream2 IDR before giving up and
-// reconnecting.  Each attempt is spaced by auxDecoderBrokenTimeout (10 s).
-// Windows servers typically begin a new GOP every 30–60 s, so 5 attempts
-// (≤50 s) provides enough coverage for at least one natural IDR boundary.
-const auxDecoderMaxIDRRetries = 5
-
 // Close shuts down the GfxHandler's background goroutines.
 // Safe to call multiple times; subsequent calls are no-ops.
-//
-// h264dec is intentionally NOT freed here: decodeLoop (goroutine 21) may be
-// in the middle of avcodec_send_packet when Close is called from the transport
-// goroutine, which would cause a use-after-free SIGSEGV.  Instead, decodeLoop
-// defers cleanup of h264dec so it always runs after the last Decode call.
 func (g *GfxHandler) Close() {
-	g.closeOnce.Do(func() {
-		g.stopInputWatchdog()
-		g.stopAuxDecoderBrokenTimer()
-		close(g.doneCh)
-	})
-}
-
-// NotifyLocalInput tells the graphics pipeline that a real local input event
-// was just sent to the server. If the decoder has already been silent longer
-// than the HW stall threshold, arm a short watchdog so recovery no longer
-// depends on the next H.264 packet arriving.
-func (g *GfxHandler) NotifyLocalInput() {
-	if g.h264dec == nil {
-		return
-	}
-	// Don't arm the watchdog when the decoder is waiting for an IDR after a
-	// reset: it is already in a known recovery state, and arming the watchdog
-	// here would force-break the newly reset decoder 750 ms later when the IDR
-	// hasn't arrived yet, causing rapid cascading soft resets.
-	if g.h264dec.NeedsIDR() {
-		return
-	}
-	lastDecodedNS := g.lastDecodedFrame.Load()
-	if lastDecodedNS == 0 {
-		return
-	}
-	now := time.Now()
-	silentFor := now.Sub(time.Unix(0, lastDecodedNS))
-	if silentFor < inputStallSilentThreshold {
-		return
-	}
-	// Only arm the watchdog if the server has been actively sending video
-	// packets recently.  A genuinely static screen (server sends nothing) is
-	// not a decoder stall and should not trigger a force-break.
-	if recvTime := g.h264dec.LastReceiveTime(); recvTime.IsZero() ||
-		time.Since(recvTime) >= inputStallSilentThreshold {
-		return
-	}
-
-	inputNS := now.UnixNano()
-	g.inputWatchdogMu.Lock()
-	g.inputWatchdogNS = inputNS
-	if g.inputWatchdog == nil {
-		g.inputWatchdog = time.AfterFunc(localInputRecoveryGrace, func() {
-			g.fireInputWatchdog(inputNS)
-		})
-	} else {
-		g.inputWatchdog.Reset(localInputRecoveryGrace)
-	}
-	g.inputWatchdogMu.Unlock()
-
-	slog.Debug("H.264: local input armed stall watchdog",
-		"silentFor", silentFor.Round(time.Millisecond))
-}
-
-func (g *GfxHandler) fireInputWatchdog(inputNS int64) {
-	g.inputWatchdogMu.Lock()
-	if g.inputWatchdogNS != inputNS {
-		g.inputWatchdogMu.Unlock()
-		return
-	}
-	g.inputWatchdog = nil
-	g.inputWatchdogMu.Unlock()
-
-	select {
-	case g.watchdogCh <- struct{}{}:
-	default:
-	}
-}
-
-func (g *GfxHandler) stopInputWatchdog() {
-	g.inputWatchdogMu.Lock()
-	if g.inputWatchdog != nil {
-		g.inputWatchdog.Stop()
-		g.inputWatchdog = nil
-	}
-	g.inputWatchdogNS = 0
-	g.inputWatchdogMu.Unlock()
-}
-
-// startAuxDecoderBrokenTimer arms a one-shot timer.  If it fires before
-// stopAuxDecoderBrokenTimer cancels it, it signals watchdogCh so that
-// decodeLoop calls maybeRenegotiateCapabilities.
-// Idempotent: only the first call while h264dec2 is nil takes effect.
-func (g *GfxHandler) startAuxDecoderBrokenTimer() {
-	g.auxDecoderBrokenTimerMu.Lock()
-	defer g.auxDecoderBrokenTimerMu.Unlock()
-	if g.auxDecoderBrokenTimer == nil {
-		g.auxDecoderBrokenTimer = time.AfterFunc(auxDecoderBrokenTimeout, func() {
-			// Clear the pointer so startAuxDecoderBrokenTimer can re-arm
-			// the timer for subsequent retry attempts (e.g. after a
-			// ForceRefresh in case 2 of maybeRenegotiateCapabilities).
-			g.auxDecoderBrokenTimerMu.Lock()
-			g.auxDecoderBrokenTimer = nil
-			g.auxDecoderBrokenTimerMu.Unlock()
-			select {
-			case g.watchdogCh <- struct{}{}:
-			default:
-			}
-		})
-	}
-}
-
-func (g *GfxHandler) stopAuxDecoderBrokenTimer() {
-	g.auxDecoderBrokenTimerMu.Lock()
-	if g.auxDecoderBrokenTimer != nil {
-		g.auxDecoderBrokenTimer.Stop()
-		g.auxDecoderBrokenTimer = nil
-	}
-	g.auxDecoderBrokenTimerMu.Unlock()
-}
-
-// maybeRenegotiateCapabilities is called from decodeLoop when watchdogCh fires.
-// If h264dec2 has been nil since the timer was armed AND the server has been
-// actively sending LC=2 frames, we either reconnect (if LC=2 was previously
-// working) or degrade gracefully to LC=0 only (if LC=2 never worked this session).
-// Reconnecting mid-session when LC=2 never worked would just produce another
-// identical cycle, since the server appears to not include stream2 in LC=0 IDRs.
-func (g *GfxHandler) maybeRenegotiateCapabilities() {
-	if g.h264dec2 != nil {
-		return // aux decoder recovered while timer was in flight
-	}
-	if g.decoderBrokenNotified {
-		return // reconnect already in flight
-	}
-	if g.lc2PermanentlyDegraded {
-		return // already degraded to LC=0 only; buffered watchdog signals must not re-enter
-	}
-	// Only act when the server has recently been sending LC=2 frames -
-	// a genuinely idle server needs no intervention.
-	lastLC2NS := g.lastLC2RecvTime.Load()
-	if lastLC2NS == 0 || time.Since(time.Unix(0, lastLC2NS)) >= auxDecoderBrokenTimeout {
-		// No recent LC=2 activity (server idle, or HW-decoder GOP-boundary
-		// stall).  Reset the retry counter so that when LC=2 resumes the
-		// next burst gets fresh ForceRefresh attempts rather than inheriting
-		// a stale count from a previous burst.
-		g.auxDecoderNoIDRRetries = 0
-		return
-	}
-	if !g.stream2EverSeen {
-		// stream2 has never appeared in any LC=0 packet this session.  The server
-		// (e.g. VirtualBox VRDE) does not include stream2 in LC=0 IDRs and does
-		// not send standalone LC=2 IDR frames, so the aux decoder can never be
-		// primed.  Reconnecting would reproduce the same failure.  Degrade
-		// gracefully: LC=2 is silently skipped for the remainder of this session.
-		slog.Warn("H.264: server never sent stream2 in LC=0, LC=2 degraded to LC=0 only (no reconnect)")
-		g.lc2PermanentlyDegraded = true
-		return
-	}
-	if !g.lc2EverDecoded {
-		// stream2 has been seen in LC=0 packets (server supports LC=2), but
-		// the aux decoder has not yet produced a combined frame.  The server
-		// may be sending only P-frame stream2 data in LC=0 packets - no IDR
-		// means primeAuxDecoder can never initialise h264dec2.
-		//
-		// Send a ForceRefresh keyframe request on each attempt so the server
-		// hopefully includes a stream2 IDR in the next LC=0 IDR packet.
-		// Windows servers typically begin a new GOP every 30–60 s; with
-		// auxDecoderMaxIDRRetries=5 (×10 s = 50 s) we cover at least one
-		// natural boundary before falling back to a reconnect.
-		//
-		// The retry counter is reset when the early-return above fires (no
-		// recent LC=2 activity, e.g. HW-decoder stall), so resumed bursts
-		// always start from attempt 1.
-		g.auxDecoderNoIDRRetries++
-		if g.auxDecoderNoIDRRetries <= auxDecoderMaxIDRRetries {
-			slog.Debug("H.264: aux decoder not primed - requesting keyframe to get stream2 IDR",
-				"attempt", g.auxDecoderNoIDRRetries, "maxRetries", auxDecoderMaxIDRRetries)
-			g.lastKeyframeRequest = time.Time{} // allow immediate send
-			g.maybeRequestKeyframe()
-			return
-		}
-		// The server has not delivered a stream2 IDR despite repeated ForceRefresh
-		// requests and LC=2 has never decoded successfully this session.  Reconnecting
-		// reproduces the same failure because the server consistently omits stream2
-		// IDRs in LC=0 IDR packets.  Degrade gracefully to LC=0-only instead.
-		slog.Warn("H.264: aux decoder never primed despite keyframe request - degrading to LC=0 only (no reconnect)",
-			"retries", g.auxDecoderNoIDRRetries)
-		g.lc2PermanentlyDegraded = true
-		return
-	}
-	// The timer firing is itself the auxDecoderBrokenTimeout signal.  Do not
-	// gate on lastDecodedFrame: the main decoder (h264dec) may still be active
-	// and continuously updating lastDecodedFrame even while the aux decoder
-	// (h264dec2) is broken, which would prevent this function from ever
-	// triggering a reconnect and permanently lose LC=2 chroma enhancement.
-	slog.Debug("H.264: aux decoder absent, server sending LC=2 - triggering reconnect")
-	g.decoderBrokenNotified = true
-	if g.onDecoderBroken != nil {
-		go g.onDecoderBroken()
-	}
-}
-
-func (g *GfxHandler) noteSuccessfulDecode() {
-	g.lastDecodedFrame.Store(time.Now().UnixNano())
-	g.noIDRSoftResetCount = 0
-	// A single clean decode resets the *consecutive* drop counter, but does NOT
-	// disarm swFallbackPrimed.  After a HW stall the SW decoder is primed with a
-	// stale cached IDR; the corruption it causes only manifests as the following
-	// P-frames diverge from the (missing) reference, so the very first frame can
-	// decode cleanly and then the picture rots into green/zero-chroma output.
-	// Clearing swFallbackPrimed here would permanently disable
-	// trackSWFallbackDroppedFrame's escalation and let that corruption persist.
-	// swFallbackPrimed is instead cleared only on a genuine fresh IDR resync
-	// (maybeCacheStream1IDR) or on RESET_GRAPHICS.
-	g.swFallbackDroppedCount = 0
-	g.swFallbackFirstDropTime = time.Time{}
-	g.stopInputWatchdog()
-}
-
-func (g *GfxHandler) maybeTriggerInputStall() {
-	g.inputWatchdogMu.Lock()
-	inputNS := g.inputWatchdogNS
-	g.inputWatchdogNS = 0
-	g.inputWatchdog = nil
-	g.inputWatchdogMu.Unlock()
-
-	if inputNS == 0 || g.h264dec == nil || g.h264dec.IsBroken() {
-		return
-	}
-	// Don't force-break a decoder that is already in IDR-wait state (e.g.
-	// after a soft reset).  It is in a known recovery path; breaking it again
-	// would restart the soft-reset cycle unnecessarily.
-	if g.h264dec.NeedsIDR() {
-		return
-	}
-	// Don't force-break when the server has been idle (no video packets
-	// arriving).  A static screen produces no frames but the decoder is
-	// healthy; only break when packets are flowing but output is absent.
-	if recvTime := g.h264dec.LastReceiveTime(); recvTime.IsZero() ||
-		time.Since(recvTime) >= inputStallSilentThreshold {
-		return
-	}
-	lastDecodedNS := g.lastDecodedFrame.Load()
-	if lastDecodedNS == 0 || lastDecodedNS >= inputNS {
-		return
-	}
-	silentFor := time.Since(time.Unix(0, lastDecodedNS))
-	if silentFor < inputStallSilentThreshold {
-		return
-	}
-	g.h264dec.ForceBroken(H264BrokenReasonHWStall)
-	slog.Debug("H.264: local input produced no new frame, marking decoder broken",
-		"silentFor", silentFor.Round(time.Millisecond),
-		"inputAgo", time.Since(time.Unix(0, inputNS)).Round(time.Millisecond))
+	g.closeOnce.Do(func() { close(g.doneCh) })
 }
 
 // SetSendFunc sets the function used to send RDPGFX responses via DVC.
 func (g *GfxHandler) SetSendFunc(fn func([]byte)) {
 	g.sendFn = fn
-}
-
-// SetDecoderBrokenCallback registers a function that is called once when the
-// H.264 decoder becomes permanently unrecoverable (all soft resets exhausted).
-// The callback should reconnect the RDP session so a fresh decoder can be
-// created from scratch.
-func (g *GfxHandler) SetDecoderBrokenCallback(fn func()) {
-	g.onDecoderBroken = fn
-}
-
-// SetKeyframeRequestFunc registers a function that is called after each
-// soft decoder reset to ask the server for a fresh IDR keyframe.  This
-// speeds up recovery: without it the decoder waits for the server to
-// spontaneously send a keyframe.  A typical implementation calls
-// pdu.SendRefreshRect with the current screen dimensions.
-func (g *GfxHandler) SetKeyframeRequestFunc(fn func()) {
-	g.onKeyframeRequest = fn
-}
-
-// SetH264RawCallback registers a function that receives raw H.264 NAL unit
-// data when the built-in decoder is unavailable (h264dec == nil).  This
-// allows the caller to hand off decoding to an external engine such as the
-// browser WebCodecs VideoDecoder API.
-//
-// destX and destY are the top-left canvas coordinates of the decoded frame.
-// isKey is true when the NAL data starts a new GOP (IDR frame).
-func (g *GfxHandler) SetH264RawCallback(fn func(destX, destY, w, h int, isKey bool, data []byte)) {
-	g.onH264Raw = fn
-}
-
-// SetI420Callback registers a callback that receives I420 planar data when an
-// H.264 frame is decoded and the underlying decoder supports I420 extraction.
-// When set, H264 frames are NOT emitted via the normal OnBitmap path; the
-// caller is responsible for rendering the I420 data directly (e.g. via an
-// SDL2 IYUV texture).  When the I420 fast path is used, the BGRA surface
-// backing store is not updated for that frame.
-// Set fn to nil to disable and revert to normal OnBitmap delivery.
-func (g *GfxHandler) SetI420Callback(fn func(destX, destY, w, h int, y []byte, yStride int, u []byte, uStride int, v []byte, vStride int)) {
-	g.onI420 = fn
-}
-
-// SetNV12Callback registers a callback that receives native NV12 planar data
-// when H.264 decoding produces NV12.  When set for AVC420 frames, the normal
-// OnBitmap path is bypassed for frames that can be delivered as NV12; callers
-// should upload the Y and UV planes directly (for example with SDL2
-// SDL_UpdateNVTexture).  Set fn to nil to disable.
-func (g *GfxHandler) SetNV12Callback(fn func(destX, destY, w, h int, y []byte, yStride int, uv []byte, uvStride int)) {
-	g.onNV12 = fn
-}
-
-// SetAVC444Disabled controls whether AVC444/AVC444v2 is advertised to the
-// server.  When disabled, CAPS_ADVERTISE only includes v8.0 and v8.1, so the
-// server will encode frames using AVC420 (4:2:0) only and never send LC=2
-// chroma-upgrade data.  This avoids the colour degradation caused by servers
-// (e.g. VirtualBox VRDE) that send LC=2 frames without including stream2 in
-// LC=0 IDR packets.  Must be called before the channel is opened.
-func (g *GfxHandler) SetAVC444Disabled(v bool) {
-	g.avc444Disabled = v
 }
 
 // OnChannelCreated is called after the DVC CREATE_RSP has been sent.
@@ -793,107 +274,14 @@ func (g *GfxHandler) sendCapsAdvertise() {
 	p := pduBufPool.Get().([]byte)[:0]
 	defer pduBufPool.Put(p[:0])
 
-	// AVC capsets are advertised when we can deliver decoded frames either
-	// in-process (h264dec) or by handing the raw NALs off to the embedder
-	// (onH264Raw, used by the WASM build to forward to WebCodecs). Without
-	// either, the v8.0+AVCDisabled fallback below forces the server to
-	// reject RDPGFX and use legacy bitmap PDUs.
-	if g.h264dec != nil || g.onH264Raw != nil {
-		if g.avc444Disabled {
-			// AVC444 disabled: advertise only v8.0 and v8.1 so the server
-			// uses AVC420 (4:2:0) exclusively and never sends LC=2 data.
-			p = binary.LittleEndian.AppendUint16(p, 2) // capsSetCount
-
-			// v8.0 - baseline fallback (no AVC)
-			p = binary.LittleEndian.AppendUint32(p, capVersion8)
-			p = binary.LittleEndian.AppendUint32(p, 4)
-			p = binary.LittleEndian.AppendUint32(p, capFlagThinClient)
-
-			// v8.1 - AVC420 via explicit flag
-			p = binary.LittleEndian.AppendUint32(p, capVersion81)
-			p = binary.LittleEndian.AppendUint32(p, 4)
-			p = binary.LittleEndian.AppendUint32(p, capFlagSmallCache|capFlagAVC420Enabled)
-
-			g.sendPdu(cmdidCapsAdvertise, p)
-			slog.Debug("RDPGFX: sent CAPS_ADVERTISE (v8.1..v8.0, AVC444 disabled)")
-		} else {
-			// Advertise capsets in ascending order (v8.0 → v10.7), matching
-			// rdpyqt / FreeRDP layout so servers pick the highest common version.
-			p = binary.LittleEndian.AppendUint16(p, 11) // capsSetCount
-
-			// v8.0 - baseline fallback (no AVC)
-			p = binary.LittleEndian.AppendUint32(p, capVersion8)
-			p = binary.LittleEndian.AppendUint32(p, 4)
-			p = binary.LittleEndian.AppendUint32(p, capFlagThinClient)
-
-			// v8.1 - AVC420 via explicit flag
-			p = binary.LittleEndian.AppendUint32(p, capVersion81)
-			p = binary.LittleEndian.AppendUint32(p, 4)
-			p = binary.LittleEndian.AppendUint32(p, capFlagSmallCache|capFlagAVC420Enabled)
-
-			// v10.0
-			p = binary.LittleEndian.AppendUint32(p, capVersion10)
-			p = binary.LittleEndian.AppendUint32(p, 4)
-			p = binary.LittleEndian.AppendUint32(p, capFlagSmallCache)
-
-			// v10.1 - 16-byte capsData (12 zero bytes after flags)
-			p = binary.LittleEndian.AppendUint32(p, capVersion101)
-			p = binary.LittleEndian.AppendUint32(p, 16)
-			p = binary.LittleEndian.AppendUint32(p, 0)
-			p = binary.LittleEndian.AppendUint32(p, 0)
-			p = binary.LittleEndian.AppendUint32(p, 0)
-			p = binary.LittleEndian.AppendUint32(p, 0)
-
-			// v10.2
-			p = binary.LittleEndian.AppendUint32(p, capVersion102)
-			p = binary.LittleEndian.AppendUint32(p, 4)
-			p = binary.LittleEndian.AppendUint32(p, capFlagSmallCache)
-
-			// v10.3
-			p = binary.LittleEndian.AppendUint32(p, capVersion103)
-			p = binary.LittleEndian.AppendUint32(p, 4)
-			p = binary.LittleEndian.AppendUint32(p, 0)
-
-			// v10.4
-			p = binary.LittleEndian.AppendUint32(p, capVersion104)
-			p = binary.LittleEndian.AppendUint32(p, 4)
-			p = binary.LittleEndian.AppendUint32(p, capFlagSmallCache)
-
-			// v10.5
-			p = binary.LittleEndian.AppendUint32(p, capVersion105)
-			p = binary.LittleEndian.AppendUint32(p, 4)
-			p = binary.LittleEndian.AppendUint32(p, capFlagSmallCache)
-
-			// v10.6
-			p = binary.LittleEndian.AppendUint32(p, capVersion106)
-			p = binary.LittleEndian.AppendUint32(p, 4)
-			p = binary.LittleEndian.AppendUint32(p, capFlagSmallCache)
-
-			// v10.6.1
-			p = binary.LittleEndian.AppendUint32(p, capVersion1061)
-			p = binary.LittleEndian.AppendUint32(p, 4)
-			p = binary.LittleEndian.AppendUint32(p, capFlagSmallCache)
-
-			// v10.7
-			p = binary.LittleEndian.AppendUint32(p, capVersion107)
-			p = binary.LittleEndian.AppendUint32(p, 4)
-			p = binary.LittleEndian.AppendUint32(p, capFlagSmallCache)
-
-			g.sendPdu(cmdidCapsAdvertise, p)
-			slog.Debug("RDPGFX: sent CAPS_ADVERTISE (v10.7..v8.0, AVC enabled)")
-		}
-	} else {
-		p = binary.LittleEndian.AppendUint16(p, 1) // capsSetCount
-		p = binary.LittleEndian.AppendUint32(p, capVersion8)
-		p = binary.LittleEndian.AppendUint32(p, 4) // capsDataLength
-		// Use flags that intentionally cause servers to reject the RDPGFX
-		// channel, forcing fallback to surface bitmap commands (NSCodec /
-		// RemoteFX). We do not yet support ClearCodec (0x0008) or Planar
-		// (0x0009) which servers send over RDPGFX when it stays open.
-		p = binary.LittleEndian.AppendUint32(p, capFlagThinClient|capFlagSmallCache|capFlagAVCDisabled)
-		g.sendPdu(cmdidCapsAdvertise, p)
-		slog.Debug("RDPGFX: sent CAPS_ADVERTISE (v8.0)")
-	}
+	// Only v8.0, with flags that make servers refuse the RDPGFX channel and
+	// fall back to surface bitmap commands (NSCodec / RemoteFX).
+	p = binary.LittleEndian.AppendUint16(p, 1) // capsSetCount
+	p = binary.LittleEndian.AppendUint32(p, capVersion8)
+	p = binary.LittleEndian.AppendUint32(p, 4) // capsDataLength
+	p = binary.LittleEndian.AppendUint32(p, capFlagThinClient|capFlagSmallCache|capFlagAVCDisabled)
+	g.sendPdu(cmdidCapsAdvertise, p)
+	slog.Debug("RDPGFX: sent CAPS_ADVERTISE (v8.0)")
 }
 
 // ZGFX segment descriptors (MS-RDPEGFX 2.2.4)
@@ -1071,39 +459,15 @@ func (g *GfxHandler) decompressMultipart(data []byte) ([]byte, bool) {
 // heavy decode work.  Keeping socket.Write calls off the read goroutine
 // avoids TCP deadlock (where both sides try to write while neither reads).
 // It automatically restarts on panic, unless Close() has been called.
-//
-// decodeLoop owns the h264dec lifecycle: it is the sole caller of Decode()
-// and it frees h264dec on final exit (when doneCh is closed) to avoid a
-// use-after-free race with Close() freeing the AVCodecContext from a
-// different goroutine while Decode() holds it.
 func (g *GfxHandler) decodeLoop() {
 	defer func() {
 		if r := recover(); r != nil {
 			slog.Error("RDPGFX: panic in decodeLoop, restarting", "err", r)
 			select {
 			case <-g.doneCh:
-				// Shutting down - free h264dec resources on this final exit.
-				if g.h264dec != nil {
-					g.h264dec.Close()
-					g.h264dec = nil
-				}
-				if g.h264dec2 != nil {
-					g.h264dec2.Close()
-					g.h264dec2 = nil
-				}
 			default:
 				go g.decodeLoop()
 			}
-			return
-		}
-		// Normal exit triggered by doneCh being closed.
-		if g.h264dec != nil {
-			g.h264dec.Close()
-			g.h264dec = nil
-		}
-		if g.h264dec2 != nil {
-			g.h264dec2.Close()
-			g.h264dec2 = nil
 		}
 	}()
 	slog.Debug("RDPGFX: decodeLoop started")
@@ -1116,15 +480,6 @@ func (g *GfxHandler) decodeLoop() {
 			if pkt.pooled {
 				releaseBitmapBuf(pkt.data)
 			}
-		case <-g.watchdogCh:
-			// A background timer in ffmpegDecoder fired because the stall-probe
-			// or IDR-wait timeout expired while the server was sending no frames
-			// (static screen → near-0 fps), or because local input produced no
-			// new frame while the decoder had already been silent too long.
-			slog.Debug("H.264: watchdog triggered, checking decoder state")
-			g.maybeTriggerInputStall()
-			g.maybeRenegotiateCapabilities()
-			g.maybeNotifyDecoderBroken()
 		}
 	}
 }
@@ -1286,34 +641,6 @@ func (g *GfxHandler) onResetGraphics(data []byte) {
 	g.cacheEntries = make(map[uint16]cacheEntry)
 	g.clearCtx = newClearCodecCtx()
 	g.framesDecoded.Store(0)
-	g.softResetCount = 0
-	g.noIDRSoftResetCount = 0
-	g.decoderBrokenNotified = false
-	g.lc2EverDecoded = false
-	g.stream2EverSeen = false
-	g.auxDecoderNoIDRRetries = 0
-	g.lc2PermanentlyDegraded = false
-	g.lastKeyframeRequest = time.Time{}
-	g.lastStream1IDR = g.lastStream1IDR[:0]
-	g.lastStream1IDRTime = time.Time{}
-	g.lastStream1IDRFrame = 0
-	g.swFallbackPrimed = false
-	g.swFallbackDroppedCount = 0
-	g.swFallbackFirstDropTime = time.Time{}
-	g.lastDecodedFrame.Store(0)
-	g.stopInputWatchdog()
-	if g.h264dec != nil {
-		g.h264dec.Close()
-		g.h264dec = newH264DecoderWithWatchdog(g.watchdogCh)
-	}
-	if g.h264dec2 != nil {
-		g.h264dec2.Close()
-		// Keep h264dec2 nil; primeAuxDecoder will recreate it on the next stream2 IDR
-		// so the fresh decoder is always primed before receiving LC=2 P-frames.
-		g.h264dec2 = nil
-	}
-	g.avc444YPlane = avc444YPlane{}
-	g.avc444IDRYPlane = avc444YPlane{}
 	g.progressive.Reset()
 	if g.resetGraphicsFn != nil {
 		g.resetGraphicsFn(int(w), int(h))
@@ -1346,8 +673,7 @@ func (g *GfxHandler) onCreateSurface(data []byte) {
 	slog.Debug("RDPGFX: CREATE_SURFACE", "id", id, "w", w, "h", h)
 	g.surfaces[id] = &surface{
 		width: w, height: h, format: f,
-		data:        make([]byte, int(w)*int(h)*4),
-		shadowStale: true,
+		data: make([]byte, int(w)*int(h)*4),
 	}
 }
 
@@ -1450,7 +776,7 @@ func (g *GfxHandler) onWireToSurface1Decode(data []byte, skipHeavy bool) {
 		return
 	}
 	// Parse fixed header fields via direct binary indexing (avoids bytes.NewReader
-	// and per-field io.ReadFull overhead on the hot H.264 path).
+	// and per-field io.ReadFull overhead on the hot decode path).
 	surfId := binary.LittleEndian.Uint16(data[0:])
 	codecId := binary.LittleEndian.Uint16(data[2:])
 	pixFmt := data[4]
@@ -1492,7 +818,6 @@ func (g *GfxHandler) onWireToSurface1Decode(data []byte, skipHeavy bool) {
 	}
 
 	var decoded []byte
-	var avcRegions []avcRect
 	owned := false // true ⇒ decoded buffer is from bitmapBufPool and must be released
 	switch codecId {
 	case codecUncompressed:
@@ -1511,112 +836,11 @@ func (g *GfxHandler) onWireToSurface1Decode(data []byte, skipHeavy bool) {
 		rects := g.progressive.Decode(bmpData, s.data, int(s.width), int(s.height))
 		g.emitCaVideoRects(s, rects)
 		return
-	case codecAVC420:
-		destX := int(s.outputX) + int(left)
-		destY := int(s.outputY) + int(top)
-		if g.onNV12 != nil {
-			var ownedAVC bool
-			var nv12 *H264FrameNV12
-			decoded, nv12, avcRegions, ownedAVC = g.decodeAVC420WithNV12(bmpData, destX, destY, w, h)
-			owned = ownedAVC
-			if nv12 != nil {
-				if decoded != nil {
-					blitToSurface(s, int(left), int(top), w, h, decoded)
-					if owned {
-						releaseBitmapBuf(decoded)
-					}
-				} else {
-					// Display advanced without a shadow update; mark stale so a
-					// later full-surface (WTS2) frame fully repairs the shadow.
-					s.shadowStale = true
-				}
-				g.onNV12(destX, destY, w, h, nv12.Y, nv12.YStride, nv12.UV, nv12.UVStride)
-				return
-			}
-			// NV12 unavailable; fall through to BGRA emit.
-		} else if g.onI420 != nil {
-			var ownedAVC bool
-			var i420 *H264FrameI420
-			decoded, i420, avcRegions, ownedAVC = g.decodeAVC420WithI420(bmpData, destX, destY, w, h)
-			owned = ownedAVC
-			if i420 != nil {
-				if decoded != nil {
-					blitToSurface(s, int(left), int(top), w, h, decoded)
-					if owned {
-						releaseBitmapBuf(decoded)
-					}
-				} else {
-					s.shadowStale = true
-				}
-				g.onI420(destX, destY, w, h, i420.Y, i420.YStride, i420.U, i420.UStride, i420.V, i420.VStride)
-				return
-			}
-			// I420 unavailable (nil frame or unsupported format); fall through to BGRA emit.
-		} else {
-			var ownedAVC bool
-			decoded, avcRegions, ownedAVC = g.decodeAVC420(bmpData, destX, destY, w, h)
-			owned = ownedAVC
-		}
-	case codecAVC444, codecAVC444v2:
-		destX := int(s.outputX) + int(left)
-		destY := int(s.outputY) + int(top)
-		if g.onNV12 != nil {
-			var ownedAVC bool
-			var nv12 *H264FrameNV12
-			decoded, nv12, avcRegions, ownedAVC = g.decodeAVC444WithNV12(bmpData, destX, destY, w, h)
-			owned = ownedAVC
-			if nv12 != nil {
-				if decoded != nil {
-					blitToSurface(s, int(left), int(top), w, h, decoded)
-					if owned {
-						releaseBitmapBuf(decoded)
-					}
-				} else {
-					// Display advanced without a shadow update; mark stale so a
-					// later full-surface frame fully repairs the shadow.
-					s.shadowStale = true
-				}
-				g.onNV12(destX, destY, w, h, nv12.Y, nv12.YStride, nv12.UV, nv12.UVStride)
-				return
-			}
-			// nv12 == nil: LC=2 chroma frame or decoder stall.
-			// decoded may contain combined BGRA; fall through to emit it.
-		} else if g.onI420 != nil {
-			var ownedAVC bool
-			var i420 *H264FrameI420
-			decoded, i420, avcRegions, ownedAVC = g.decodeAVC444WithI420(bmpData, destX, destY, w, h)
-			owned = ownedAVC
-			if i420 != nil {
-				if decoded != nil {
-					blitToSurface(s, int(left), int(top), w, h, decoded)
-					if owned {
-						releaseBitmapBuf(decoded)
-					}
-				} else {
-					s.shadowStale = true
-				}
-				g.onI420(destX, destY, w, h, i420.Y, i420.YStride, i420.U, i420.UStride, i420.V, i420.VStride)
-				return
-			}
-			// i420 == nil: LC=2 or decoder unavailable; decoded may contain BGRA.
-		} else {
-			var ownedAVC bool
-			decoded, avcRegions, ownedAVC = g.decodeAVC444(bmpData, destX, destY, w, h)
-			owned = ownedAVC
-		}
 	default:
 		slog.Warn("RDPGFX: unsupported codec in WTS1", "codecId", codecId, "surfId", surfId, "w", w, "h", h, "bmpLen", bmpLen)
 		return
 	}
 	if decoded == nil {
-		return
-	}
-
-	if len(avcRegions) > 0 && shouldUseAVCRegions(avcRegions, w, h) {
-		g.blitAndEmitAVCRegions(s, int(left), int(top), w, h, decoded, avcRegions)
-		if owned {
-			releaseBitmapBuf(decoded)
-		}
 		return
 	}
 
@@ -1634,7 +858,7 @@ func (g *GfxHandler) onWireToSurface2Decode(data []byte, skipHeavy bool) {
 		return
 	}
 	// Parse fixed header fields via direct binary indexing (avoids bytes.NewReader
-	// and per-field io.ReadFull overhead on the hot H.264 path).
+	// and per-field io.ReadFull overhead on the hot decode path).
 	surfId := binary.LittleEndian.Uint16(data[0:])
 	codecId := binary.LittleEndian.Uint16(data[2:])
 	codecCtxId := binary.LittleEndian.Uint32(data[4:])
@@ -1678,152 +902,6 @@ func (g *GfxHandler) onWireToSurface2Decode(data []byte, skipHeavy bool) {
 		}
 		rects := g.rfx.Decode(bmpData, 0, 0, s.data, w, h)
 		g.emitCaVideoRects(s, rects)
-	case codecAVC420:
-		destX := int(s.outputX)
-		destY := int(s.outputY)
-		if g.onNV12 != nil {
-			decoded, nv12, avcRegions, ownedAVC := g.decodeAVC420WithNV12(bmpData, destX, destY, w, h)
-			if nv12 != nil {
-				if decoded != nil {
-					// GPU drives the display via onNV12; the CPU shadow only needs
-					// the dirty regions when it is already in sync.  A full blit is
-					// forced when the shadow is stale (a prior GPU-only frame
-					// advanced the display without updating it).
-					if !s.shadowStale && len(avcRegions) > 0 && shouldUseAVCRegions(avcRegions, w, h) {
-						g.blitAVCRegionsToSurface(s, 0, 0, w, h, decoded, avcRegions)
-					} else {
-						blitToSurface(s, 0, 0, w, h, decoded)
-						s.shadowStale = false
-					}
-					if ownedAVC {
-						releaseBitmapBuf(decoded)
-					}
-				} else {
-					// Display advanced (onNV12) without a BGRA shadow update; mark
-					// the shadow stale so the next decoded frame fully repairs it.
-					s.shadowStale = true
-				}
-				g.onNV12(destX, destY, w, h, nv12.Y, nv12.YStride, nv12.UV, nv12.UVStride)
-			} else if decoded != nil {
-				// NV12 unavailable; fall back to BGRA emit.
-				if len(avcRegions) > 0 && shouldUseAVCRegions(avcRegions, w, h) {
-					g.blitAndEmitAVCRegions(s, 0, 0, w, h, decoded, avcRegions)
-					if ownedAVC {
-						releaseBitmapBuf(decoded)
-					}
-				} else {
-					blitToSurface(s, 0, 0, w, h, decoded)
-					if ownedAVC {
-						g.emitBitmapPooled(s, 0, 0, w, h, decoded)
-					} else {
-						g.emitBitmap(s, 0, 0, w, h, decoded)
-					}
-				}
-			}
-		} else if g.onI420 != nil {
-			decoded, i420, avcRegions, ownedAVC := g.decodeAVC420WithI420(bmpData, destX, destY, w, h)
-			if i420 != nil {
-				if decoded != nil {
-					if !s.shadowStale && len(avcRegions) > 0 && shouldUseAVCRegions(avcRegions, w, h) {
-						g.blitAVCRegionsToSurface(s, 0, 0, w, h, decoded, avcRegions)
-					} else {
-						blitToSurface(s, 0, 0, w, h, decoded)
-						s.shadowStale = false
-					}
-					if ownedAVC {
-						releaseBitmapBuf(decoded)
-					}
-				} else {
-					s.shadowStale = true
-				}
-				g.onI420(destX, destY, w, h, i420.Y, i420.YStride, i420.U, i420.UStride, i420.V, i420.VStride)
-			} else if decoded != nil {
-				// I420 unavailable; fall back to BGRA emit.
-				if len(avcRegions) > 0 && shouldUseAVCRegions(avcRegions, w, h) {
-					g.blitAndEmitAVCRegions(s, 0, 0, w, h, decoded, avcRegions)
-					if ownedAVC {
-						releaseBitmapBuf(decoded)
-					}
-				} else {
-					blitToSurface(s, 0, 0, w, h, decoded)
-					if ownedAVC {
-						g.emitBitmapPooled(s, 0, 0, w, h, decoded)
-					} else {
-						g.emitBitmap(s, 0, 0, w, h, decoded)
-					}
-				}
-			}
-		} else {
-			decoded, avcRegions, ownedAVC := g.decodeAVC420(bmpData, destX, destY, w, h)
-			if decoded != nil {
-				if len(avcRegions) > 0 && shouldUseAVCRegions(avcRegions, w, h) {
-					g.blitAndEmitAVCRegions(s, 0, 0, w, h, decoded, avcRegions)
-					if ownedAVC {
-						releaseBitmapBuf(decoded)
-					}
-				} else {
-					blitToSurface(s, 0, 0, w, h, decoded)
-					if ownedAVC {
-						g.emitBitmapPooled(s, 0, 0, w, h, decoded)
-					} else {
-						g.emitBitmap(s, 0, 0, w, h, decoded)
-					}
-				}
-			}
-		}
-	case codecAVC444, codecAVC444v2:
-		destX := int(s.outputX)
-		destY := int(s.outputY)
-		if g.onI420 != nil {
-			decoded, i420, avcRegions, ownedAVC := g.decodeAVC444WithI420(bmpData, destX, destY, w, h)
-			if i420 != nil {
-				if decoded != nil {
-					if !s.shadowStale && len(avcRegions) > 0 && shouldUseAVCRegions(avcRegions, w, h) {
-						g.blitAVCRegionsToSurface(s, 0, 0, w, h, decoded, avcRegions)
-					} else {
-						blitToSurface(s, 0, 0, w, h, decoded)
-						s.shadowStale = false
-					}
-					if ownedAVC {
-						releaseBitmapBuf(decoded)
-					}
-				} else {
-					s.shadowStale = true
-				}
-				g.onI420(destX, destY, w, h, i420.Y, i420.YStride, i420.U, i420.UStride, i420.V, i420.VStride)
-			} else if decoded != nil {
-				if len(avcRegions) > 0 && shouldUseAVCRegions(avcRegions, w, h) {
-					g.blitAndEmitAVCRegions(s, 0, 0, w, h, decoded, avcRegions)
-					if ownedAVC {
-						releaseBitmapBuf(decoded)
-					}
-				} else {
-					blitToSurface(s, 0, 0, w, h, decoded)
-					if ownedAVC {
-						g.emitBitmapPooled(s, 0, 0, w, h, decoded)
-					} else {
-						g.emitBitmap(s, 0, 0, w, h, decoded)
-					}
-				}
-			}
-		} else {
-			decoded, avcRegions, ownedAVC := g.decodeAVC444(bmpData, destX, destY, w, h)
-			if decoded != nil {
-				if len(avcRegions) > 0 && shouldUseAVCRegions(avcRegions, w, h) {
-					g.blitAndEmitAVCRegions(s, 0, 0, w, h, decoded, avcRegions)
-					if ownedAVC {
-						releaseBitmapBuf(decoded)
-					}
-				} else {
-					blitToSurface(s, 0, 0, w, h, decoded)
-					if ownedAVC {
-						g.emitBitmapPooled(s, 0, 0, w, h, decoded)
-					} else {
-						g.emitBitmap(s, 0, 0, w, h, decoded)
-					}
-				}
-			}
-		}
 	case codecProgressive:
 		if skipHeavy {
 			break // frame drop
@@ -2809,4 +1887,9 @@ func (ctx *clearCodecCtx) decodeSubcodec(data []byte, surfW, surfH int, out []by
 			}
 		}
 	}
+}
+
+// clampByte clamps an integer to [0, 255].
+func clampByte(v int) byte {
+	return byte(max(0, min(255, v)))
 }

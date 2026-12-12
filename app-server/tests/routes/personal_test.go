@@ -75,7 +75,7 @@ func TestACodeMakesNobodysDevices(t *testing.T) {
 	if owner, segment := w.ownerOf(first); owner.Valid || segment != w.segment() {
 		t.Fatalf("the Device is %v's, in %q", owner, segment)
 	}
-	w.want(204, "", w.owner, "PATCH", w.path("/devices/"+first), map[string]any{"owner_id": w.owner})
+	w.want(400, "Unknown field: owner_id.", w.owner, "PATCH", w.path("/devices/"+first), map[string]any{"owner_id": w.owner})
 	w.exec(`INSERT OR REPLACE INTO settings (key,value) VALUES ('personal_devices','{"enabled":true,"limit":0}')`)
 	var left int
 	w.db.QueryRow("SELECT COUNT(*) FROM devices WHERE id=?", first).Scan(&left)
@@ -91,7 +91,7 @@ func TestNobodyChangesWhoseADeviceIs(t *testing.T) {
 	code := w.want(201, "", w.owner, "POST", w.path("/join-codes"), map[string]any{"kind": "permanent", "segment_id": w.segment(), "policy_id": w.policy()})
 	id := w.joinWith(code["code"], true, "desk")
 	// owner_id is not taken: whose a Device is, is said at Install alone.
-	w.want(204, "", w.owner, "PATCH", w.path("/devices/"+id), map[string]any{"owner_id": w.member})
+	w.want(400, "Unknown field: owner_id.", w.owner, "PATCH", w.path("/devices/"+id), map[string]any{"owner_id": w.member})
 	if owner, segment := w.ownerOf(id); owner.Valid || segment != w.segment() {
 		t.Fatalf("the Device is %v's, in %q", owner, segment)
 	}

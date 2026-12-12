@@ -106,7 +106,7 @@ func (g *Guests) join(w http.ResponseWriter, r *http.Request) error {
 	if err := g.Limits.JoinIP.Take("guest:" + c.IP); err != nil {
 		return err
 	}
-	b, err := common.ParseBody(c.Body)
+	b, err := common.ParseBody(c.Body, "token")
 	if err != nil {
 		return err
 	}

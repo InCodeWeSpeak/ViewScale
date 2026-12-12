@@ -65,7 +65,7 @@ func (j *Joincodes) codes(w http.ResponseWriter, r *http.Request) error {
 // Devices go, never whose they are: whose a Device is, is set on the Device.
 func (j *Joincodes) issue(w http.ResponseWriter, r *http.Request, c *common.Caller) error {
 	ctx := r.Context()
-	b, err := common.ParseBody(common.From(ctx).Body)
+	b, err := common.ParseBody(common.From(ctx).Body, "kind", "label", "segment_id", "policy_id")
 	if err != nil {
 		return err
 	}

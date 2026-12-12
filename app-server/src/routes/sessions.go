@@ -33,7 +33,12 @@ func (c *Connections) sessions(w http.ResponseWriter, r *http.Request) error {
 		return c.list(w, r)
 	case http.MethodPost:
 		// A body naming a kind makes an API key; any other is signing in.
-		if b, err := common.ParseBody(common.From(r.Context()).Body); err == nil && b.Has("kind") {
+		body := common.From(r.Context()).Body
+		if b, err := common.ParseObject(body); err == nil && b.Has("kind") {
+			b, err := common.ParseBody(body, "kind", "name")
+			if err != nil {
+				return err
+			}
 			return c.key(w, r, b)
 		}
 		return c.SignIn(w, r)

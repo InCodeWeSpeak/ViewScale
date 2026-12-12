@@ -3,6 +3,7 @@ package common
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -15,9 +16,28 @@ import (
 // Body is a request's JSON object.
 type Body map[string]any
 
-// ParseBody is s as an object: empty is an empty object, and anything else
-// that is not one is a 400. Numbers stay as written.
-func ParseBody(s string) (Body, error) {
+// ParseBody is s as an object whose every field is one of allowed: empty is
+// an empty object, and anything else that is not one, or a field not
+// allowed, is a 400. Every write route reads its body here, so a misspelt
+// field is refused rather than ignored, as Known refuses a parameter.
+func ParseBody(s string, allowed ...string) (Body, error) {
+	b, err := ParseObject(s)
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range slices.Sorted(maps.Keys(b)) {
+		if !slices.Contains(allowed, k) {
+			return nil, Unknown("field", k)
+		}
+	}
+	return b, nil
+}
+
+// ParseObject is s as an object, whatever fields it names: for a body read
+// only to choose a route, and for the protocols that must ignore a field
+// they do not know (JSON-RPC, OAuth client registration). Numbers stay as
+// written.
+func ParseObject(s string) (Body, error) {
 	b := Body{}
 	if s == "" {
 		return b, nil

@@ -155,7 +155,7 @@ func (o *Oauth) register(w http.ResponseWriter, r *http.Request) error {
 	if err := o.Limits.RegisterIP.Take(c.IP); err != nil {
 		return err
 	}
-	b, err := common.ParseBody(c.Body)
+	b, err := common.ParseObject(c.Body)
 	if err != nil {
 		return err
 	}

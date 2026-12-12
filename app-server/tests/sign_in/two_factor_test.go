@@ -287,7 +287,7 @@ func TestNoStepWithoutThePassword(t *testing.T) {
 		}
 	}
 	// An address and a right code are no password.
-	if a := call(h, "POST", "/api/sessions", map[string]any{"email": person, "code": code(secret, 0)}); a.status != 400 || a.body["error"] != "password is required." {
+	if a := call(h, "POST", "/api/sessions", map[string]any{"email": person, "code": code(secret, 0)}); a.status != 400 || a.body["error"] != "Unknown field: code." {
 		t.Fatalf("a code alone: %d %v", a.status, a.body)
 	}
 	if a := call(h, "POST", "/api/sessions", map[string]any{"step": ""}); a.status != 400 {

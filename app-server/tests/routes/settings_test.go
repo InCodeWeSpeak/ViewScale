@@ -209,8 +209,9 @@ func TestSegmentsGroupsPolicies(t *testing.T) {
 	}
 	w.want(404, "Endpoint not found.", o, "GET", w.path("/scripts"), nil)
 
-	// A Segment has no Policy: one sent is not kept, and none is answered.
-	made := w.want(201, "", o, "POST", w.path("/segments"), map[string]any{"name": "Seg", "policy_id": pol})
+	// A Segment has no Policy: one sent is refused, and none is answered.
+	w.want(400, "Unknown field: policy_id.", o, "POST", w.path("/segments"), map[string]any{"name": "Seg", "policy_id": pol})
+	made := w.want(201, "", o, "POST", w.path("/segments"), map[string]any{"name": "Seg"})
 	if _, has := made["policy_id"]; has {
 		t.Fatalf("a Segment answers a Policy: %v", made)
 	}
@@ -292,7 +293,7 @@ func TestInstructions(t *testing.T) {
 	if _, there := w.setting(o, "agent_instruction"); there {
 		t.Fatal("/settings answers agent_instruction")
 	}
-	w.want(204, "", o, "PATCH", w.path("/groups/"+g), map[string]any{"person_instruction": "Not here."})
+	w.want(400, "Unknown field: person_instruction.", o, "PATCH", w.path("/groups/"+g), map[string]any{"person_instruction": "Not here."})
 	w.db.QueryRow("SELECT person_instruction FROM groups WHERE id=?", g).Scan(&person)
 	if person.String != "For people." {
 		t.Fatalf("/groups wrote an instruction: %v", person)
@@ -505,7 +506,8 @@ func TestSettings(t *testing.T) {
 	w.want(403, "Insufficient permissions.", m, "PATCH", path("retention_days"), map[string]any{"value": 30})
 	w.want(204, "", o, "PATCH", path("retention_days"), map[string]any{"value": 30})
 	w.want(400, "retention_days must be between 0 and 3650.", o, "PATCH", path("retention_days"), map[string]any{"value": 99999})
-	w.want(400, "value is required.", o, "PATCH", path("retention_days"), map[string]any{"retention_days": 30})
+	w.want(400, "Unknown field: retention_days.", o, "PATCH", path("retention_days"), map[string]any{"retention_days": 30})
+	w.want(400, "value is required.", o, "PATCH", path("retention_days"), map[string]any{})
 	w.want(404, "Setting not found.", o, "PATCH", path("agent_instruction"), map[string]any{"value": "x"})
 	w.want(404, "Setting not found.", o, "PATCH", path("nothing"), map[string]any{"value": 1})
 	w.want(405, "", o, "PATCH", w.path("/settings"), map[string]any{"retention_days": 30})

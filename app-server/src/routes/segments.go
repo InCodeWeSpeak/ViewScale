@@ -83,7 +83,7 @@ func (rt *Records) named(o named) func(http.ResponseWriter, *http.Request) error
 		if err != nil {
 			return err
 		}
-		b, err := common.ParseBody(common.From(ctx).Body)
+		b, err := common.ParseBody(common.From(ctx).Body, "name", "description")
 		if err != nil {
 			return err
 		}

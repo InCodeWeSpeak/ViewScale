@@ -46,7 +46,12 @@ func (a *Auth) Register(handle common.Handle) {
 // the sign-in that password started asks for next. A body that cannot be read
 // goes to the password, which refuses it.
 func (a *Auth) newSession(w http.ResponseWriter, r *http.Request) error {
-	if b, err := common.ParseBody(common.From(r.Context()).Body); err == nil && b.Has("step") {
+	body := common.From(r.Context()).Body
+	if b, err := common.ParseObject(body); err == nil && b.Has("step") {
+		b, err := common.ParseBody(body, "step", "factor", "code")
+		if err != nil {
+			return err
+		}
 		return a.nextStep(w, r, b)
 	}
 	return a.withPassword(w, r)
@@ -87,7 +92,7 @@ func (a *Auth) withPassword(w http.ResponseWriter, r *http.Request) error {
 	if err := a.originCheck(r); err != nil {
 		return err
 	}
-	b, err := common.ParseBody(c.Body)
+	b, err := common.ParseBody(c.Body, "email", "password")
 	if err != nil {
 		return err
 	}

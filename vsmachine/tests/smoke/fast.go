@@ -542,6 +542,27 @@ func apiChecks(t *table, acc *account) {
 		return nil
 	})
 
+	needs("an unknown body field is refused (400), not ignored", func() error {
+		segments, err := acc.person.list("/api/segments?limit=1", "segments")
+		if err != nil {
+			return err
+		}
+		policies, err := acc.person.list("/api/policies?limit=1", "policies")
+		if err != nil {
+			return err
+		}
+		if len(segments) == 0 || len(policies) == 0 {
+			return skip("no Segment or Policy to name")
+		}
+		// permanent is not a field: kind is. Ignoring it once made a
+		// temporary code.
+		if err := acc.person.refused(400, "Unknown field: permanent.", "POST", "/api/join-codes", map[string]any{"permanent": true,
+			"segment_id": segments[0]["id"], "policy_id": policies[0]["id"]}); err != nil {
+			return err
+		}
+		return acc.person.refused(400, "Unknown field: nmae.", "PATCH", fmt.Sprintf("/api/policies/%v", policies[0]["id"]), map[string]any{"nmae": "smoke"})
+	})
+
 	needs("a made-up id and another record's id answer the same 404", func() error {
 		policies, err := acc.person.list("/api/policies?limit=1", "policies")
 		if err != nil {

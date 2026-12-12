@@ -116,7 +116,7 @@ func (m *Devices) addJumpDevice(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	b, err := common.ParseBody(common.From(ctx).Body)
+	b, err := common.ParseBody(common.From(ctx).Body, "name", "jump_server_id", "address", "protocol", "path", "port", "segment_id", "policy_id")
 	if err != nil {
 		return err
 	}
@@ -194,7 +194,7 @@ func (m *Devices) connections(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	b, err := common.ParseBody(common.From(ctx).Body)
+	b, err := common.ParseBody(common.From(ctx).Body, "name", "jump_server_id", "address", "protocol", "path", "port")
 	if err != nil {
 		return err
 	}
@@ -270,7 +270,7 @@ func (m *Devices) connection(w http.ResponseWriter, r *http.Request) error {
 		m.Hub.Settle(ctx, deviceID, before.jumpServer)
 		return common.Empty(w)
 	}
-	b, err := common.ParseBody(common.From(ctx).Body)
+	b, err := common.ParseBody(common.From(ctx).Body, "name", "jump_server_id", "address", "protocol", "path", "port")
 	if err != nil {
 		return err
 	}

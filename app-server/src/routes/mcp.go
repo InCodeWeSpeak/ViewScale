@@ -102,7 +102,7 @@ func (m *MCP) serve(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	b, err := common.ParseBody(call.Body)
+	b, err := common.ParseObject(call.Body)
 	if err != nil {
 		return err
 	}

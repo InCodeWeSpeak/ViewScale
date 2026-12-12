@@ -58,6 +58,7 @@ func (x *target) run() {
 	x.mcp()
 	x.guests()
 	x.jumpDevices()
+	x.rdpJumpDevice()
 	x.network()
 	if x.v.windows() {
 		x.windowsScreens()

@@ -130,7 +130,7 @@ func (m *Devices) change(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	b, err := common.ParseBody(common.From(ctx).Body)
+	b, err := common.ParseBody(common.From(ctx).Body, "name", "person_notes", "agent_notes", "agent_notes_append", "policy_id", "group_id", "segment_id")
 	if err != nil {
 		return err
 	}
@@ -365,7 +365,7 @@ func (m *Devices) install(w http.ResponseWriter, r *http.Request) error {
 	if d := daemonOf(row); d == nil || !connectionOnline(d) {
 		return common.ErrOffline
 	}
-	b, err := common.ParseBody(common.From(ctx).Body)
+	b, err := common.ParseBody(common.From(ctx).Body, "segment_id", "personal", "policy_id", "name")
 	if err != nil {
 		return err
 	}
@@ -965,7 +965,7 @@ func (i *Invites) invite(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	b, err := common.ParseBody(common.From(ctx).Body)
+	b, err := common.ParseBody(common.From(ctx).Body, "user_id", "name")
 	if err != nil {
 		return err
 	}

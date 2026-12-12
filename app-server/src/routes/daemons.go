@@ -59,7 +59,7 @@ func (d *Daemon) join(w http.ResponseWriter, r *http.Request) error {
 	if err := d.Limits.JoinIP.Take(c.IP); err != nil {
 		return err
 	}
-	b, err := common.ParseBody(c.Body)
+	b, err := common.ParseBody(c.Body, "code", "publicKey", "hostname", "os", "osVersion", "arch", "vsmachineVersion", "installed", "runAs")
 	if err != nil {
 		return err
 	}

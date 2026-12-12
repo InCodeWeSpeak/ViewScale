@@ -158,7 +158,7 @@ func (m *Members) add(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	b, err := common.ParseBody(common.From(ctx).Body)
+	b, err := common.ParseBody(common.From(ctx).Body, "email", "role", "password", "first_name", "last_name")
 	if err != nil {
 		return err
 	}
@@ -235,7 +235,7 @@ func (m *Members) add(w http.ResponseWriter, r *http.Request) error {
 // membership, and needs an Admin over that member, never the member themself.
 func (m *Members) member(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
-	b, err := common.ParseBody(common.From(ctx).Body)
+	b, err := common.ParseBody(common.From(ctx).Body, append([]string{"password", "current_password", "first_name", "last_name", "role", "disabled", "active_from", "active_until"}, newFields...)...)
 	if err != nil {
 		return err
 	}
@@ -603,7 +603,7 @@ func (m *Members) verifyTOTP(w http.ResponseWriter, r *http.Request) error {
 	if f.Secret != "" {
 		return common.InState("TOTP", "already enabled")
 	}
-	b, err := common.ParseBody(common.From(ctx).Body)
+	b, err := common.ParseBody(common.From(ctx).Body, "code")
 	if err != nil {
 		return err
 	}

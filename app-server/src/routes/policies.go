@@ -93,7 +93,7 @@ func (p *Policies) policies(w http.ResponseWriter, r *http.Request) error {
 	if _, err := common.Require(ctx, p.DB, r, common.Admin); err != nil {
 		return err
 	}
-	b, err := common.ParseBody(common.From(ctx).Body)
+	b, err := common.ParseBody(common.From(ctx).Body, append([]string{"name", "description"}, common.Handed...)...)
 	if err != nil {
 		return err
 	}

@@ -116,7 +116,7 @@ func (i *Instructions) write(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	b, err := common.ParseBody(common.From(ctx).Body)
+	b, err := common.ParseBody(common.From(ctx).Body, "person_instruction", "agent_instruction")
 	if err != nil {
 		return err
 	}

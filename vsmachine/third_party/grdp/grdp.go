@@ -100,10 +100,6 @@ type RdpClient struct {
 	onPointerUpdateFn func(uint16, uint16, uint16, uint16, uint16, uint16, []byte, []byte)
 	onAudioFn         func(rdpsnd.AudioFormat, []byte)
 	onAudioResetFn    func()
-	onH264RawFn       func(destX, destY, w, h int, isKey bool, data []byte)
-	onH264I420Fn      func(destX, destY, w, h int, y []byte, yStride int, u []byte, uStride int, v []byte, vStride int)
-	onH264NV12Fn      func(destX, destY, w, h int, y []byte, yStride int, uv []byte, uvStride int)
-	onDecoderBrokenFn func()
 	// onDesktopSizeFn is told the desktop's size whenever the server says it.
 	// ViewScale.
 	onDesktopSizeFn func(width, height int)
@@ -126,11 +122,6 @@ type RdpClient struct {
 	// gfxHandler is the active RDPGFX handler; nil when not connected.
 	// Stored here so closeTransport() can stop its goroutines.
 	gfxHandler *rdpgfx.GfxHandler
-
-	// avc444Disabled, when true, limits CAPS_ADVERTISE to v8.1 so the server
-	// uses AVC420 only.  Set via DisableAVC444() before Connect(); preserved
-	// across reconnects.
-	avc444Disabled bool
 
 	// dispHandler is the active MS-RDPEDISP handler; nil when not connected.
 	// Used by SetResolution to send MONITOR_LAYOUT PDUs.
@@ -378,17 +369,6 @@ func (g *RdpClient) SetKeyboardType(keyboardType string) {
 	}
 }
 
-// DisableAVC444 prevents the client from advertising AVC444/AVC444v2 support.
-// When called before Login, the RDPGFX CAPS_ADVERTISE is limited to v8.1
-// (AVC420 only), so the server will never send LC=2 chroma-upgrade frames.
-// This avoids the colour distortion seen with VirtualBox VRDE, which sends
-// LC=2 data but does not include stream2 in LC=0 IDR packets.
-// The setting is preserved across automatic reconnects.
-func (g *RdpClient) DisableAVC444() *RdpClient {
-	g.avc444Disabled = true
-	return g
-}
-
 func bpp(BitsPerPixel uint16) int {
 	switch BitsPerPixel {
 	case 15, 16:
@@ -519,34 +499,6 @@ func (g *RdpClient) doLogin(routingToken []byte) error {
 		}
 		g.onBitmapPaintFn(bs)
 	})
-	gfxHandler.SetDecoderBrokenCallback(func() {
-		slog.Debug("H.264 decoder broken")
-		if g.onDecoderBrokenFn != nil {
-			g.onDecoderBrokenFn()
-		}
-	})
-	gfxHandler.SetKeyframeRequestFunc(func() {
-		slog.Debug("H.264: requesting keyframe via force refresh")
-		if g.pdu != nil {
-			// SendRefreshRect is silently ignored by Windows servers while
-			// an H.264 video stream is active.  Use the suppress→allow
-			// toggle (SendForceRefresh) which mstsc/FreeRDP rely on to
-			// reliably trigger a fresh IDR.  See protocol/pdu/pdu.go.
-			g.pdu.SendForceRefresh(uint16(g.width), uint16(g.height))
-		}
-	})
-	if g.onH264RawFn != nil {
-		gfxHandler.SetH264RawCallback(g.onH264RawFn)
-	}
-	if g.onH264I420Fn != nil {
-		gfxHandler.SetI420Callback(g.onH264I420Fn)
-	}
-	if g.onH264NV12Fn != nil {
-		gfxHandler.SetNV12Callback(g.onH264NV12Fn)
-	}
-	if g.avc444Disabled {
-		gfxHandler.SetAVC444Disabled(true)
-	}
 	gfxHandler.SetResetGraphicsCallback(g.desktopSized)
 	g.gfxHandler = gfxHandler
 	dvcClient.RegisterHandler(rdpgfx.ChannelName, gfxHandler)
@@ -912,60 +864,6 @@ func (g *RdpClient) OnAudioReset(f func()) *RdpClient {
 	return g
 }
 
-// OnH264Raw registers a callback that receives raw H.264 NAL unit data when
-// the built-in decoder is unavailable (e.g. WASM builds without CGo).
-// destX, destY are the top-left canvas coordinates; isKey flags an IDR frame.
-// The caller owns data and may retain it beyond the callback.
-func (g *RdpClient) OnH264Raw(fn func(destX, destY, w, h int, isKey bool, data []byte)) *RdpClient {
-	g.onH264RawFn = fn
-	return g
-}
-
-// OnH264I420 registers a callback that receives decoded H.264 frames in I420
-// planar format (Y, U, V planes with associated strides).  When set, the
-// decoded frame is NOT delivered via OnBitmap; the caller is responsible for
-// rendering it directly (e.g. via an SDL2 IYUV texture for GPU-accelerated
-// YUV→RGB conversion).  When I420 extraction is unavailable for a frame
-// (e.g. non-YUV420P/NV12 formats), grdp falls back to OnBitmap delivery.
-// destX, destY are top-left canvas coordinates; w, h are frame dimensions.
-// The plane slices are only valid for the duration of the callback; copy them
-// if they need to be retained beyond the callback's return.
-func (g *RdpClient) OnH264I420(fn func(destX, destY, w, h int, y []byte, yStride int, u []byte, uStride int, v []byte, vStride int)) *RdpClient {
-	g.onH264I420Fn = fn
-	if g.gfxHandler != nil {
-		g.gfxHandler.SetI420Callback(fn)
-	}
-	return g
-}
-
-// OnH264NV12 registers a callback that receives decoded H.264 frames in NV12
-// format (Y plane plus interleaved UV plane).  This is the fastest SDL2 path
-// on platforms whose hardware decoder already outputs NV12 (notably macOS
-// VideoToolbox), because callers can upload the planes directly with an NV12
-// texture and avoid NV12->I420 deinterleaving in grdp.  When NV12 extraction
-// is unavailable for a frame, grdp falls back to OnBitmap delivery.
-// destX, destY are top-left canvas coordinates; w, h are frame dimensions.
-// The plane slices are only valid for the duration of the callback; copy them
-// if they need to be retained beyond the callback's return.
-func (g *RdpClient) OnH264NV12(fn func(destX, destY, w, h int, y []byte, yStride int, uv []byte, uvStride int)) *RdpClient {
-	g.onH264NV12Fn = fn
-	if g.gfxHandler != nil {
-		g.gfxHandler.SetNV12Callback(fn)
-	}
-	return g
-}
-
-// OnDecoderBroken registers a callback that is invoked when the H.264 decoder
-// enters an unrecoverable state (all hard-reset attempts exhausted).  When
-// this callback is set, grdp does NOT automatically call Reconnect; the
-// application is responsible for deciding when to reconnect (e.g. via its
-// own stall watchdog).  If no callback is registered, grdp falls back to
-// the previous behaviour of reconnecting immediately.
-func (g *RdpClient) OnDecoderBroken(f func()) *RdpClient {
-	g.onDecoderBrokenFn = f
-	return g
-}
-
 // OnClipboard registers callbacks for bidirectional clipboard sharing.
 //
 //   - onRemote is called with the text when the RDP server's clipboard
@@ -989,12 +887,6 @@ func (g *RdpClient) NotifyClipboardChanged() {
 	}
 }
 
-func (g *RdpClient) notifyGfxLocalInput() {
-	if gfx := g.gfxHandler; gfx != nil {
-		gfx.NotifyLocalInput()
-	}
-}
-
 func (g *RdpClient) KeyUp(sc int) {
 	if !g.eventReady.Load() {
 		return
@@ -1007,7 +899,6 @@ func (g *RdpClient) KeyUp(sc int) {
 	p.KeyCode = uint16(sc)
 	p.KeyboardFlags |= pdu.KBDFLAGS_RELEASE
 	g.pdu.SendInputEvents(pdu.INPUT_EVENT_SCANCODE, []pdu.InputEventsInterface{p})
-	g.notifyGfxLocalInput()
 }
 
 func (g *RdpClient) KeyDown(sc int) {
@@ -1021,7 +912,6 @@ func (g *RdpClient) KeyDown(sc int) {
 	p := &pdu.ScancodeKeyEvent{}
 	p.KeyCode = uint16(sc)
 	g.pdu.SendInputEvents(pdu.INPUT_EVENT_SCANCODE, []pdu.InputEventsInterface{p})
-	g.notifyGfxLocalInput()
 }
 
 // MouseMove queues a mouse-move event.  Successive moves within
@@ -1193,7 +1083,6 @@ func (g *RdpClient) sendWheelLocked(now time.Time) {
 		}
 		g.pdu.SendInputEvents(pdu.INPUT_EVENT_MOUSE, g.wheel.pduBuf[:])
 	}
-	g.notifyGfxLocalInput()
 }
 
 func (g *RdpClient) MouseUp(button int, x, y int) {
@@ -1208,7 +1097,6 @@ func (g *RdpClient) MouseUp(button int, x, y int) {
 	p.XPos = uint16(x)
 	p.YPos = uint16(y)
 	g.pdu.SendInputEvents(pdu.INPUT_EVENT_MOUSE, []pdu.InputEventsInterface{p})
-	g.notifyGfxLocalInput()
 }
 
 func (g *RdpClient) MouseDown(button int, x, y int) {
@@ -1223,7 +1111,6 @@ func (g *RdpClient) MouseDown(button int, x, y int) {
 	p.XPos = uint16(x)
 	p.YPos = uint16(y)
 	g.pdu.SendInputEvents(pdu.INPUT_EVENT_MOUSE, []pdu.InputEventsInterface{p})
-	g.notifyGfxLocalInput()
 }
 
 // SetResolution requests a desktop resolution change via the MS-RDPEDISP
@@ -1267,7 +1154,7 @@ func (g *RdpClient) SetResolution(width, height int) {
 // (MS-RDPEGFX 2.2.2.8).
 //
 // A higher value signals a larger client decode backlog, causing the server to
-// slow down or reduce H.264/RFX encoding quality.  0 (default) means "report
+// slow down or reduce RFX encoding quality.  0 (default) means "report
 // the real decode-queue length" - no artificial throttling.
 //
 // Typical values: 0 = off, 10–50 = moderate throttle, 100+ = heavy throttle.
@@ -1368,9 +1255,6 @@ func (g *RdpClient) reregisterCallbacks() {
 	}
 	if g.onAudioResetFn != nil {
 		g.OnAudioReset(g.onAudioResetFn)
-	}
-	if g.onDecoderBrokenFn != nil {
-		g.OnDecoderBroken(g.onDecoderBrokenFn)
 	}
 	if g.pdu != nil {
 		g.pdu.On("desktopSize", g.desktopSized)

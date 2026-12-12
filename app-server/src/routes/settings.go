@@ -91,7 +91,7 @@ func (s *Settings) change(w http.ResponseWriter, r *http.Request) error {
 	if k == nil || !k.Panel {
 		return common.NotFound("Setting")
 	}
-	b, err := common.ParseBody(common.From(ctx).Body)
+	b, err := common.ParseBody(common.From(ctx).Body, "value")
 	if err != nil {
 		return err
 	}
