@@ -91,7 +91,7 @@ const DOCS=[
 <h3 id="docs-connect-page-rail">Panels</h3>
 <div class="tw"><table><thead><tr><th>Panel</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Chat</td><td>Talk to whoever is at the computer.</td></tr>
-  <tr><td>Files</td><td>Browse the Device's files, and upload or download them. A folder downloads as one zip, without what its links point to, and the panel says how many files could not be read. Drag files onto the panel to upload them to the folder showing. Folders cannot be uploaded.</td></tr>
+  <tr><td>Files</td><td>Browse the Device's files, and upload or download them. A folder of up to 10 files and folders downloads as one zip, made in the browser. Drag files onto the panel to upload them to the folder showing. Folders cannot be uploaded.</td></tr>
   <tr><td>Tools</td><td>Control, Sound and Pause, then keys and shortcuts, like Ctrl + Alt + Del and Alt + Tab. On the Shell, Leave and Join.</td></tr>
   <tr><td>Elevate</td><td>Run the Device as administrator. The Shell and files then run with administrator rights, and you can see UAC prompts and the sign-in screen. Windows only.</td></tr>
   <tr><td>Pop Out</td><td>Put the screen in a window that stays above other apps. In Chrome and Edge it can be controlled there; in Safari it can only be watched. It is not shown in a browser that cannot do it, which is most phones.</td></tr>
@@ -241,20 +241,20 @@ https://&lt;your host&gt;/api/devices</code></pre>
   ['about','Reference','About','',`
 <p>Remote access to computers, for people and for AI agents, under Policies their owners set. What happens on a computer is encrypted between it and whoever is reaching it.</p>
 <div class="rows">
-  <div class="r"><span class="m">Release</span><span class="row right" id="aboutRelease">—</span></div>
-  <div class="r"><span class="m">Device Builds</span><span class="row right" id="aboutBuilds">—</span></div>
+  <div class="r"><span class="m">Release</span><span class="row right" id="aboutRelease">-</span></div>
+  <div class="r"><span class="m">Device Builds</span><span class="row right" id="aboutBuilds">-</span></div>
   <div class="r"><span class="m">Made By</span><span class="row right"><a class="link" href="https://incodewespeak.com">InCodeWeSpeak®</a></span></div>
 </div>
 <h3 id="open-source">Open-Source Software</h3>
 <p>ViewScale is free software under the GNU Affero General Public License, version 3. Whoever runs a changed copy for others must offer them its source.</p>
 <p>The daemon on each Device is built with:</p>
 <ul>
-  <li>Go — BSD 3-Clause</li>
-  <li>Pion WebRTC and its libraries (ICE, DTLS, SCTP, STUN, SDP, RTP, mDNS and others) — MIT</li>
-  <li>golang.org/x/crypto, net, sys and time — BSD 3-Clause</li>
-  <li>google/uuid and wlynxg/anet — BSD 3-Clause</li>
-  <li>xterm.js and its fit addon, on the Connect page — MIT</li>
-  <li>On Linux: jezek/xgb — BSD 3-Clause; godbus/dbus — BSD 2-Clause; and the computer's own PipeWire library — MIT</li>
+  <li>Go - BSD 3-Clause</li>
+  <li>Pion WebRTC and its libraries (ICE, DTLS, SCTP, STUN, SDP, RTP, mDNS and others) - MIT</li>
+  <li>golang.org/x/crypto, net, sys and time - BSD 3-Clause</li>
+  <li>google/uuid and wlynxg/anet - BSD 3-Clause</li>
+  <li>xterm.js and its fit addon, on the Connect page - MIT</li>
+  <li>On Linux: jezek/xgb - BSD 3-Clause; godbus/dbus - BSD 2-Clause; and the computer's own PipeWire library - MIT</li>
 </ul>
 <p>Some icons are drawn after <a class="link" href="https://feathericons.com">Feather</a> (MIT) and <a class="link" href="https://lucide.dev">Lucide</a> (ISC). The full licence of each, with its exact version, is in <a class="link" href="/licenses.txt">licenses.txt</a>.</p>
 <h3 id="trademarks">Trademarks</h3>
@@ -359,8 +359,8 @@ const ABOUT_PLATFORMS={'windows-amd64':'Windows x64','windows-arm64':'Windows AR
 function aboutRelease(){
   fetch('/api/daemon/downloads/manifest.json',{cache:'no-store'}).then(r=>r.json()).then(m=>{
     const set=(id,text)=>{const el=document.getElementById(id);if(el)el.textContent=text};
-    set('aboutRelease',m.version||'—');
-    set('aboutBuilds',Object.keys(m.builds||{}).map(k=>ABOUT_PLATFORMS[k]||k).join(', ')||'—');
+    set('aboutRelease',m.version||'-');
+    set('aboutBuilds',Object.keys(m.builds||{}).map(k=>ABOUT_PLATFORMS[k]||k).join(', ')||'-');
   }).catch(()=>{});
 }
 

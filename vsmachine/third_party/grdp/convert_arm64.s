@@ -1,6 +1,6 @@
 // NEON implementations of rgb555toRGBAarm64 and rgb565toRGBAarm64.
 // Processes 8 big-endian RGB pixels per loop iteration.
-// Stack ABI (ABI0): dst+0(FP), src+8(FP), n+16(FP) — total 24 bytes.
+// Stack ABI (ABI0): dst+0(FP), src+8(FP), n+16(FP) - total 24 bytes.
 //
 // Instruction notes (Go arm64 assembler requires V-prefix for NEON):
 //   VUSHR/VSHL  = unsigned shift right/left by immediate on vector register
@@ -103,17 +103,17 @@ loop565:
 	BNE  loop565
 	RET
 
-// bgr32_s4_lo: 0x000000FF in each 32-bit lane — isolates the low byte (B or R after shift).
+// bgr32_s4_lo: 0x000000FF in each 32-bit lane - isolates the low byte (B or R after shift).
 DATA bgr32_s4_lo<>+0x00(SB)/8, $0x000000FF000000FF
 DATA bgr32_s4_lo<>+0x08(SB)/8, $0x000000FF000000FF
 GLOBL bgr32_s4_lo<>(SB), (NOPTR|RODATA), $16
 
-// bgr32_s4_gg: 0x0000FF00 in each 32-bit lane — isolates the G byte.
+// bgr32_s4_gg: 0x0000FF00 in each 32-bit lane - isolates the G byte.
 DATA bgr32_s4_gg<>+0x00(SB)/8, $0x0000FF000000FF00
 DATA bgr32_s4_gg<>+0x08(SB)/8, $0x0000FF000000FF00
 GLOBL bgr32_s4_gg<>(SB), (NOPTR|RODATA), $16
 
-// bgr32_s4_aa: 0xFF000000 in each 32-bit lane — supplies the alpha byte.
+// bgr32_s4_aa: 0xFF000000 in each 32-bit lane - supplies the alpha byte.
 DATA bgr32_s4_aa<>+0x00(SB)/8, $0xFF000000FF000000
 DATA bgr32_s4_aa<>+0x08(SB)/8, $0xFF000000FF000000
 GLOBL bgr32_s4_aa<>(SB), (NOPTR|RODATA), $16
@@ -122,7 +122,7 @@ GLOBL bgr32_s4_aa<>(SB), (NOPTR|RODATA), $16
 // Converts n BGRA32 pixels (memory layout B,G,R,X per pixel) to RGBA
 // (memory layout R,G,B,0xFF).  Processes 8 pixels (32 bytes) per iteration.
 //
-// Strategy (mirrors amd64 SSE2 implementation — per-dword shift+mask):
+// Strategy (mirrors amd64 SSE2 implementation - per-dword shift+mask):
 //   Source dword (LE register): bits[7:0]=B, bits[15:8]=G, bits[23:16]=R, bits[31:24]=X
 //   Dest  dword (LE register): bits[7:0]=R, bits[15:8]=G, bits[23:16]=B, bits[31:24]=FF
 //   R = (src >> 16) & 0x000000FF

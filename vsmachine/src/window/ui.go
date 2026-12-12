@@ -6,12 +6,10 @@ import (
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 )
 
-// UI is the person at the device: the window, with the chat in it and a card
-// above it for a question, the tray on Windows, and the terminal where there
-// is no window.
+// UI is the person at the device: the window, with the chat in it and a
+// question above it, and the terminal where there is no window.
 type UI interface {
 	// Ask puts a question to the person at the computer: somebody waiting to
 	// connect, a command exactly as it would run, the screen or the files,
@@ -23,16 +21,17 @@ type UI interface {
 	Log(line string)
 }
 
-// Controls is the running daemon, as much of it as the window and the tray act
-// on.
+// Controls is the running daemon, as much of it as the window acts on.
 type Controls interface {
 	// End drops the socket and stops the process.
 	End()
-	Switches() store.PolicyFile
-	SetSwitch(change func(*store.PolicyFile))
 	// WindowChat is the daemon as its chat window reaches it.
 	WindowChat() helper.Chat
 }
+
+// endSessionAsk is asked before a temporary session's window closes, since
+// closing it ends the session.
+const endSessionAsk = "End the session?"
 
 // endedEarly is a session closed before it joined: there is no Device to end,
 // so main ends the process with this line.
@@ -88,6 +87,3 @@ func (windowed) Start(ctx context.Context) { StartChatWindow(ctx) }
 
 // Notify shows a chat line where no window shows it.
 func (windowed) Notify(who, text string, linked bool) { NotifyDesktop(who, text, linked) }
-
-// Note is a last word before the process goes.
-func (windowed) Note(text string) { ShowNote(text) }

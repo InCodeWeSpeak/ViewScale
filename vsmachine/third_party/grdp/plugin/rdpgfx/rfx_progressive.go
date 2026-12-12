@@ -134,7 +134,7 @@ func (d *rfxProgressiveDecoder) Decode(data []byte, surfData []byte, width, heig
 
 		switch blockType {
 		case progWBTSync, progWBTFrameBegin, progWBTFrameEnd, progWBTContext:
-		// Infrastructure blocks — no action needed.
+		// Infrastructure blocks - no action needed.
 		case progWBTRegion:
 			// Tiles are embedded inside the region block; parseRegion decodes them.
 			regionRects, _ := d.parseRegion(blockData, surfData, width, height)
@@ -1221,7 +1221,7 @@ func rfxIDWT2DLevel(buf, tmp []int16, n int) {
 	nn := n * n
 	size := 2 * n
 
-	// Read subbands directly from buf — no copy needed because the horizontal
+	// Read subbands directly from buf - no copy needed because the horizontal
 	// pass only reads from them and writes exclusively to tmp.
 	hl := buf[0:nn]
 	lh := buf[nn : 2*nn]
@@ -1229,8 +1229,8 @@ func rfxIDWT2DLevel(buf, tmp []int16, n int) {
 	ll := buf[3*nn : 4*nn]
 
 	// Step 1: Horizontal IDWT on each row (fused even+odd passes).
-	// Instead of two separate loops — even pass writing to tmp, then odd pass
-	// re-reading those values — we keep the last even value in a register and
+	// Instead of two separate loops - even pass writing to tmp, then odd pass
+	// re-reading those values - we keep the last even value in a register and
 	// compute the preceding odd value in the same iteration.  This eliminates
 	// 2*(n-1) reads of tmp per row (one even[col-1] and one even[col] per odd
 	// position), replacing them with register references.
@@ -1248,7 +1248,7 @@ func rfxIDWT2DLevel(buf, tmp []int16, n int) {
 
 		// col=1..n-1: compute even[col], then immediately compute odd[col-1]
 		// using prevEven (=even[col-1], still in register) and the just-computed
-		// even[col] — no re-read of tmp required.
+		// even[col] - no re-read of tmp required.
 		for col := 1; col < n; col++ {
 			x := col << 1
 			evenL := ll[rowOff+col] - int16((int32(hl[rowOff+col-1])+int32(hl[rowOff+col])+1)>>1)
@@ -1268,7 +1268,7 @@ func rfxIDWT2DLevel(buf, tmp []int16, n int) {
 	}
 
 	// Step 2: Vertical IDWT on each column.
-	// Process 8 columns at a time to improve cache utilisation — a cache line
+	// Process 8 columns at a time to improve cache utilisation - a cache line
 	// holds 32 int16 values; 8 columns keeps the working set within one or two
 	// lines per row access. All valid sizes (16, 32, 64) divide evenly by 8,
 	// so the scalar tail loop is never reached in practice.

@@ -1,6 +1,6 @@
 // SSE2 implementations of bgr32toRGBAasm, rgb555toRGBAasm, and rgb565toRGBAasm.
 // Each function processes 8 big-endian RGB pixels per loop iteration.
-// Stack ABI (ABI0): dst+0(FP), src+8(FP), n+16(FP) — total 24 bytes.
+// Stack ABI (ABI0): dst+0(FP), src+8(FP), n+16(FP) - total 24 bytes.
 
 #include "textflag.h"
 
@@ -133,17 +133,17 @@ loop565:
 	RET
 
 // Dword-lane masks for bgr32toRGBAasm.
-// bgr32_lo: 0x000000FF in each 32-bit lane — isolates the low byte (B or R after shift).
+// bgr32_lo: 0x000000FF in each 32-bit lane - isolates the low byte (B or R after shift).
 DATA bgr32_lo<>+0x00(SB)/8, $0x000000FF000000FF
 DATA bgr32_lo<>+0x08(SB)/8, $0x000000FF000000FF
 GLOBL bgr32_lo<>(SB), (NOPTR|RODATA), $16
 
-// bgr32_gg: 0x0000FF00 in each 32-bit lane — isolates the G byte.
+// bgr32_gg: 0x0000FF00 in each 32-bit lane - isolates the G byte.
 DATA bgr32_gg<>+0x00(SB)/8, $0x0000FF000000FF00
 DATA bgr32_gg<>+0x08(SB)/8, $0x0000FF000000FF00
 GLOBL bgr32_gg<>(SB), (NOPTR|RODATA), $16
 
-// bgr32_aa: 0xFF000000 in each 32-bit lane — supplies the alpha byte.
+// bgr32_aa: 0xFF000000 in each 32-bit lane - supplies the alpha byte.
 DATA bgr32_aa<>+0x00(SB)/8, $0xFF000000FF000000
 DATA bgr32_aa<>+0x08(SB)/8, $0xFF000000FF000000
 GLOBL bgr32_aa<>(SB), (NOPTR|RODATA), $16

@@ -196,7 +196,7 @@ func rlgr3Decode(data []byte, outputSize int, dst []int16) []int16 {
 
 	for br.remaining() > 0 && cnt < outputSize {
 		if k > 0 {
-			// RL Mode — identical to RLGR1
+			// RL Mode - identical to RLGR1
 			vk := br.countLeadingZeros()
 
 			run := uint32(0)
@@ -258,7 +258,7 @@ func rlgr3Decode(data []byte, outputSize int, dst []int16) []int16 {
 			}
 
 		} else {
-			// GR Mode — RLGR3 variant: decode TWO values from one GR code
+			// GR Mode - RLGR3 variant: decode TWO values from one GR code
 			vk := br.countLeadingOnes()
 
 			code := uint32(0)

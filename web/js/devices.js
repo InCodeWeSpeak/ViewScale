@@ -40,7 +40,7 @@ const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
     <td>${n.compliant
       ?b(esc(n.policyName))
       :`<span class="b bad" title="Out of compliance: this Device is not running the Policy it was assigned.">${I.warn}${esc(n.policyName)}</span>`}</td>
-    <td>${n.groupName?b(esc(n.groupName)):'<span class="m">—</span>'}</td>
+    <td>${n.groupName?b(esc(n.groupName)):'<span class="m">-</span>'}</td>
     <td class="end pin"><a class="btn p" href="${connectUrl(n.id)}" onclick="event.stopPropagation()">Connect</a></td></tr>`;
 // The yellow table: what this person reaches for now rather than for good -- a
 // Device shared with them while its host is on, whatever Segment it is in, or
@@ -52,7 +52,7 @@ const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
 // invite, which ends it for the member invited.
 const nowRow=n=>`<tr${n.session?` class="link" onclick="${open(n.id)}"`:''}>
     <td><div class="row">${dot(n)}${esc(n.name)}</div></td>
-    <td>${n.session?'Session':'Invite'}</td>
+    <td>${n.session?'Temporary':'Invite'}</td>
     <td class="end pin" onclick="event.stopPropagation()"><div class="row">${n.session
       ?(can.edit()?btn('End','d',call('endNowSession',n.id)):'')
       :btn('Decline','d',call('declineInvite',n.id))}
@@ -107,8 +107,8 @@ S.codes=()=>{
   const list=CODES.length
     ?table(['Code','Segment','Policy'],CODES.map(c=>`<tr class="link" onclick="${open(c.code)}">
         <td><span class="mono">${esc(codeShown(c.code))}</span></td>
-        <td>${c.segment?esc(c.segment.name):'<span class="m">—</span>'}</td>
-        <td>${c.policy?esc(c.policy.name):'<span class="m">—</span>'}</td></tr>`).join(''))
+        <td>${c.segment?esc(c.segment.name):'<span class="m">-</span>'}</td>
+        <td>${c.policy?esc(c.policy.name):'<span class="m">-</span>'}</td></tr>`).join(''))
     :stateLine('empty');
   return page(`<span class="right">${btn('Add','p',go('codes/new'),'','Add a permanent code')}</span>`,list);
 };
@@ -125,8 +125,8 @@ const joinPage=code=>field('Join Page',`<div class="code" data-copy="${esc(locat
 const permanentShown=c=>modal({title:'Permanent Code',size:'medium',save:null,
   danger:can.power()?btn('Revoke','d',call('revokeCode',c.code)):'',
   body:panel(
-    fact('Segment',c.segment?esc(c.segment.name):'<span class="m">—</span>'),
-    fact('Policy',c.policy?esc(c.policy.name):'<span class="m">—</span>'))
+    fact('Segment',c.segment?esc(c.segment.name):'<span class="m">-</span>'),
+    fact('Policy',c.policy?esc(c.policy.name):'<span class="m">-</span>'))
     +field('Code',`<div class="code big">${esc(codeShown(c.code))}</div>`)+joinPage(c.code)});
 F.codes=id=>{
   if(id!=='new'){
@@ -205,7 +205,7 @@ F.devices=id=>{
     if(can.power()&&ADD_TYPE==='jump_device')return jumpDeviceAdd();
     // The link sits in the footer, apart from the code it is not about.
     const more=can.power()?`<a class="link" href="#" onclick="event.preventDefault();addType('jump_device')">Or add a Web, SSH or RDP device via a Jump Server</a>`:'';
-    const title=inSegment?`Add Device — ${esc(inSegment.name)}`:'Add Device';
+    const title=inSegment?`Add Device - ${esc(inSegment.name)}`:'Add Device';
     if(!LOADED.has('policies'))
       return modal({title,save:null,size:'medium',danger:more,body:pickRow('Policy',readingPick('Policy'))});
     const offered=nameablePolicies();
@@ -263,9 +263,9 @@ F.devices=id=>{
         // session moves by Install, on its Connect page.
         personal?fact('Personal','Yes')
           :can.edit()&&!n.session?pickRow('Segment',`<select id="ndSegment">${pickOptions(SEGMENTS,segment)}</select>`)
-          :fact('Segment',n.segmentName?esc(n.segmentName):'<span class="m">—</span>'),
+          :fact('Segment',n.segmentName?esc(n.segmentName):'<span class="m">-</span>'),
         can.edit()?pickRow('Group',groupPicker(n,group))
-          :fact('Group',n.groupName?esc(n.groupName):'<span class="m">—</span>'),
+          :fact('Group',n.groupName?esc(n.groupName):'<span class="m">-</span>'),
     )
     // Under it, one section a connection, in the order they are listed: its
     // own state, when it was last reached and where it is. The daemon's is
@@ -275,7 +275,7 @@ F.devices=id=>{
       fact('Accessed',stamp(c.accessed)),
       ...(c.protocol==='daemon'?[
         fact('Hostname',esc(n.host)),
-        fact('Local IPs',n.localIps.length?esc(n.localIps.join(', ')):'<span class="m">—</span>'),
+        fact('Local IPs',n.localIps.length?esc(n.localIps.join(', ')):'<span class="m">-</span>'),
         fact('OS',osi(n)),
         fact('ViewScale Machine',esc(n.ver))]
       :[fact('Address',`<span class="mono">${esc(connWhere(c))}</span>`)]))).join(''),

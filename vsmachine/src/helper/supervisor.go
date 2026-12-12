@@ -11,7 +11,7 @@ import (
 
 // ---- the supervisor ---- The copies of this program the computer's service
 // runs in people's sessions: on Windows the helper in the session being drawn
-// and a tray in every other, on Linux the copy for whoever is signed in on the
+// and a chat copy in every other, on Linux the copy for whoever is signed in on the
 // seat. Starting, following and stopping them is here and nowhere else; the
 // daemon, the service manager and the ending call it.
 

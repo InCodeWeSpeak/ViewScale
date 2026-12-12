@@ -277,10 +277,10 @@ func (h *Hub) AgentClose(channel, reason string) {
 }
 
 // Destination is where Install puts the Device, as the app server checked it:
-// a Segment, or no Segment and its owner for a personal one, and the Policy it
-// takes.
+// a Segment, or no Segment and its owner for a personal one, the Policy it
+// takes, and the name it is given, empty to keep its own.
 type Destination struct {
-	SegmentID, OwnerID, PolicyID string
+	SegmentID, OwnerID, PolicyID, Name string
 }
 
 // nullable is s, or NULL where it is empty.
@@ -1190,8 +1190,8 @@ func (h *Hub) ConnectDaemon(w http.ResponseWriter, r *http.Request, c Connect) e
 		to = nil
 	}
 	if to != nil {
-		if _, err := h.db.ExecContext(ctx, "UPDATE devices SET owner_id=?,segment_id=?,policy_id=? WHERE id=?",
-			nullable(to.OwnerID), nullable(to.SegmentID), to.PolicyID, c.DeviceID); err != nil {
+		if _, err := h.db.ExecContext(ctx, "UPDATE devices SET owner_id=?,segment_id=?,policy_id=?,name=COALESCE(?,name) WHERE id=?",
+			nullable(to.OwnerID), nullable(to.SegmentID), to.PolicyID, nullable(to.Name), c.DeviceID); err != nil {
 			return err
 		}
 	}

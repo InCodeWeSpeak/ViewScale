@@ -135,7 +135,7 @@ func (h *Handler) Process(data []byte) {
 // called before CAPS is received, the layout is queued and sent automatically
 // when CAPS arrives.
 //
-// The server will apply the new layout and—if using the RDPGFX pipeline—send
+// The server will apply the new layout and-if using the RDPGFX pipeline-send
 // a ResetGraphics command that resets surface dimensions to match.
 func (h *Handler) SendMonitorLayout(monitors []Monitor) {
 	h.mu.Lock()

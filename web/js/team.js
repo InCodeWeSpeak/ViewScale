@@ -44,7 +44,7 @@ S.members=()=>{
     const shown=all.slice(0,2).map(name=>b(esc(name)));
     return all.length>2?[...shown,`<span class="m" title="${esc(all.slice(2).join(', '))}">+${all.length-2}</span>`]:shown;
   };
-  const dash='<span class="m">—</span>';
+  const dash='<span class="m">-</span>';
   const cell=m=>`<tr class="link" onclick="${open(m.id)}">
       <td><div class="row"><span class="av sm">${ini(m.id)}</span>${esc(m.name)}</div><span class="sub">${esc(m.email)}</span></td>
       <td>${b(roleName(m.role),m.role==='owner'?'acc':'')}</td>
@@ -100,7 +100,7 @@ F.members=id=>{
   // Access is one line: from, then until, either one left empty for no limit.
   // Read only, it is text, as every other fact in the dialog is, rather
   // than two greyed fields.
-  const access=()=>!edits?fact('Access',m.from||m.until?`${m.from?friendly(m.from):'—'} – ${m.until?friendly(m.until):'—'}`:'—'):`<div class="pick"><span>Access</span><span class="range">
+  const access=()=>!edits?fact('Access',m.from||m.until?`${m.from?friendly(m.from):'-'} – ${m.until?friendly(m.until):'-'}`:'-'):`<div class="pick"><span>Access</span><span class="range">
       <input id="memFrom" type="datetime-local" aria-label="From" value="${esc(drafted('memFrom',localTime(m.from)))}">
       <span class="m">–</span>
       <input id="memUntil" type="datetime-local" aria-label="Until" value="${esc(drafted('memUntil',localTime(m.until)))}"></span></div>`;
@@ -116,8 +116,8 @@ F.members=id=>{
     panel(
       fact('Email',esc(m.email)),
       // A name is an Admin's to change, up to their own rank.
-      security?pickRow('First Name',`<input id="memFirstName" value="${esc(drafted('memFirstName',m.firstName))}">`):fact('First Name',esc(m.firstName||'—')),
-      security?pickRow('Last Name',`<input id="memLastName" value="${esc(drafted('memLastName',m.lastName))}">`):fact('Last Name',esc(m.lastName||'—')),
+      security?pickRow('First Name',`<input id="memFirstName" value="${esc(drafted('memFirstName',m.firstName))}">`):fact('First Name',esc(m.firstName||'-')),
+      security?pickRow('Last Name',`<input id="memLastName" value="${esc(drafted('memLastName',m.lastName))}">`):fact('Last Name',esc(m.lastName||'-')),
       // Choosing a role redraws the dialog: the time frame and the second tab
       // follow it.
       // A Role nobody here can change is text too.

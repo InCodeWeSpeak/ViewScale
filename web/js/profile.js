@@ -20,10 +20,10 @@ function profileModal(){
   const nameRows=naming?[
       pickRow('First Name',`<input id="myFirstName" value="${esc(me.first_name||'')}">`),
       pickRow('Last Name',`<input id="myLastName" value="${esc(me.last_name||'')}">`)]
-    :[fact('Name',esc(personName(me))||'<span class="m">—</span>')];
+    :[fact('Name',esc(personName(me))||'<span class="m">-</span>')];
   const body=[
     panel(
-      fact('Email',esc(me.email||named.email||'—')),
+      fact('Email',esc(me.email||named.email||'-')),
       ...nameRows,
       ...(mine?[]:[`<div class="r"><span class="m">Managed by ${esc(held[1])}.</span></div>`]))
     +(mine?namedPanel('Password',

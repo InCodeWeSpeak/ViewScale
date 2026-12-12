@@ -69,9 +69,6 @@ type Daemon struct {
 	// Install from the Connect page in progress: Windows' question can wait as
 	// long as an elevation's.
 	installing atomic.Bool
-	// Whether this Device ended for nobody being connected to a temporary
-	// session.
-	endedAlone atomic.Bool
 	// An update is being fetched, so a connect while it runs starts no other.
 	updating atomic.Bool
 	// serverPublicKey is the key of the app server this Device joined, which an
@@ -426,10 +423,6 @@ func (d *Daemon) installForComputer() error {
 		return err
 	}
 	d.elevatedSession.Store(false)
-	// An install is never ended for being alone.
-	d.reg.mu.Lock()
-	d.notAlone()
-	d.reg.mu.Unlock()
 	host.ElevatedInstall.Store(false)
 	if d.children != nil {
 		d.children.Unpin()
@@ -489,10 +482,10 @@ func (d *Daemon) learnServerPublicKey(key string) {
 	}
 }
 
-// ---- what the window and the tray reach ----
+// ---- what the window reaches ----
 
-// End is the window closing, or the tray's Exit: the Device stops, as it
-// stops for the service manager, aside from whatever drew it.
+// End is a temporary session's window closing: the Device stops, as it stops
+// for the service manager, aside from whatever drew it.
 func (d *Daemon) End() { go d.life.End(service.Stopped) }
 
 // Viewing is the Screen, as every channel reaches it.
@@ -503,14 +496,6 @@ func (d *Daemon) Policy() *store.Policy { return d.policy }
 
 // JumpDevices is the Jump Devices this Device carries.
 func (d *Daemon) JumpDevices() *jumpdevice.List { return d.jumpDevices }
-
-func (d *Daemon) Switches() store.PolicyFile { return d.policy.Get() }
-
-func (d *Daemon) SetSwitch(change func(*store.PolicyFile)) {
-	d.policy.Change(change)
-	d.reportPolicy()
-	d.askForPolicy()
-}
 
 // held is what this Device keeps on disk once installed.
 func (d *Daemon) held() store.Config {

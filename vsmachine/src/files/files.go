@@ -18,7 +18,8 @@ import (
 )
 
 // ---- file transfer ---- The whole filesystem, both ways: browse it, take a
-// file or a folder off it, put a file on it.
+// file off it, put a file on it. A folder is the page's to zip: it fetches the
+// files one by one.
 
 const (
 	// Chunks are sealed, framed and then have to cross a WebSocket, which
@@ -392,7 +393,7 @@ func (t *Transfers) List(p wire.FilesListParams) (any, error) {
 	return wire.FilesListedParams{Path: at, Parent: parentOf(at), Files: entries, From: p.From, Next: next}, nil
 }
 
-// Get starts one file, or one folder as a zip, on its way to the client, read
+// Get starts one file on its way to the client, read
 // and sent in a goroutine of its own. A channel has one on its way at a time,
 // since the client's "files.more" and the file's frames name no file. The
 // reply is what is coming, sent just ahead of its first bytes, or why nothing
@@ -422,8 +423,9 @@ func (t *Transfers) Get(p wire.FilesGetParams, reply wire.Reply) {
 	})
 }
 
-// Cancel stops the download on its way, whether it is still being zipped or
-// its bytes are moving. One that has already ended is left alone.
+// Cancel stops whatever is moving: a download, and an upload, whose part file
+// is removed.
+// One that has already ended is left alone.
 func (t *Transfers) Cancel() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -431,23 +433,18 @@ func (t *Transfers) Cancel() {
 		close(t.halt)
 		t.halt = nil
 	}
+	t.dropLocked()
 }
 
-// send is one thing on its way off this computer: a folder, or a file.
+// send is one file on its way off this computer.
 func (t *Transfers) send(p wire.FilesGetParams, halt <-chan struct{}, reply wire.Reply, fail func(name string, why error)) {
-	if clean, err := safePath(p.Name); err == nil {
-		if info, err := os.Stat(clean); err == nil && info.IsDir() {
-			t.sendFolder(clean, halt, reply, fail)
-			return
-		}
-	}
 	file, size, err := openForSend(p.Name)
 	if err != nil {
 		fail(p.Name, err)
 		return
 	}
 	defer file.Close()
-	if !t.sendFile(file, size, p.Name, 0, halt, reply, fail) {
+	if !t.sendFile(file, size, p.Name, halt, reply, fail) {
 		return
 	}
 	audit.Line(t.client.Who(), "File downloaded: "+p.Name+" ("+audit.SizeOf(size)+")")
@@ -455,48 +452,12 @@ func (t *Transfers) send(p wire.FilesGetParams, halt <-chan struct{}, reply wire
 	t.client.SayAfter("files.sent", wire.FilesSentParams{Name: p.Name})
 }
 
-// sendFolder zips a folder into the system's temp files and sends the zip as a
-// file. The temporary file goes however this ends: sent, failed, cancelled, or
-// the channel gone.
-func (t *Transfers) sendFolder(folder string, halt <-chan struct{}, reply wire.Reply, fail func(name string, why error)) {
-	t.client.Say("files.zipping", wire.FilesZippingParams{Name: folder})
-	stem := zipStem(folder)
-	temp, skipped, err := zipFolder(folder, stem, halt, t.client.Done())
-	if err != nil {
-		fail(folder, err)
-		return
-	}
-	defer os.Remove(temp)
-	// A large folder takes long enough for the Policy to have changed.
-	if err := t.refused(); err != nil {
-		fail(folder, err)
-		return
-	}
-	// Closed before it is removed: Windows keeps an open file.
-	file, size, err := openForSend(temp)
-	if err != nil {
-		fail(folder, err)
-		return
-	}
-	defer file.Close()
-	name := filepath.Join(filepath.Dir(folder), stem+".zip")
-	if !t.sendFile(file, size, name, skipped, halt, reply, fail) {
-		return
-	}
-	line := "Folder downloaded: " + folder + " (" + audit.SizeOf(size)
-	if skipped > 0 {
-		line += ", " + itoa(skipped) + " skipped"
-	}
-	audit.Line(t.client.Who(), line+")")
-	t.client.SayAfter("files.sent", wire.FilesSentParams{Name: name})
-}
-
 // sendFile reads one file and sends it on the channel, sealed by the channel's
 // own keys, so the app server never sees any of it, and answers whether all of
 // it went. The client sets the pace: it asks for the file a stretch at a time
 // ("files.more"), and nothing goes beyond what it has asked for, so a file on
 // its way never queues up ahead of the screen anywhere between the two ends.
-func (t *Transfers) sendFile(file *os.File, size int64, name string, skipped int, halt <-chan struct{}, reply wire.Reply, fail func(name string, why error)) bool {
+func (t *Transfers) sendFile(file *os.File, size int64, name string, halt <-chan struct{}, reply wire.Reply, fail func(name string, why error)) bool {
 	// The digest is taken over the file before a byte of it is sent, so what the
 	// console checks is what was on disk when the read started rather than a
 	// running sum of whatever happened to be read.
@@ -512,7 +473,7 @@ func (t *Transfers) sendFile(file *os.File, size int64, name string, skipped int
 	t.mu.Lock()
 	t.granted = 0
 	t.mu.Unlock()
-	reply(wire.FilesSendingParams{Name: name, Size: size, Digest: hex.EncodeToString(sum.sum()), Skipped: skipped}, nil)
+	reply(wire.FilesSendingParams{Name: name, Size: size, Digest: hex.EncodeToString(sum.sum())}, nil)
 
 	buffer := make([]byte, fileChunk)
 	drops := t.client.Drops()

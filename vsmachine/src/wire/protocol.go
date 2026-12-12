@@ -598,20 +598,12 @@ type FilesListedParams struct {
 	Next   int         `json:"next,omitempty"`
 }
 
-// files.zipping: a folder being made into the zip that will be sent. Nothing
-// moves until files.get is answered, which can be a while.
-type FilesZippingParams struct {
-	Name string `json:"name"`
-}
-
 // files.get answered: what is about to arrive on the frames, how much, and
-// what it should add up to when it has. Skipped is how many things in a folder
-// could not be read, and are not in its zip.
+// what it should add up to when it has.
 type FilesSendingParams struct {
-	Name    string `json:"name"`
-	Size    int64  `json:"size"`
-	Digest  string `json:"digest"`
-	Skipped int    `json:"skipped,omitempty"`
+	Name   string `json:"name"`
+	Size   int64  `json:"size"`
+	Digest string `json:"digest"`
 }
 
 // files.sent: the last of a download's bytes have gone.

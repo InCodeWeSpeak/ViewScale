@@ -1,4 +1,4 @@
--- ViewScale — the schema. Binding.
+-- ViewScale - the schema. Binding.
 --
 -- One installation is one organisation: there is no tenant above these tables.
 --

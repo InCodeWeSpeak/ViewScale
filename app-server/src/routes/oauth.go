@@ -576,7 +576,7 @@ func shell(w http.ResponseWriter, title, body string, status int) error {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>%s — ViewScale</title>
+<title>%s - ViewScale</title>
 <link rel="icon" href='%s'>
 <link rel="stylesheet" href="/css/common.css">
 </head>

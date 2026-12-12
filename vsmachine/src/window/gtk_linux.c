@@ -8,44 +8,43 @@
 // and called through a pointer declared here in plain C: a GTK object is a
 // void *, an enum an int, a gboolean an int.
 //
-// The window is laid out as on Windows: who is connected across the top, the
-// question card under it, the conversation, the allowed-for-the-session bar and the
-// message box, with the list of everybody over the top.
-// How it looks is a style sheet chat_linux.go hands over, in a light and a
-// dark version; which one is in force follows the desktop.
+// The window is laid out as on Windows, with GTK's own widgets: who is
+// connected on a button at the top right, a question in a frame under it, the
+// conversation in a read-only text box, the allowed-for-the-session row and the
+// message box. A short style sheet from look_linux.go gives it the light
+// colours of palette.go.
 //
 // All of it runs on the thread that called vsgtk_open, inside gtk_main, but
 // vsgtk_post, which any thread may call: g_idle_add is GLib's way in from
 // another thread.
 
 #ifndef _GNU_SOURCE
-#define _GNU_SOURCE // strcasestr
+#define _GNU_SOURCE
 #endif
 
 #include <dlfcn.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
-#include <strings.h>
 
 #include "_cgo_export.h"
 
 // What happens in the window, and the parts Go puts the keyboard on, by the
-// numbers chat_linux.go uses.
+// numbers chat_linux.go uses. VS_ANSWER is the first of the three answers.
 enum {
-	VS_SEND = 1, VS_DENY, VS_ALLOW, VS_SESSION, VS_PEOPLE, VS_STOP, VS_SAY,
-	VS_CLOSED = 100, VS_IDLE, VS_TICK, VS_THEME
+	VS_SEND = 1, VS_ANSWER, VS_PEOPLE = 5, VS_STOP, VS_SAY,
+	VS_CLOSED = 100, VS_IDLE, VS_TICK
 };
 
 // GTK's own values, for the few of its enums used here.
 enum {
 	HORIZONTAL = 0, VERTICAL = 1,           // GtkOrientation
-	ALIGN_FILL = 0, ALIGN_START = 1, ALIGN_END = 2, ALIGN_CENTER = 3, // GtkAlign
+	ALIGN_FILL = 0, ALIGN_END = 2,          // GtkAlign
 	POLICY_AUTOMATIC = 1, POLICY_NEVER = 2, // GtkPolicyType
 	WRAP_WORD_CHAR = 3,                     // GtkWrapMode
 	PANGO_WRAP_WORD_CHAR = 2,               // PangoWrapMode
-	ELLIPSIZE_END = 3,                      // PangoEllipsizeMode
-	JUSTIFY_CENTER = 2,                     // GtkJustification
+	SHADOW_IN = 1,                          // GtkShadowType
+	GRAVITY_NORTH_EAST = 3, GRAVITY_SOUTH_EAST = 9, // GdkGravity
 	STYLE_PRIORITY_APPLICATION = 600
 };
 
@@ -56,9 +55,6 @@ static unsigned long (*p_g_signal_connect_data)(void *, const char *, void (*)(v
 static unsigned (*p_g_idle_add)(int (*)(void *), void *);
 static unsigned (*p_g_timeout_add)(unsigned, int (*)(void *), void *);
 static void (*p_g_object_unref)(void *);
-static void (*p_g_object_get)(void *, const char *, ...);
-static void (*p_g_object_set)(void *, const char *, ...);
-static void (*p_g_free)(void *);
 static void *(*p_gtk_window_new)(int);
 static void (*p_gtk_window_set_title)(void *, const char *);
 static void (*p_gtk_window_set_default_size)(void *, int, int);
@@ -70,28 +66,17 @@ static void (*p_gtk_window_set_icon)(void *, void *);
 static void (*p_gtk_window_set_icon_name)(void *, const char *);
 static void (*p_gtk_window_set_focus_visible)(void *, int);
 static void (*p_gtk_container_add)(void *, void *);
-static void (*p_gtk_container_foreach)(void *, void (*)(void *, void *), void *);
-static void *(*p_gtk_overlay_new)(void);
-static void (*p_gtk_overlay_add_overlay)(void *, void *);
+static void (*p_gtk_container_set_border_width)(void *, unsigned);
 static void *(*p_gtk_box_new)(int, int);
 static void (*p_gtk_box_pack_start)(void *, void *, int, int, unsigned);
 static void (*p_gtk_box_pack_end)(void *, void *, int, int, unsigned);
-static void (*p_gtk_box_set_homogeneous)(void *, int);
-static void *(*p_gtk_fixed_new)(void);
-static void (*p_gtk_fixed_put)(void *, void *, int, int);
-static void *(*p_gtk_stack_new)(void);
-static void (*p_gtk_stack_add_named)(void *, void *, const char *);
-static void (*p_gtk_stack_set_visible_child_name)(void *, const char *);
+static void *(*p_gtk_frame_new)(const char *);
+static void (*p_gtk_frame_set_label)(void *, const char *);
 static void *(*p_gtk_label_new)(const char *);
 static void (*p_gtk_label_set_text)(void *, const char *);
-static void (*p_gtk_label_set_markup)(void *, const char *);
 static void (*p_gtk_label_set_line_wrap)(void *, int);
 static void (*p_gtk_label_set_line_wrap_mode)(void *, int);
 static void (*p_gtk_label_set_xalign)(void *, float);
-static void (*p_gtk_label_set_ellipsize)(void *, int);
-static void (*p_gtk_label_set_max_width_chars)(void *, int);
-static void (*p_gtk_label_set_selectable)(void *, int);
-static void (*p_gtk_label_set_justify)(void *, int);
 static void *(*p_gtk_button_new_with_label)(const char *);
 static void (*p_gtk_button_set_label)(void *, const char *);
 static void *(*p_gtk_entry_new)(void);
@@ -102,6 +87,7 @@ static void *(*p_gtk_progress_bar_new)(void);
 static void (*p_gtk_progress_bar_set_fraction)(void *, double);
 static void *(*p_gtk_scrolled_window_new)(void *, void *);
 static void (*p_gtk_scrolled_window_set_policy)(void *, int, int);
+static void (*p_gtk_scrolled_window_set_shadow_type)(void *, int);
 static void *(*p_gtk_scrolled_window_get_vadjustment)(void *);
 static void (*p_gtk_scrolled_window_set_max_content_height)(void *, int);
 static void (*p_gtk_scrolled_window_set_propagate_natural_height)(void *, int);
@@ -116,24 +102,21 @@ static void (*p_gtk_text_view_set_wrap_mode)(void *, int);
 static void (*p_gtk_text_view_set_monospace)(void *, int);
 static void (*p_gtk_text_view_set_left_margin)(void *, int);
 static void (*p_gtk_text_view_set_right_margin)(void *, int);
-static void (*p_gtk_text_view_set_top_margin)(void *, int);
-static void (*p_gtk_text_view_set_bottom_margin)(void *, int);
 static void *(*p_gtk_text_view_get_buffer)(void *);
 static void (*p_gtk_text_buffer_set_text)(void *, const char *, int);
 static void (*p_gtk_widget_show)(void *);
 static void (*p_gtk_widget_show_all)(void *);
 static void (*p_gtk_widget_hide)(void *);
 static void (*p_gtk_widget_destroy)(void *);
+static void *(*p_gtk_message_dialog_new)(void *, int, int, int, const char *, ...);
+static int (*p_gtk_dialog_run)(void *);
 static int (*p_gtk_widget_get_visible)(void *);
 static void *(*p_gtk_widget_get_window)(void *);
 static void (*p_gtk_widget_grab_focus)(void *);
 static void (*p_gtk_widget_set_sensitive)(void *, int);
 static void (*p_gtk_widget_set_halign)(void *, int);
-static void (*p_gtk_widget_set_valign)(void *, int);
-static void (*p_gtk_widget_set_hexpand)(void *, int);
 static void (*p_gtk_widget_set_vexpand)(void *, int);
 static void (*p_gtk_widget_set_size_request)(void *, int, int);
-static void (*p_gtk_widget_set_can_focus)(void *, int);
 static void *(*p_gtk_widget_get_style_context)(void *);
 static void (*p_gtk_style_context_add_class)(void *, const char *);
 static void (*p_gtk_style_context_remove_class)(void *, const char *);
@@ -141,31 +124,24 @@ static void *(*p_gtk_css_provider_new)(void);
 static int (*p_gtk_css_provider_load_from_data)(void *, const char *, long, void **);
 static void (*p_gtk_style_context_add_provider_for_screen)(void *, void *, unsigned);
 static void *(*p_gdk_screen_get_default)(void);
-static void *(*p_gtk_settings_get_default)(void);
 static void (*p_gdk_window_raise)(void *);
 static void *(*p_gdk_display_get_default)(void);
 static void (*p_gdk_display_beep)(void *);
+static void *(*p_gtk_menu_new)(void);
+static void *(*p_gtk_menu_item_new_with_label)(const char *);
+static void (*p_gtk_menu_shell_append)(void *, void *);
+static void (*p_gtk_menu_popup_at_widget)(void *, void *, int, int, void *);
 static void *(*p_gdk_pixbuf_loader_new)(void);
 static int (*p_gdk_pixbuf_loader_write)(void *, const unsigned char *, size_t, void **);
 static int (*p_gdk_pixbuf_loader_close)(void *, void **);
 static void *(*p_gdk_pixbuf_loader_get_pixbuf)(void *);
-// GIO's, for GNOME's dark setting; any of them missing is a desktop without it.
-static void *(*p_g_settings_schema_source_get_default)(void);
-static void *(*p_g_settings_schema_source_lookup)(void *, const char *, int);
-static int (*p_g_settings_schema_has_key)(void *, const char *);
-static void (*p_g_settings_schema_unref)(void *);
-static void *(*p_g_settings_new)(const char *);
-static char *(*p_g_settings_get_string)(void *, const char *);
 
 static void *lib;
 static void *win;
-static int dark;
 // The window's parts.
-static void *strip_faces, *strip_name, *strip_under, *strip_more, *strip_badge;
-static void *people, *people_rows;
-static void *card, *card_icon, *card_title, *card_chip, *card_who, *card_command, *command_view,
-	*card_bar, *card_secs, *card_deny, *card_allow, *card_session;
-static void *chat_stack, *chat_scroll, *chat_list;
+static void *people_button, *menu;
+static void *question, *asking, *command_scroll, *command_view, *bar, *secs, *answers[3];
+static void *chat_scroll, *chat_view;
 static void *allowed;
 static void *entry, *send_button;
 // Whether the conversation is kept at its newest line: it is until somebody
@@ -191,9 +167,6 @@ int vsgtk_open(void) {
 	LOAD(g_idle_add);
 	LOAD(g_timeout_add);
 	LOAD(g_object_unref);
-	LOAD(g_object_get);
-	LOAD(g_object_set);
-	LOAD(g_free);
 	LOAD(gtk_window_new);
 	LOAD(gtk_window_set_title);
 	LOAD(gtk_window_set_default_size);
@@ -205,28 +178,17 @@ int vsgtk_open(void) {
 	LOAD(gtk_window_set_icon_name);
 	MAYBE(gtk_window_set_focus_visible);
 	LOAD(gtk_container_add);
-	LOAD(gtk_container_foreach);
-	LOAD(gtk_overlay_new);
-	LOAD(gtk_overlay_add_overlay);
+	LOAD(gtk_container_set_border_width);
 	LOAD(gtk_box_new);
 	LOAD(gtk_box_pack_start);
 	LOAD(gtk_box_pack_end);
-	LOAD(gtk_box_set_homogeneous);
-	LOAD(gtk_fixed_new);
-	LOAD(gtk_fixed_put);
-	LOAD(gtk_stack_new);
-	LOAD(gtk_stack_add_named);
-	LOAD(gtk_stack_set_visible_child_name);
+	LOAD(gtk_frame_new);
+	LOAD(gtk_frame_set_label);
 	LOAD(gtk_label_new);
 	LOAD(gtk_label_set_text);
-	LOAD(gtk_label_set_markup);
 	LOAD(gtk_label_set_line_wrap);
 	LOAD(gtk_label_set_line_wrap_mode);
 	LOAD(gtk_label_set_xalign);
-	LOAD(gtk_label_set_ellipsize);
-	LOAD(gtk_label_set_max_width_chars);
-	LOAD(gtk_label_set_selectable);
-	LOAD(gtk_label_set_justify);
 	LOAD(gtk_button_new_with_label);
 	LOAD(gtk_button_set_label);
 	LOAD(gtk_entry_new);
@@ -237,6 +199,7 @@ int vsgtk_open(void) {
 	LOAD(gtk_progress_bar_set_fraction);
 	LOAD(gtk_scrolled_window_new);
 	LOAD(gtk_scrolled_window_set_policy);
+	LOAD(gtk_scrolled_window_set_shadow_type);
 	LOAD(gtk_scrolled_window_get_vadjustment);
 	MAYBE(gtk_scrolled_window_set_max_content_height);
 	MAYBE(gtk_scrolled_window_set_propagate_natural_height);
@@ -251,24 +214,21 @@ int vsgtk_open(void) {
 	LOAD(gtk_text_view_set_monospace);
 	LOAD(gtk_text_view_set_left_margin);
 	LOAD(gtk_text_view_set_right_margin);
-	MAYBE(gtk_text_view_set_top_margin);
-	MAYBE(gtk_text_view_set_bottom_margin);
 	LOAD(gtk_text_view_get_buffer);
 	LOAD(gtk_text_buffer_set_text);
 	LOAD(gtk_widget_show);
 	LOAD(gtk_widget_show_all);
 	LOAD(gtk_widget_hide);
 	LOAD(gtk_widget_destroy);
+	LOAD(gtk_message_dialog_new);
+	LOAD(gtk_dialog_run);
 	LOAD(gtk_widget_get_visible);
 	LOAD(gtk_widget_get_window);
 	LOAD(gtk_widget_grab_focus);
 	LOAD(gtk_widget_set_sensitive);
 	LOAD(gtk_widget_set_halign);
-	LOAD(gtk_widget_set_valign);
-	LOAD(gtk_widget_set_hexpand);
 	LOAD(gtk_widget_set_vexpand);
 	LOAD(gtk_widget_set_size_request);
-	LOAD(gtk_widget_set_can_focus);
 	LOAD(gtk_widget_get_style_context);
 	LOAD(gtk_style_context_add_class);
 	LOAD(gtk_style_context_remove_class);
@@ -276,22 +236,19 @@ int vsgtk_open(void) {
 	LOAD(gtk_css_provider_load_from_data);
 	LOAD(gtk_style_context_add_provider_for_screen);
 	LOAD(gdk_screen_get_default);
-	LOAD(gtk_settings_get_default);
 	LOAD(gdk_window_raise);
 	LOAD(gdk_display_get_default);
 	LOAD(gdk_display_beep);
+	LOAD(gtk_menu_new);
+	LOAD(gtk_menu_item_new_with_label);
+	LOAD(gtk_menu_shell_append);
+	LOAD(gtk_menu_popup_at_widget);
 	MAYBE(gdk_pixbuf_loader_new);
 	MAYBE(gdk_pixbuf_loader_write);
 	MAYBE(gdk_pixbuf_loader_close);
 	MAYBE(gdk_pixbuf_loader_get_pixbuf);
-	MAYBE(g_settings_schema_source_get_default);
-	MAYBE(g_settings_schema_source_lookup);
-	MAYBE(g_settings_schema_has_key);
-	MAYBE(g_settings_schema_unref);
-	MAYBE(g_settings_new);
-	MAYBE(g_settings_get_string);
 	// The window's application id on Wayland, and its class on X: the name the
-	// desktop entry chat_linux.go writes is found by, for the dock's icon.
+	// desktop entry look_linux.go writes is found by, for the dock's icon.
 	p_g_set_prgname("vsmachine");
 	return p_gtk_init_check(NULL, NULL) ? 0 : 2;
 }
@@ -328,112 +285,36 @@ static void vs_connect(void *instance, const char *signal, void (*handler)(void)
 	p_g_signal_connect_data(instance, signal, handler, (void *)(intptr_t)which, NULL, 0);
 }
 
-// ---- light and dark ----
-
-// GNOME's own setting where it has one, which GTK 3 does not follow on its
-// own; else a theme whose name says dark.
-static void *interface_settings;
-
-static int detect_dark(void) {
-	if (p_g_settings_schema_source_get_default && p_g_settings_schema_source_lookup && p_g_settings_schema_has_key &&
-		p_g_settings_schema_unref && p_g_settings_new && p_g_settings_get_string) {
-		void *source = p_g_settings_schema_source_get_default();
-		void *schema = source ? p_g_settings_schema_source_lookup(source, "org.gnome.desktop.interface", 1) : NULL;
-		if (schema) {
-			int has = p_g_settings_schema_has_key(schema, "color-scheme");
-			p_g_settings_schema_unref(schema);
-			if (has) {
-				if (!interface_settings) interface_settings = p_g_settings_new("org.gnome.desktop.interface");
-				char *scheme = p_g_settings_get_string(interface_settings, "color-scheme");
-				int prefers = scheme && strcmp(scheme, "prefer-dark") == 0;
-				p_g_free(scheme);
-				if (prefers) return 1;
-			}
-		}
-	}
-	char *theme = NULL;
-	p_g_object_get(p_gtk_settings_get_default(), "gtk-theme-name", &theme, NULL);
-	int named = theme && strcasestr(theme, "dark") != NULL;
-	p_g_free(theme);
-	return named;
-}
-
-// add_class gives a widget every class named, separated by spaces.
-static void add_class(void *widget, const char *names) {
-	char one[64];
-	while (*names) {
-		size_t n = strcspn(names, " ");
-		if (n > 0 && n < sizeof one) {
-			memcpy(one, names, n);
-			one[n] = 0;
-			p_gtk_style_context_add_class(p_gtk_widget_get_style_context(widget), one);
-		}
-		names += n;
-		while (*names == ' ') names++;
-	}
-}
-
-static void remove_class(void *widget, const char *name) {
-	p_gtk_style_context_remove_class(p_gtk_widget_get_style_context(widget), name);
-}
-
-// apply puts the window in light or dark, and GTK's own widgets with it -- the
-// scroll bars, the text box's insides.
-static void apply_theme(void) {
-	dark = detect_dark();
-	if (dark) {
-		add_class(win, "dark");
+static void set_class(void *widget, const char *name, int on) {
+	void *style = p_gtk_widget_get_style_context(widget);
+	if (on) {
+		p_gtk_style_context_add_class(style, name);
 	} else {
-		remove_class(win, "dark");
+		p_gtk_style_context_remove_class(style, name);
 	}
-	p_g_object_set(p_gtk_settings_get_default(), "gtk-application-prefer-dark-theme", dark, NULL);
 }
 
-static void on_theme(void *object, void *spec, void *data) {
-	(void)object;
-	(void)spec;
-	(void)data;
-	int was = dark;
-	apply_theme();
-	if (was != dark) goGtkEvent(VS_THEME);
-}
-
-int vsgtk_dark(void) { return dark; }
-
-// ---- the parts ----
-
-static void *label(const char *klass, int wrap) {
-	void *l = p_gtk_label_new("");
-	p_gtk_label_set_xalign(l, 0.0f);
-	if (wrap) {
-		p_gtk_label_set_line_wrap(l, 1);
-		p_gtk_label_set_line_wrap_mode(l, PANGO_WRAP_WORD_CHAR);
-	} else {
-		p_gtk_label_set_ellipsize(l, ELLIPSIZE_END);
-	}
-	if (klass) add_class(l, klass);
-	return l;
-}
-
-static void *button(const char *text, const char *klass, int which) {
+static void *button(const char *text, int which) {
 	void *b = p_gtk_button_new_with_label(text);
-	if (klass) add_class(b, klass);
 	vs_connect(b, "clicked", (void (*)(void))on_clicked, which);
 	return b;
 }
 
-static void *box(int orientation, int spacing, const char *klass) {
-	void *b = p_gtk_box_new(orientation, spacing);
-	if (klass) add_class(b, klass);
-	return b;
+// text_box is a read-only text box in a scrolled window with a sunken edge.
+static void *text_box(void **view, const char *klass) {
+	*view = p_gtk_text_view_new();
+	p_gtk_text_view_set_editable(*view, 0);
+	p_gtk_text_view_set_cursor_visible(*view, 0);
+	p_gtk_text_view_set_wrap_mode(*view, WRAP_WORD_CHAR);
+	p_gtk_text_view_set_left_margin(*view, 4);
+	p_gtk_text_view_set_right_margin(*view, 4);
+	set_class(*view, klass, 1);
+	void *scroll = p_gtk_scrolled_window_new(NULL, NULL);
+	p_gtk_scrolled_window_set_policy(scroll, POLICY_NEVER, POLICY_AUTOMATIC);
+	p_gtk_scrolled_window_set_shadow_type(scroll, SHADOW_IN);
+	p_gtk_container_add(scroll, *view);
+	return scroll;
 }
-
-static void destroy_child(void *widget, void *data) {
-	(void)data;
-	p_gtk_widget_destroy(widget);
-}
-
-static void clear(void *container) { p_gtk_container_foreach(container, destroy_child, NULL); }
 
 // ---- the conversation kept at its newest line ----
 
@@ -450,345 +331,176 @@ static void on_list_scrolled(void *adjustment, void *data) {
 	pinned = p_gtk_adjustment_get_value(adjustment) >= bottom - 2;
 }
 
-// vsgtk_build makes the window, hidden, with the card, the list of everybody,
-// the allowed-for-the-session bar hidden in it. Its words are put in
-// from Go.
-void vsgtk_build(const char *title, const char *css) {
+// vsgtk_build makes the window, hidden, with the question and the
+// allowed-for-the-session row hidden in it. Its words are put in from Go.
+void vsgtk_build(const char *title, const char *css, const char *hint, const char *allowed_line, const char *stop) {
 	void *provider = p_gtk_css_provider_new();
 	p_gtk_css_provider_load_from_data(provider, css, -1, NULL);
 	p_gtk_style_context_add_provider_for_screen(p_gdk_screen_get_default(), provider, STYLE_PRIORITY_APPLICATION);
 
 	win = p_gtk_window_new(0);
-	add_class(win, "vs");
+	set_class(win, "vs", 1);
 	p_gtk_window_set_title(win, title);
 	p_gtk_window_set_default_size(win, 400, 560);
 	p_gtk_widget_set_size_request(win, 340, 420);
 	p_gtk_window_set_icon_name(win, "viewscale");
 	vs_connect(win, "delete-event", (void (*)(void))on_delete, 0);
-	apply_theme();
-	p_g_signal_connect_data(p_gtk_settings_get_default(), "notify::gtk-theme-name", (void (*)(void))on_theme, NULL, NULL, 0);
-	if (interface_settings) {
-		p_g_signal_connect_data(interface_settings, "changed::color-scheme", (void (*)(void))on_theme, NULL, NULL, 0);
-	}
 
-	void *overlay = p_gtk_overlay_new();
-	p_gtk_container_add(win, overlay);
-	void *page = box(VERTICAL, 0, "page");
-	p_gtk_container_add(overlay, page);
+	void *page = p_gtk_box_new(VERTICAL, 6);
+	p_gtk_container_set_border_width(page, 10);
+	p_gtk_container_add(win, page);
 
-	// Who is connected: the faces, their names and state, Show, and a temporary
-	// session's badge.
-	void *strip = box(HORIZONTAL, 10, "strip");
-	strip_faces = p_gtk_fixed_new();
-	p_gtk_widget_set_valign(strip_faces, ALIGN_CENTER);
-	p_gtk_box_pack_start(strip, strip_faces, 0, 0, 0);
-	void *who = box(VERTICAL, 0, NULL);
-	p_gtk_widget_set_valign(who, ALIGN_CENTER);
-	strip_name = label("name", 0);
-	strip_under = label("under", 1);
-	p_gtk_box_pack_start(who, strip_name, 0, 0, 0);
-	p_gtk_box_pack_start(who, strip_under, 0, 0, 0);
-	p_gtk_box_pack_start(strip, who, 1, 1, 0);
-	strip_badge = label("badge", 0);
-	p_gtk_widget_set_valign(strip_badge, ALIGN_CENTER);
-	p_gtk_box_pack_end(strip, strip_badge, 0, 0, 0);
-	strip_more = button("Show", "link", VS_PEOPLE);
-	p_gtk_widget_set_valign(strip_more, ALIGN_CENTER);
-	p_gtk_box_pack_end(strip, strip_more, 0, 0, 0);
-	p_gtk_box_pack_start(page, strip, 0, 1, 0);
+	// Who is connected, on a button at the right that lists them.
+	void *top = p_gtk_box_new(HORIZONTAL, 0);
+	people_button = button("", VS_PEOPLE);
+	p_gtk_box_pack_end(top, people_button, 0, 0, 0);
+	p_gtk_box_pack_start(page, top, 0, 1, 0);
 
-	// The question card: what is asked and by whom, the command and the rule
-	// that held it, the time left on a row of its own, and the buttons, all one
-	// width, Deny first.
-	card = box(VERTICAL, 8, "card");
-	void *head = box(HORIZONTAL, 8, NULL);
-	card_icon = label("ask-ic", 0);
-	p_gtk_label_set_xalign(card_icon, 0.5f);
-	p_gtk_box_pack_start(head, card_icon, 0, 0, 0);
-	card_title = label("ask-title", 0);
-	p_gtk_box_pack_start(head, card_title, 1, 1, 0);
-	card_chip = label("chip", 0);
-	p_gtk_widget_set_valign(card_chip, ALIGN_CENTER);
-	p_gtk_box_pack_end(head, card_chip, 0, 0, 0);
-	p_gtk_box_pack_start(card, head, 0, 1, 0);
-	card_who = label("ask-who", 1);
-	p_gtk_box_pack_start(card, card_who, 0, 1, 0);
-	command_view = p_gtk_text_view_new();
-	p_gtk_text_view_set_editable(command_view, 0);
-	p_gtk_text_view_set_cursor_visible(command_view, 0);
-	p_gtk_text_view_set_wrap_mode(command_view, WRAP_WORD_CHAR);
+	// The question: who asks for what, the command, the time left, and the
+	// answers at the right.
+	question = p_gtk_frame_new("");
+	void *inside = p_gtk_box_new(VERTICAL, 6);
+	p_gtk_container_set_border_width(inside, 8);
+	p_gtk_container_add(question, inside);
+	asking = p_gtk_label_new("");
+	p_gtk_label_set_line_wrap(asking, 1);
+	p_gtk_label_set_line_wrap_mode(asking, PANGO_WRAP_WORD_CHAR);
+	p_gtk_label_set_xalign(asking, 0.0f);
+	set_class(asking, "muted", 1);
+	p_gtk_box_pack_start(inside, asking, 0, 1, 0);
+	command_scroll = text_box(&command_view, "command");
 	p_gtk_text_view_set_monospace(command_view, 1);
-	p_gtk_text_view_set_left_margin(command_view, 10);
-	p_gtk_text_view_set_right_margin(command_view, 10);
-	if (p_gtk_text_view_set_top_margin) p_gtk_text_view_set_top_margin(command_view, 8);
-	if (p_gtk_text_view_set_bottom_margin) p_gtk_text_view_set_bottom_margin(command_view, 8);
-	card_command = p_gtk_scrolled_window_new(NULL, NULL);
-	add_class(card_command, "cmd");
-	p_gtk_scrolled_window_set_policy(card_command, POLICY_NEVER, POLICY_AUTOMATIC);
-	if (p_gtk_scrolled_window_set_propagate_natural_height) p_gtk_scrolled_window_set_propagate_natural_height(card_command, 1);
-	if (p_gtk_scrolled_window_set_max_content_height) p_gtk_scrolled_window_set_max_content_height(card_command, 112);
-	p_gtk_container_add(card_command, command_view);
-	p_gtk_box_pack_start(card, card_command, 0, 1, 0);
-	void *timer = box(HORIZONTAL, 10, "timer");
-	card_bar = p_gtk_progress_bar_new();
-	p_gtk_widget_set_valign(card_bar, ALIGN_CENTER);
-	p_gtk_box_pack_start(timer, card_bar, 1, 1, 0);
-	card_secs = label("secs", 0);
-	p_gtk_label_set_xalign(card_secs, 1.0f);
-	p_gtk_widget_set_size_request(card_secs, 30, -1);
-	p_gtk_box_pack_start(timer, card_secs, 0, 0, 0);
-	p_gtk_box_pack_start(card, timer, 0, 1, 0);
-	void *answers = box(HORIZONTAL, 8, "answers");
-	p_gtk_box_set_homogeneous(answers, 1);
-	card_deny = button("Deny", "b", VS_DENY);
-	// Labelled with the answers each question offers, as it is shown.
-	card_allow = button("Allow", "b", VS_ALLOW);
-	card_session = button("Always Allow", "b", VS_SESSION);
-	p_gtk_box_pack_start(answers, card_deny, 1, 1, 0);
-	p_gtk_box_pack_start(answers, card_allow, 1, 1, 0);
-	p_gtk_box_pack_start(answers, card_session, 1, 1, 0);
-	p_gtk_box_pack_start(card, answers, 0, 1, 0);
-	p_gtk_box_pack_start(page, card, 0, 1, 0);
+	if (p_gtk_scrolled_window_set_propagate_natural_height) p_gtk_scrolled_window_set_propagate_natural_height(command_scroll, 1);
+	if (p_gtk_scrolled_window_set_max_content_height) p_gtk_scrolled_window_set_max_content_height(command_scroll, 90);
+	p_gtk_box_pack_start(inside, command_scroll, 0, 1, 0);
+	void *timer = p_gtk_box_new(HORIZONTAL, 6);
+	bar = p_gtk_progress_bar_new();
+	p_gtk_box_pack_start(timer, bar, 1, 1, 0);
+	secs = p_gtk_label_new("");
+	set_class(secs, "muted", 1);
+	p_gtk_widget_set_size_request(secs, 36, -1);
+	p_gtk_label_set_xalign(secs, 1.0f);
+	p_gtk_box_pack_start(timer, secs, 0, 0, 0);
+	p_gtk_box_pack_start(inside, timer, 0, 1, 0);
+	void *row = p_gtk_box_new(HORIZONTAL, 6);
+	p_gtk_widget_set_halign(row, ALIGN_END);
+	for (int i = 0; i < 3; i++) {
+		answers[i] = button("", VS_ANSWER + i);
+		p_gtk_widget_set_size_request(answers[i], 75, -1);
+		p_gtk_box_pack_start(row, answers[i], 0, 0, 0);
+	}
+	p_gtk_box_pack_start(inside, row, 0, 1, 0);
+	p_gtk_box_pack_start(page, question, 0, 1, 0);
 
-	// The conversation, or "No messages." in its place.
-	chat_stack = p_gtk_stack_new();
-	p_gtk_widget_set_vexpand(chat_stack, 1);
-	chat_scroll = p_gtk_scrolled_window_new(NULL, NULL);
-	p_gtk_scrolled_window_set_policy(chat_scroll, POLICY_NEVER, POLICY_AUTOMATIC);
-	chat_list = box(VERTICAL, 8, "list");
-	p_gtk_widget_set_valign(chat_list, ALIGN_END);
-	p_gtk_container_add(chat_scroll, chat_list);
+	// The conversation.
+	chat_scroll = text_box(&chat_view, "chat");
+	p_gtk_widget_set_vexpand(chat_scroll, 1);
 	void *adjustment = p_gtk_scrolled_window_get_vadjustment(chat_scroll);
 	p_g_signal_connect_data(adjustment, "changed", (void (*)(void))on_list_changed, NULL, NULL, 0);
 	p_g_signal_connect_data(adjustment, "value-changed", (void (*)(void))on_list_scrolled, NULL, NULL, 0);
-	p_gtk_stack_add_named(chat_stack, chat_scroll, "list");
-	void *empty = label("empty", 0);
-	p_gtk_label_set_xalign(empty, 0.5f);
-	p_gtk_label_set_text(empty, "No messages.");
-	p_gtk_stack_add_named(chat_stack, empty, "empty");
-	p_gtk_box_pack_start(page, chat_stack, 1, 1, 0);
+	p_gtk_box_pack_start(page, chat_scroll, 1, 1, 0);
 
 	// Anything allowed for the session standing, and Stop allowing.
-	allowed = box(HORIZONTAL, 8, "allowed");
-	void *allowed_words = label(NULL, 0);
-	p_gtk_label_set_text(allowed_words, "Allowed for this session.");
-	p_gtk_box_pack_start(allowed, allowed_words, 1, 1, 0);
-	p_gtk_box_pack_end(allowed, button("Stop allowing", "link", VS_STOP), 0, 0, 0);
+	allowed = p_gtk_box_new(HORIZONTAL, 6);
+	void *words = p_gtk_label_new(allowed_line);
+	p_gtk_label_set_xalign(words, 0.0f);
+	p_gtk_box_pack_start(allowed, words, 1, 1, 0);
+	p_gtk_box_pack_end(allowed, button(stop, VS_STOP), 0, 0, 0);
 	p_gtk_box_pack_start(page, allowed, 0, 1, 0);
 
-	// The box to type in, which Enter sends, and Send.
-	void *composer = box(HORIZONTAL, 8, "composer");
+	// The message box, which Enter sends, and Send.
+	void *composer = p_gtk_box_new(HORIZONTAL, 6);
 	entry = p_gtk_entry_new();
-	add_class(entry, "field");
-	p_gtk_entry_set_placeholder_text(entry, "Message");
+	p_gtk_entry_set_placeholder_text(entry, hint);
 	vs_connect(entry, "activate", (void (*)(void))on_clicked, VS_SEND);
 	p_gtk_box_pack_start(composer, entry, 1, 1, 0);
-	send_button = button("Send", "send", VS_SEND);
+	send_button = button("Send", VS_SEND);
+	p_gtk_widget_set_size_request(send_button, 75, -1);
 	p_gtk_box_pack_start(composer, send_button, 0, 0, 0);
 	p_gtk_box_pack_start(page, composer, 0, 1, 0);
 
-	// Everybody, one row each, over the conversation.
-	people = box(VERTICAL, 0, "pop");
-	p_gtk_widget_set_valign(people, ALIGN_START);
-	p_gtk_widget_set_halign(people, ALIGN_FILL);
-	people_rows = box(VERTICAL, 8, NULL);
-	p_gtk_container_add(people, people_rows);
-	p_gtk_overlay_add_overlay(overlay, people);
-
-	p_gtk_widget_show_all(overlay);
-	p_gtk_widget_hide(card);
+	p_gtk_widget_show_all(page);
+	p_gtk_widget_hide(question);
 	p_gtk_widget_hide(allowed);
-	p_gtk_widget_hide(people);
-	p_gtk_widget_hide(strip_more);
-	p_gtk_widget_hide(strip_badge);
-	// The card's countdown, five times a second so its bar drains smoothly.
+	// The countdown, five times a second so its bar drains smoothly.
 	p_g_timeout_add(200, on_tick, NULL);
 }
 
 void vsgtk_run(void) { p_gtk_main(); }
 
-void vsgtk_post(void) {
-	if (p_g_idle_add) p_g_idle_add(on_idle, NULL);
-}
+void vsgtk_post(void) { p_g_idle_add(on_idle, NULL); }
 
 void vsgtk_title(const char *title) { p_gtk_window_set_title(win, title); }
 
 // ---- who is connected ----
 
-// The faces go in the strip's own box, or in the row of the list of everybody
-// added last: target 0 is the strip, 1 the list.
-static void *people_faces;
-
-void vsgtk_faces_clear(int target) {
-	if (target == 0) clear(strip_faces);
+// vsgtk_people labels the button, and greys it out when nobody is there.
+void vsgtk_people(const char *label, int anybody) {
+	p_gtk_button_set_label(people_button, label);
+	p_gtk_widget_set_sensitive(people_button, anybody);
 }
 
-// vsgtk_face puts one face at x, y in the faces' box: size across, ringed in
-// the strip's colour where it sits over another, in its colours by class.
-void vsgtk_face(int target, int x, int y, int size, int ringed, const char *letters, const char *klass) {
-	void *face = p_gtk_label_new(letters);
-	p_gtk_label_set_xalign(face, 0.5f);
-	add_class(face, "face");
-	add_class(face, klass);
-	add_class(face, size >= 34 ? "s34" : size >= 32 ? "s32" : "s28");
-	if (ringed) add_class(face, "ring");
-	p_gtk_widget_set_size_request(face, size, size);
-	p_gtk_fixed_put(target == 0 ? strip_faces : people_faces, face, x, y);
-	p_gtk_widget_show(face);
+// vsgtk_menu_begin starts the list of who is connected afresh, vsgtk_menu_add
+// adds a name to it, and vsgtk_menu_open shows it under the button.
+void vsgtk_menu_begin(void) {
+	if (menu) p_gtk_widget_destroy(menu);
+	menu = p_gtk_menu_new();
 }
 
-void vsgtk_strip(const char *name, const char *under, int connected, const char *more, const char *badge) {
-	p_gtk_label_set_text(strip_name, name);
-	p_gtk_label_set_markup(strip_under, under);
-	if (connected) {
-		add_class(strip_under, "connected");
-	} else {
-		remove_class(strip_under, "connected");
-	}
-	if (under[0]) {
-		p_gtk_widget_show(strip_under);
-	} else {
-		p_gtk_widget_hide(strip_under);
-	}
-	if (more[0]) {
-		p_gtk_button_set_label(strip_more, more);
-		p_gtk_widget_show(strip_more);
-	} else {
-		p_gtk_widget_hide(strip_more);
-	}
-	if (badge[0]) {
-		p_gtk_label_set_text(strip_badge, badge);
-		p_gtk_widget_show(strip_badge);
-	} else {
-		p_gtk_widget_hide(strip_badge);
-	}
+void vsgtk_menu_add(const char *name) {
+	void *item = p_gtk_menu_item_new_with_label(name);
+	p_gtk_menu_shell_append(menu, item);
 }
 
-void vsgtk_people_clear(void) { clear(people_rows); }
-
-// vsgtk_people_row adds one person to the list of everybody: a box for their
-// faces, which vsgtk_face fills, and their name with Connected under it.
-void vsgtk_people_row(const char *name, const char *under) {
-	void *row = box(HORIZONTAL, 10, NULL);
-	people_faces = p_gtk_fixed_new();
-	p_gtk_widget_set_valign(people_faces, ALIGN_CENTER);
-	p_gtk_box_pack_start(row, people_faces, 0, 0, 0);
-	void *who = box(VERTICAL, 0, NULL);
-	p_gtk_widget_set_valign(who, ALIGN_CENTER);
-	void *n = label("name", 0);
-	p_gtk_label_set_text(n, name);
-	void *u = label("under", 0);
-	add_class(u, "connected");
-	p_gtk_label_set_markup(u, under);
-	p_gtk_box_pack_start(who, n, 0, 0, 0);
-	p_gtk_box_pack_start(who, u, 0, 0, 0);
-	p_gtk_box_pack_start(row, who, 1, 1, 0);
-	p_gtk_box_pack_start(people_rows, row, 0, 1, 0);
-	p_gtk_widget_show_all(row);
+void vsgtk_menu_open(void) {
+	p_gtk_widget_show_all(menu);
+	p_gtk_menu_popup_at_widget(menu, people_button, GRAVITY_SOUTH_EAST, GRAVITY_NORTH_EAST, NULL);
 }
 
-void vsgtk_people(int shown) {
-	if (shown) {
-		p_gtk_widget_show(people);
-	} else {
-		p_gtk_widget_hide(people);
-	}
-}
+// ---- the question ----
 
-// ---- the question card ----
-
-void vsgtk_card(int shown, int command, const char *icon, const char *title, const char *who,
-	const char *text, const char *chip, const char *allow, const char *session) {
+// vsgtk_question shows the question, or with shown 0 takes it down. command
+// empty leaves the command's box out, and an empty answer its button.
+void vsgtk_question(int shown, const char *title, const char *line, const char *command,
+	const char *a0, const char *a1, const char *a2) {
 	if (!shown) {
-		p_gtk_widget_hide(card);
+		p_gtk_widget_hide(question);
 		p_gtk_window_set_keep_above(win, 0);
 		return;
 	}
-	p_gtk_label_set_text(card_icon, icon);
-	p_gtk_label_set_text(card_title, title);
-	p_gtk_label_set_markup(card_who, who);
-	p_gtk_text_buffer_set_text(p_gtk_text_view_get_buffer(command_view), text, -1);
-	p_gtk_label_set_text(card_chip, chip);
-	p_gtk_button_set_label(card_allow, allow);
-	p_gtk_widget_show(card);
-	if (command) {
-		p_gtk_widget_show(card_command);
-	} else {
-		p_gtk_widget_hide(card_command);
+	p_gtk_frame_set_label(question, title);
+	p_gtk_label_set_text(asking, line);
+	p_gtk_text_buffer_set_text(p_gtk_text_view_get_buffer(command_view), command, -1);
+	const char *labels[3] = {a0, a1, a2};
+	p_gtk_widget_show(question);
+	for (int i = 0; i < 3; i++) {
+		p_gtk_button_set_label(answers[i], labels[i]);
+		if (labels[i][0]) {
+			p_gtk_widget_show(answers[i]);
+		} else {
+			p_gtk_widget_hide(answers[i]);
+		}
 	}
-	// The third answer, where the question offers one.
-	if (session[0]) {
-		p_gtk_button_set_label(card_session, session);
-		p_gtk_widget_show(card_session);
+	if (command[0]) {
+		p_gtk_widget_show(command_scroll);
 	} else {
-		p_gtk_widget_hide(card_session);
-	}
-	if (chip[0]) {
-		p_gtk_widget_show(card_chip);
-	} else {
-		p_gtk_widget_hide(card_chip);
+		p_gtk_widget_hide(command_scroll);
 	}
 	// In front of every other window until it is answered or runs out, where
 	// the desktop lets a window ask that.
 	p_gtk_window_set_keep_above(win, 1);
 }
 
-void vsgtk_timer(double fraction, int low, const char *secs) {
-	p_gtk_progress_bar_set_fraction(card_bar, fraction);
-	if (low) {
-		add_class(card_bar, "low");
-	} else {
-		remove_class(card_bar, "low");
-	}
-	p_gtk_label_set_text(card_secs, secs);
+void vsgtk_timer(double fraction, int low, const char *left) {
+	p_gtk_progress_bar_set_fraction(bar, fraction);
+	set_class(bar, "low", low);
+	p_gtk_label_set_text(secs, left);
 }
 
 // ---- the conversation ----
 
-void vsgtk_list_clear(void) { clear(chat_list); }
-
-// vsgtk_list_line adds one line at the foot: kind 0 somebody else's, with
-// their name over it, the agent's colour for an agent; 1 the person's own;
-// 2 ViewScale's, centred; 3 a day.
-void vsgtk_list_line(int kind, const char *who, int agent, const char *text, const char *when) {
-	void *line;
-	switch (kind) {
-	case 0:
-	case 1: {
-		line = box(VERTICAL, 2, NULL);
-		p_gtk_widget_set_halign(line, kind == 0 ? ALIGN_START : ALIGN_END);
-		if (kind == 0) {
-			void *name = label(agent ? "who agent" : "who", 0);
-			p_gtk_label_set_text(name, who);
-			p_gtk_box_pack_start(line, name, 0, 0, 0);
-		}
-		void *bubble = label(kind == 0 ? "bubble" : "bubble me", 1);
-		p_gtk_label_set_text(bubble, text);
-		p_gtk_label_set_max_width_chars(bubble, 34);
-		p_gtk_label_set_selectable(bubble, 1);
-		p_gtk_widget_set_can_focus(bubble, 0);
-		p_gtk_widget_set_halign(bubble, kind == 0 ? ALIGN_START : ALIGN_END);
-		p_gtk_box_pack_start(line, bubble, 0, 0, 0);
-		void *when_label = label("time", 0);
-		p_gtk_label_set_text(when_label, when);
-		if (kind == 1) p_gtk_label_set_xalign(when_label, 1.0f);
-		p_gtk_box_pack_start(line, when_label, 0, 0, 0);
-		break;
-	}
-	default: {
-		line = label("sys", 1);
-		p_gtk_label_set_xalign(line, 0.5f);
-		p_gtk_label_set_justify(line, JUSTIFY_CENTER);
-		p_gtk_label_set_text(line, text);
-		break;
-	}
-	}
-	p_gtk_box_pack_start(chat_list, line, 0, 1, 0);
-	p_gtk_widget_show_all(line);
-}
-
-void vsgtk_list_done(int empty) {
-	p_gtk_stack_set_visible_child_name(chat_stack, empty ? "empty" : "list");
+void vsgtk_chat(const char *text) {
+	p_gtk_text_buffer_set_text(p_gtk_text_view_get_buffer(chat_view), text, -1);
 }
 
 // vsgtk_pin keeps the conversation at its newest line from here on.
@@ -810,11 +522,11 @@ void vsgtk_allowed(int shown) {
 void vsgtk_send(int enabled) { p_gtk_widget_set_sensitive(send_button, enabled); }
 
 void vsgtk_focus(int which) {
-	void *to = which == VS_DENY ? card_deny : entry;
+	void *to = which == VS_ANSWER ? answers[0] : entry;
 	p_gtk_widget_grab_focus(to);
 	// Deny's ring shows whether the window was last used with the keyboard or
 	// the mouse.
-	if (which == VS_DENY && p_gtk_window_set_focus_visible) p_gtk_window_set_focus_visible(win, 1);
+	if (which == VS_ANSWER && p_gtk_window_set_focus_visible) p_gtk_window_set_focus_visible(win, 1);
 }
 
 // vsgtk_show puts the window up in front: presented, taking the keyboard, or
@@ -851,6 +563,17 @@ void vsgtk_icon(const void *png, int length) {
 		if (pixbuf) p_gtk_window_set_icon(win, pixbuf);
 	}
 	p_g_object_unref(loader);
+}
+
+// vsgtk_confirm asks a yes or no question over the window, and answers 1 for
+// yes. Modal: the window waits for the answer.
+int vsgtk_confirm(const char *text) {
+	// GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT, GTK_MESSAGE_QUESTION,
+	// GTK_BUTTONS_YES_NO
+	void *dialog = p_gtk_message_dialog_new(win, 1 | 2, 2, 4, "%s", text);
+	int said = p_gtk_dialog_run(dialog);
+	p_gtk_widget_destroy(dialog);
+	return said == -8; // GTK_RESPONSE_YES
 }
 
 // vsgtk_beep is the desktop's bell, the chime where there is no sound theme

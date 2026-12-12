@@ -143,7 +143,7 @@ func (e *Emitter) Emit(event any, arguments ...any) *Emitter {
 		}
 	}
 	// Execute onces; preserve any new onces registered during execution
-	// (fix issue with nested Once — same semantics as original).
+	// (fix issue with nested Once - same semantics as original).
 	if entries, ok := e.onces[event]; ok {
 		origLen := len(entries)
 		for _, ent := range entries {
@@ -220,7 +220,7 @@ func Once1[T any](e *Emitter, event any, fn func(T)) *Emitter {
 // Slow path: an unknown function type is wrapped with a pooled-reflect
 // wrapper that avoids heap allocation for 0–3 argument calls.
 func buildEntry(listener any) (listenerEntry, bool) {
-	// Fast path — type-assert well-known signatures.
+	// Fast path - type-assert well-known signatures.
 	switch fn := listener.(type) {
 	case func():
 		return listenerEntry{call: func(_ []any) { fn() }}, true
@@ -246,7 +246,7 @@ func buildEntry(listener any) (listenerEntry, bool) {
 		}}, true
 	}
 
-	// Reflection fallback — verify the value is a Func, then build a wrapper
+	// Reflection fallback - verify the value is a Func, then build a wrapper
 	// that reuses pooled []reflect.Value slices to avoid per-call allocation.
 	rv := reflect.ValueOf(listener)
 	if rv.Kind() != reflect.Func {

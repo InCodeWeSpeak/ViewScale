@@ -864,7 +864,7 @@ static void grdp_sample_nv12_at(const AVFrame *f, int x, int y,
 // It samples Y at a 3×3 grid spread across the frame (at 25%, 50%, 75% of
 // width and height).  Returns 1 if every sampled luma value is <= threshold.
 // A threshold of 4 catches Y=0 warm-up frames while tolerating H.264 rounding
-// (luma=1 is possible).  Real video content — even a mostly-black desktop — is
+// (luma=1 is possible).  Real video content - even a mostly-black desktop - is
 // statistically unlikely to have all 9 spread-out luma samples at or below 4.
 static int grdp_is_warmup_nv12(const AVFrame *f, int threshold) {
     const uint8_t *yp = f->data[0];
@@ -882,7 +882,7 @@ static int grdp_is_warmup_nv12(const AVFrame *f, int threshold) {
 
 // grdp_debug_sample_y_grid fills out[0..8] with the same 3x3 luma samples
 // grdp_is_warmup_nv12 checks (25%/50%/75% of width and height), for
-// diagnostic logging only — it does not affect the warm-up decision itself.
+// diagnostic logging only - it does not affect the warm-up decision itself.
 static void grdp_debug_sample_y_grid(const AVFrame *f, uint8_t *out) {
     const uint8_t *yp = f->data[0];
     int stride = f->linesize[0];
@@ -1397,7 +1397,7 @@ const avcHWNullFrameStallLimit = 25
 // probe is allowed to fire.  VideoToolbox needs roughly 1 s to initialise
 // its pipeline regardless of how fast packets arrive, so at high packet rates
 // (e.g. a burst at session start) the 25-frame count threshold is hit in
-// milliseconds — far too quickly to distinguish a genuine stall from normal
+// milliseconds - far too quickly to distinguish a genuine stall from normal
 // initialisation.  By requiring at least 2 s of elapsed time we avoid
 // false-positive probes while still detecting real stalls well before the
 // 7-second safety valve.
@@ -1419,8 +1419,8 @@ const avcHWMidSessionNullFrameLimit = 90
 // first non-dropped frame, so this streak should only ever be a handful of
 // frames long; a genuine VideoToolbox malfunction can instead keep emitting
 // black/zero content indefinitely, leaving the on-screen video frozen on a
-// black frame while the existing stall detectors — which only watch for the
-// *absence* of frames — stay quiet.  150 frames is ~5 s at 30 fps.
+// black frame while the existing stall detectors - which only watch for the
+// *absence* of frames - stay quiet.  150 frames is ~5 s at 30 fps.
 const avcHWConsecDroppedFrameLimit = 150
 
 // avcHWDroppedFrameStallThreshold is the elapsed-time companion to
@@ -1567,7 +1567,7 @@ type ffmpegDecoder struct {
 	// VideoToolbox sometimes returns a zero-initialised IOSurface for the
 	// first decoded frame after init or a pipeline flush.  The BT.601
 	// limited-range conversion of (Y=0, U=0, V=0) produces BGRA(0,135,0,255)
-	// — a full-screen dark-green frame that manifests as a brief "green
+	// - a full-screen dark-green frame that manifests as a brief "green
 	// curtain" in the UI.  Valid NV12 chroma always centres on 128
 	// (limited-range [16,240], full-range centred on 128), so U=0 and V=0
 	// occurring simultaneously at the centre pixel unambiguously signals an
@@ -1803,7 +1803,7 @@ func newH264DecoderInternal(watchdogCh chan<- struct{}, forceSW bool, kfWaitTime
 			// Main decoder switching from VideoToolbox to FFmpeg after a stall.
 			slog.Debug("H.264: using software decoding (SW fallback)")
 		} else {
-			// Aux decoder (h264dec2) or initial SW-only decoder — always pure SW.
+			// Aux decoder (h264dec2) or initial SW-only decoder - always pure SW.
 			slog.Debug("H.264: using software decoding")
 		}
 		// Limit the decoded picture buffer to 1 reference frame so each frame
@@ -1816,7 +1816,7 @@ func newH264DecoderInternal(watchdogCh chan<- struct{}, forceSW bool, kfWaitTime
 		// Use slice-level threading only.  Frame-level threading (the FFmpeg
 		// default) introduces a one-frame reorder delay that conflicts with
 		// AV_CODEC_FLAG_LOW_DELAY and causes each decoded frame to arrive one
-		// frame late — effectively doubling input latency.  Slice threading
+		// frame late - effectively doubling input latency.  Slice threading
 		// parallelises within a single frame with no added latency, which is
 		// beneficial when the server encodes multiple slices per frame.
 		codecCtx.thread_type = C.FF_THREAD_SLICE
@@ -1842,7 +1842,7 @@ func newH264DecoderInternal(watchdogCh chan<- struct{}, forceSW bool, kfWaitTime
 	// when the server sends no frames after a soft reset (e.g. static screen
 	// or ForceRefresh ignored by the server).  If an IDR arrives first,
 	// Decode() cancels the timer.  Decoders without a watchdog channel
-	// (e.g. h264dec2) are not armed here — they are managed separately.
+	// (e.g. h264dec2) are not armed here - they are managed separately.
 	if watchdogCh != nil {
 		d.kfWaitTimer = time.AfterFunc(kfWaitTimeout, func() {
 			d.timerBrokenReason.Store(int32(rdpgfx.H264BrokenReasonNoIDR))
@@ -1913,7 +1913,7 @@ func (d *ffmpegDecoder) signalWatchdog() {
 	}
 }
 
-// HardResetCount always returns 0 — hard resets have been removed.
+// HardResetCount always returns 0 - hard resets have been removed.
 // The method is kept to satisfy the rdpgfx.H264Decoder interface used by GfxHandler.
 func (d *ffmpegDecoder) HardResetCount() int {
 	return 0
@@ -2059,7 +2059,7 @@ func (d *ffmpegDecoder) Decode(h264Data []byte) (*rdpgfx.H264Frame, error) {
 			d.needsKeyFrame = false
 			d.keyframeWaitCount = 0
 			d.keyframeWaitStart = time.Time{}
-			// IDR received — cancel the background wait timer.
+			// IDR received - cancel the background wait timer.
 			if d.kfWaitTimer != nil {
 				d.kfWaitTimer.Stop()
 				d.kfWaitTimer = nil
@@ -2069,14 +2069,14 @@ func (d *ffmpegDecoder) Decode(h264Data []byte) (*rdpgfx.H264Frame, error) {
 
 	// If we previously proceeded without a keyframe (error-concealment path)
 	// and the server has now sent a proper IDR, the decoder is back to a clean
-	// state — clear the flag so a future send failure is not misattributed to
+	// state - clear the flag so a future send failure is not misattributed to
 	// the (long-past) keyframe wait exhaustion.
 	if d.proceededWithoutKeyframe && scan.HasKeyFrame {
 		d.proceededWithoutKeyframe = false
 	}
 
 	// VideoToolbox sometimes returns a zero-filled IOSurface on the first
-	// frame after any IDR — not only after decoder creation or flush — because
+	// frame after any IDR - not only after decoder creation or flush - because
 	// the hardware pipeline must drain and reset its reference frames before it
 	// can produce the new intra frame.  Re-arm the zero-check whenever we
 	// receive an IDR so that convertFrame discards any spurious green frame that
@@ -2089,7 +2089,7 @@ func (d *ffmpegDecoder) Decode(h264Data []byte) (*rdpgfx.H264Frame, error) {
 	//
 	// hwReady=false: decoder has never produced a frame. If it keeps receiving
 	// packets without ever outputting anything, the VideoToolbox session failed
-	// to initialise — mark broken so the soft-reset/reconnect path fires.
+	// to initialise - mark broken so the soft-reset/reconnect path fires.
 	//
 	// hwReady=true: decoder was working. VideoToolbox legitimately stalls for
 	// several seconds when processing an IDR / scene-change keyframe (it must
@@ -2153,7 +2153,7 @@ func (d *ffmpegDecoder) Decode(h264Data []byte) (*rdpgfx.H264Frame, error) {
 					return nil, nil
 				}
 			}
-			// else: stalledFor >= readyThreshold — fall through to the
+			// else: stalledFor >= readyThreshold - fall through to the
 			// threshold-based block below which also handles the probe.
 		}
 	}
@@ -2186,13 +2186,13 @@ func (d *ffmpegDecoder) Decode(h264Data []byte) (*rdpgfx.H264Frame, error) {
 				//
 				// avcodec_receive_frame is non-blocking and safe to call
 				// without a preceding send_packet.  If a frame emerges VT was
-				// just slow but is still healthy — reset the stall clock and
+				// just slow but is still healthy - reset the stall clock and
 				// let the current packet be sent normally below.
 				if C.avcodec_receive_frame(d.codecCtx, d.frame) >= 0 {
 					C.av_frame_unref(d.frame)
 					d.lastSuccessTime = time.Now()
 					d.stallProbeStart = time.Time{}
-					// Stall resolved — cancel the background probe timer.
+					// Stall resolved - cancel the background probe timer.
 					if d.stallTimer != nil {
 						d.stallTimer.Stop()
 						d.stallTimer = nil
@@ -2232,7 +2232,7 @@ func (d *ffmpegDecoder) Decode(h264Data []byte) (*rdpgfx.H264Frame, error) {
 			slog.Debug("H.264: HW decoder recovered from stall",
 				"probedFor", time.Since(d.stallProbeStart).Round(time.Millisecond))
 			d.stallProbeStart = time.Time{}
-			// Cancel the background probe timer — VT recovered on its own.
+			// Cancel the background probe timer - VT recovered on its own.
 			if d.stallTimer != nil {
 				d.stallTimer.Stop()
 				d.stallTimer = nil
@@ -2243,7 +2243,7 @@ func (d *ffmpegDecoder) Decode(h264Data []byte) (*rdpgfx.H264Frame, error) {
 	// Pass the Go slice's backing array directly to avcodec_send_packet
 	// instead of allocating + copying via C.CBytes for every packet.
 	// FFmpeg copies the buffer internally for non-refcounted packets, so the
-	// memory only needs to remain valid for the duration of the C call —
+	// memory only needs to remain valid for the duration of the C call -
 	// runtime.KeepAlive guarantees this.
 	d.packet.data = (*C.uint8_t)(unsafe.Pointer(&h264Data[0]))
 	d.packet.size = C.int(len(h264Data))
@@ -2290,7 +2290,7 @@ func (d *ffmpegDecoder) Decode(h264Data []byte) (*rdpgfx.H264Frame, error) {
 			if !d.hwReady && prev {
 				// We gave up waiting for an IDR and tried a P-frame anyway, and
 				// VideoToolbox rejected it.  There is no further recovery possible
-				// for this decoder context — mark broken so the soft-reset /
+				// for this decoder context - mark broken so the soft-reset /
 				// reconnect chain can proceed.
 				slog.Warn("H.264: HW decoder rejected packet after keyframe wait exhaustion, marking broken",
 					"err", int(ret))
@@ -2303,7 +2303,7 @@ func (d *ffmpegDecoder) Decode(h264Data []byte) (*rdpgfx.H264Frame, error) {
 			d.swNeedsZeroCheck = true
 			if prev {
 				// SW decoder: error-concealment attempt (proceededWithoutKeyframe)
-				// failed — avcodec_send_packet rejected the P-frame.  Without
+				// failed - avcodec_send_packet rejected the P-frame.  Without
 				// marking broken the decoder would loop: wait 900 frames → try →
 				// fail → reset → wait 900 frames → ...  Mark broken so the
 				// soft-reset / reconnect chain can escalate instead.
@@ -2347,7 +2347,7 @@ func (d *ffmpegDecoder) Decode(h264Data []byte) (*rdpgfx.H264Frame, error) {
 		d.lastSuccessTime = time.Now()
 		d.hwConsecNullFrames = 0
 		if d.useHW {
-			// A dropped frame (warm-up/zero-fill/low-chroma junk — see
+			// A dropped frame (warm-up/zero-fill/low-chroma junk - see
 			// convertFrame) still counts as "gotFrame" above, which keeps
 			// resetting the null-frame/lastSuccessTime stall detectors.  If
 			// VideoToolbox never produces anything but junk, those detectors
@@ -2435,7 +2435,7 @@ func (d *ffmpegDecoder) Decode(h264Data []byte) (*rdpgfx.H264Frame, error) {
 			//
 			// IDR-flush suppression: when VideoToolbox just received a new IDR
 			// (hwNeedsZeroCheck=true), null frames are part of its normal pipeline
-			// flush — it must drain its internal reference frames before outputting
+			// flush - it must drain its internal reference frames before outputting
 			// the new intra picture.  Triggering a stall probe on these IDR-induced
 			// null frames causes premature SW fallback and an unnecessary reconnect:
 			// observed logs show VT recovering naturally within ~1-2 s of the IDR,
@@ -2466,7 +2466,7 @@ func (d *ffmpegDecoder) Decode(h264Data []byte) (*rdpgfx.H264Frame, error) {
 			// Safety valve: if the pre-flight probe window is NOT active and
 			// the decoder has been silent past the threshold, VideoToolbox is
 			// genuinely stuck.  In probe mode the pre-flight block (above) is
-			// responsible for declaring the decoder broken — the safety valve
+			// responsible for declaring the decoder broken - the safety valve
 			// must not interfere with the probe window countdown.
 			if d.stallProbeStart.IsZero() && stalledFor >= avcHWReadyFreezeThreshold {
 				slog.Warn("H.264: HW decoder stall timeout (safety valve), marking broken",
@@ -2747,7 +2747,7 @@ func (d *ffmpegDecoder) convertFrame(regionHint []C.uint16_t, nRegions C.int) (*
 		// Drop corrupted/uninitialised frames from the SW decoder.
 		//
 		// Zero-UV check (permanent): U=0 and V=0 simultaneously never occurs in
-		// real BT.601/BT.709 content — valid chroma always centres on 128.  This
+		// real BT.601/BT.709 content - valid chroma always centres on 128.  This
 		// pattern indicates a reference-frame mismatch (stale-IDR priming with
 		// live P-frames that reference a different state) or an uninitialised
 		// buffer.  BT.601 conversion of (Y=0, U=0, V=0) → BGRA(0,135,0,255)
@@ -2782,7 +2782,7 @@ func (d *ffmpegDecoder) convertFrame(regionHint []C.uint16_t, nRegions C.int) (*
 			// The centre-pixel check above can miss corruption that leaves the
 			// centre valid while the rest of the frame collapses to near-zero
 			// chroma.  Sample a 3x3 grid and drop if most samples are abnormally
-			// low — this catches the green-monochrome frames produced by stale
+			// low - this catches the green-monochrome frames produced by stale
 			// IDR priming in the SW fallback decoder.
 			if C.grdp_is_low_chroma_yuv420p(srcFrame, lowChromaThreshold, 6) != 0 {
 				slog.Debug("H.264: dropping low-chroma YUV420P frame in BGRA path (green-monochrome corruption)")
@@ -2859,7 +2859,7 @@ func (d *ffmpegDecoder) convertFrame(regionHint []C.uint16_t, nRegions C.int) (*
 				// and callers skip the keyframe-request / decoder-broken path.
 				return &rdpgfx.H264Frame{Dropped: true, Width: int(w), Height: int(h)}, transferNs, nil
 			}
-			// Valid frame seen — IOSurface is properly populated.
+			// Valid frame seen - IOSurface is properly populated.
 			d.hwNeedsZeroCheck = false
 		}
 		// Permanent low-chroma guard for the BGRA NV12 path.  The single-pixel

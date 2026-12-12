@@ -94,7 +94,7 @@ $said = Get-Content -Raw $out -ErrorAction SilentlyContinue
 Remove-Item $exe, $out -ErrorAction SilentlyContinue
 if ($p.ExitCode -ne 0) { throw "install answered $($p.ExitCode): $said" }`, psQuote(server+"/api/daemon/downloads/vsmachine-windows-amd64.exe"), code, server))
 	} else {
-		_, err = x.v.ssh(fmt.Sprintf(`curl -fsSLk '%s/api/daemon/join.sh?code=%s' | VSMACHINE_CONSOLE=no sh`, server, code))
+		_, err = x.v.ssh(fmt.Sprintf(`curl -fsSLk '%s/join.sh?code=%s' | VSMACHINE_CONSOLE=no sh`, server, code))
 	}
 	if err != nil {
 		return "", fmt.Errorf("the join script: %v", err)

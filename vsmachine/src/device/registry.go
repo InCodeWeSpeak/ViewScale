@@ -4,10 +4,6 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/chat"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"sync"
-	"time"
-
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/audit"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/service"
 )
 
 // ---- the channels on this Device ----
@@ -28,10 +24,6 @@ type registry struct {
 	// sessions is how many times the channels have gone from none to some:
 	// the number of the session now, which the gate keeps its Allows for.
 	sessions uint64
-	// What ends a temporary session nobody is connected to, and which wait it
-	// is, so one stopped since does nothing when it runs out.
-	alone     *time.Timer
-	aloneTurn uint64
 }
 
 // How many channels a Device holds at once, of every kind together.
@@ -50,8 +42,6 @@ func (d *Daemon) AddChannel(c *Channel) bool {
 	}
 	r.open[c.ChannelID] = c
 	session := r.sessions
-	// Somebody is connected, so a temporary session no longer waits to end.
-	d.notAlone()
 	r.mu.Unlock()
 	d.gate.Opened(session)
 	// Let in by the person at the computer: later channels of its audience
@@ -129,17 +119,13 @@ func (d *Daemon) waiting(c *Channel) (done func()) {
 // and the client is told why. One still waiting to be let in stops waiting.
 // The last channel closing ends the session: everything the person at the
 // computer allowed for it is forgotten, for people and agents, and the next
-// channel is asked about again where the Policy says to ask. A temporary
-// session starts waiting to end itself then.
+// channel is asked about again where the Policy says to ask.
 func (d *Daemon) CloseChannel(id string, why error) {
 	r := &d.reg
 	r.mu.Lock()
 	c, ok := r.open[id]
 	delete(r.open, id)
 	none, session := len(r.open) == 0, r.sessions
-	if none {
-		d.aloneSince()
-	}
 	waiting := r.pending[id]
 	r.mu.Unlock()
 	// The last channel closing ends the session, and what was allowed for it.
@@ -184,63 +170,4 @@ func (d *Daemon) enforceCaps() {
 	for _, c := range d.channels() {
 		d.screen.Enforce(c.seat)
 	}
-}
-
-// ---- a temporary session alone ----
-
-// A temporary session waits wire.AloneEnds with nobody connected before it
-// ends itself: from when it joins, and again from whenever its last channel
-// closes, so a viewer who never comes and one who left and did not come back
-// end it the same way. A channel opening, a person's or an agent's, stops the
-// wait. An install waits for good.
-
-// aloneSince starts the wait again, with the registry's lock held. Nothing
-// waits on an install, nor on a daemon that is not serving.
-func (d *Daemon) aloneSince() {
-	d.notAlone()
-	if d.life == nil || d.installed && !d.elevatedSession.Load() {
-		return
-	}
-	turn := d.reg.aloneTurn
-	d.reg.alone = time.AfterFunc(wire.AloneEnds, func() { d.aloneTooLong(turn) })
-}
-
-// notAlone stops the wait, with the registry's lock held: somebody connected.
-func (d *Daemon) notAlone() {
-	r := &d.reg
-	r.aloneTurn++
-	if r.alone != nil {
-		r.alone.Stop()
-		r.alone = nil
-	}
-}
-
-// aloneTooLong is the wait run out. A wait stopped since, or one somebody is
-// still waiting to be let in on, does not end the session. Ending it is
-// closing its window: the app server is told, and deletes it. The window says why.
-func (d *Daemon) aloneTooLong(turn uint64) {
-	r := &d.reg
-	r.mu.Lock()
-	if turn != r.aloneTurn || len(r.open) > 0 {
-		r.mu.Unlock()
-		return
-	}
-	if len(r.pending) > 0 {
-		d.aloneSince()
-		r.mu.Unlock()
-		return
-	}
-	r.alone = nil
-	r.mu.Unlock()
-	audit.System("Session ended.")
-	d.chatLog.Note(wire.ChatMessage{Text: "Session ended."})
-	if d.elevatedSession.Load() {
-		// Its window is drawn by a copy in the session it was elevated from,
-		// which reads the line before the service it asks goes.
-		time.Sleep(2 * time.Second)
-		d.endElevatedSession()
-		return
-	}
-	d.endedAlone.Store(true)
-	d.life.End(service.Stopped)
 }

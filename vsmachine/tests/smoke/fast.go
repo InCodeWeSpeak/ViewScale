@@ -104,7 +104,7 @@ func pageChecks(t *table) {
 		escaped, q := url.PathEscape(marker), url.QueryEscape(marker)
 		for _, p := range []string{
 			"/login?next=" + q + "&email=" + q, "/connect/" + escaped, "/guests/mch_smokenone00/inv_smokenone00/" + escaped,
-			"/join?code=" + q, "/api/daemon/join.sh?code=" + q, "/api/daemon/join.ps1?code=" + q,
+			"/join?code=" + q, "/join.sh?code=" + q, "/join.ps1?code=" + q,
 			"/" + escaped, "/api/" + escaped, "/api/guests/" + escaped, "/api/devices?sort=" + q,
 			"/api/mcp/oauth/authorize?client_id=" + q + "&redirect_uri=" + q + "&state=" + q,
 			"/api/sign-in/" + escaped, "/.well-known/" + escaped + "/api/mcp",
@@ -186,7 +186,7 @@ func downloadChecks(t *table, scr *scratch) {
 		if a.status != 200 || a.body["live"] != false {
 			return fmt.Errorf("the join check of 000-000 answered %d: %.100s", a.status, a.raw)
 		}
-		for _, p := range []string{"/api/daemon/join.sh?code=000-000", "/api/daemon/join.ps1?code=000-000"} {
+		for _, p := range []string{"/join.sh?code=000-000", "/join.ps1?code=000-000"} {
 			if a, err := get(p); err != nil || a.status != 200 {
 				return fmt.Errorf("%s answered %d %v", p, a.status, err)
 			}
@@ -530,7 +530,7 @@ func apiChecks(t *table, acc *account) {
 		if a, err := get("/api/daemon/join-codes?code=" + code); err != nil || a.body["live"] != true {
 			return fmt.Errorf("the join check of a live code answered %d %.100s %v", a.status, a.raw, err)
 		}
-		if a, err := get("/api/daemon/join.sh?code=" + code); err != nil || a.status != 200 || !bytes.Contains(a.raw, []byte(code)) {
+		if a, err := get("/join.sh?code=" + code); err != nil || a.status != 200 || !bytes.Contains(a.raw, []byte(code)) {
 			return fmt.Errorf("join.sh for a live code answered %d %v", a.status, err)
 		}
 		if _, err := acc.person.want(204, "DELETE", "/api/join-codes/"+code, nil); err != nil {

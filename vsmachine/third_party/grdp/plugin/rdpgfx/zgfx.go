@@ -78,7 +78,7 @@ var zgfxTokenTable = []zgfxToken{
 // zgfxTokenLut maps the next 9 bits (MSB-first) of the input stream to the
 // matching Huffman token entry.  Built once at init().  Replaces the per-bit
 // linear scan over zgfxTokenTable that used to dominate ZGFX hot path
-// profiles — typical RDPGFX traffic decodes thousands of tokens per frame.
+// profiles - typical RDPGFX traffic decodes thousands of tokens per frame.
 type tokenLutEntry struct {
 	prefixLen uint8 // 0 means "no token (truncated input)"
 	valueBits uint8
@@ -257,7 +257,7 @@ func (br *bitReader) getBits(n uint8) uint32 {
 	return result
 }
 
-// historyWrite copies data into the ring history buffer.  Hot path — called
+// historyWrite copies data into the ring history buffer.  Hot path - called
 // for every literal, match expansion, and unencoded raw block.  Uses bulk
 // copy() instead of byte-by-byte modulo arithmetic.
 func (z *zgfxContext) historyWrite(data []byte) {
@@ -444,7 +444,7 @@ func (z *zgfxContext) Decompress(data []byte, buf []byte) []byte {
 // true on success; false if the remaining input is too short or malformed.
 //
 // Unlike the old implementation, this version no longer uses a per-bit
-// linear search through the 38-entry token table — the dominant ZGFX cost
+// linear search through the 38-entry token table - the dominant ZGFX cost
 // during real RDPGFX traffic.
 func (z *zgfxContext) decodeToken(br *bitReader) (zgfxToken, bool) {
 	val, avail := br.peek9()

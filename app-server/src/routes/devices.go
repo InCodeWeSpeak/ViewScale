@@ -338,7 +338,8 @@ func (m *Devices) delete(w http.ResponseWriter, r *http.Request) error {
 // true it is the installer's own, in no Segment, counted toward their
 // Personal Devices Max; else it goes into the Segment the body names, or else
 // stays in the session's own, nobody's. Either way it is on the Policy the
-// body names, or else the session's own. This is the one place whose a
+// body names, or else the session's own, and under the name the body gives,
+// or else its own. This is the one place whose a
 // Device is gets said, and it is never changed after. Who may put it there,
 // and on that Policy, is asked as moving one and setting its Policy are.
 // Answered once the computer has: 204 once it is installed, or what it
@@ -420,6 +421,11 @@ func (m *Devices) install(w http.ResponseWriter, r *http.Request) error {
 	}
 	if to.PolicyID == "" {
 		return common.Required("policy_id")
+	}
+	// A name given here replaces the one the computer joined with, as a
+	// rename would; none keeps it.
+	if to.Name, err = b.OptText("name", 120); err != nil {
+		return err
 	}
 	id, _ := row.String("id")
 	// Linux has nobody to ask for root: a session not running as root is

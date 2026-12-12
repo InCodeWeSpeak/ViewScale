@@ -598,7 +598,10 @@ function toast(text){
   t.querySelector('.x').onclick=go;
   t.onmouseenter=()=>clearTimeout(timer);
   t.onmouseleave=wait;
+  // In the top layer, so an open dialog never covers it.
+  t.popover='manual';
   document.body.append(t);
+  t.showPopover?.();
   wait();
 }
 const fail=e=>toast(e&&e.message||String(e));

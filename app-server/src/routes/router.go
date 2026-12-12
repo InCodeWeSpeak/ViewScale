@@ -413,9 +413,9 @@ func (s *Server) routes() {
 	s.agent.Register(s.Handle)
 	(&Invites{DB: s.db, Hub: s.hub}).Register(s.Handle)
 	(&Guests{DB: s.db, Hub: s.hub, Limits: s.limits, Connect: gate}).Register(s.Handle)
-	// The daemon's builds, its manifest and its join scripts are files, served
-	// as the web app's are. Matched here rather than as a route of their own,
-	// which /api/daemon/{device}/connect would overlap.
+	// The daemon's builds and its manifest are files, served as the web app's
+	// are. Matched here rather than as a route of their own, which
+	// /api/daemon/{device}/connect would overlap.
 	s.Handle("/api", func(http.ResponseWriter, *http.Request) error { return noRoute })
 	s.Handle("/api/", func(w http.ResponseWriter, r *http.Request) error {
 		if strings.HasPrefix(r.URL.Path, "/api/daemon/downloads/") {

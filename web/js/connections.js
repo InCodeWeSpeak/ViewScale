@@ -28,7 +28,7 @@ F.sessions=id=>{
   if(TAB===1)sessionAudit(s.id);
   // Who it is and what they came in with: a person's browser, or the kind of
   // agent.
-  const title=`${esc(s.who.name)} — ${s.kind==='api_key'?esc(kindOf(s)+': '+s.name):s.kind==='agent'?esc(kindOf(s)):browserOf(s.agent)}`;
+  const title=`${esc(s.who.name)} - ${s.kind==='api_key'?esc(kindOf(s)+': '+s.name):s.kind==='agent'?esc(kindOf(s)):browserOf(s.agent)}`;
   const body=[
     panel(
       fact('Status',(s.revoked?b('Revoked','bad'):s.expires<NOW()?b('Expired'):b('Active','ok'))+' '+youAre(s)),
@@ -36,8 +36,8 @@ F.sessions=id=>{
       fact('Kind',b(esc(kindOf(s).toUpperCase()))),
       fact('Sign-In',esc(wayName(s.via))),
       fact('Seen From',`<span class="mono">${esc(s.ip)}</span>`),
-      fact('Browser',s.agent?browserOf(s.agent):'<span class="m">—</span>'),
-      fact('User Agent',s.agent?`<span class="mono">${esc(s.agent)}</span>`:'<span class="m">—</span>'),
+      fact('Browser',s.agent?browserOf(s.agent):'<span class="m">-</span>'),
+      fact('User Agent',s.agent?`<span class="mono">${esc(s.agent)}</span>`:'<span class="m">-</span>'),
       fact('Started',stamp(s.created)),
       fact('Last Used',stamp(s.used))),
     lazyView(SESSION_AUDIT[s.id],trail=>trail.rows.length

@@ -10,7 +10,7 @@ import (
 
 // registerClass registers a window class for proc. A dressed class has the
 // ordinary window background and the arrow cursor, and one with icons carries
-// the ViewScale icon; the tray's hidden window is neither.
+// the ViewScale icon.
 func registerClass(name string, proc func(hwnd uintptr, message uint32, wparam, lparam uintptr) uintptr, dressed, icons bool) {
 	cls := wndClassEx{
 		size:      uint32(unsafe.Sizeof(wndClassEx{})),

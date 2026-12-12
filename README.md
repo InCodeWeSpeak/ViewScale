@@ -93,10 +93,10 @@ Then allow only the features used from outside:
 
 | Feature | Make Public |
 | --- | --- |
-| Device daemon | `/api/daemon*` |
+| Device daemon | `/api/daemon*`, `/join.sh`, `/join.ps1` |
 | MCP clients | `/api/mcp*`, `/.well-known/*` |
 | Guest invites | `/guests/*`, `/js/*`, `/css/*`, `/api/guests/*` |
-| Join page | `/join`, `/js/*`, `/css/*`, `/api/daemon*` |
+| Join page | `/join*`, `/js/*`, `/css/*`, `/api/daemon*` |
 
 ## License
 

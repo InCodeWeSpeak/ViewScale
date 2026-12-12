@@ -19,8 +19,8 @@ import (
 )
 
 // The session being drawn is always reached the same way -- a SYSTEM helper in
-// the console session, following whichever desktop has the input -- and a
-// tray in every other session somebody is signed in to: the console's own
+// the console session, following whichever desktop has the input -- and a chat
+// copy in every other session somebody is signed in to: the console's own
 // helper draws that one.
 const (
 	drawNone = iota
@@ -29,7 +29,7 @@ const (
 )
 
 // copies is the helper the service launches into the session being drawn,
-// since it lives in a session no person is in, its connection, and the trays.
+// since it lives in a session no person is in, its connection, and the chat copies.
 type copies struct {
 	mu       sync.Mutex
 	listener *pipeListener
@@ -39,8 +39,8 @@ type copies struct {
 	conn     *Conn
 	// sound is that the helper offers the session's sound.
 	sound bool
-	// The trays, by session.
-	trays map[uint32]windows.Handle
+	// The chat copies, by session.
+	chats map[uint32]windows.Handle
 	// chat is the daemon each window's chat reaches.
 	chat Chat
 	// How many times running the helper could not open the screen.
@@ -60,7 +60,7 @@ func (s *Supervisor) Desktop(r role.Role) desktop.Desktop {
 	return desktop.Local{}
 }
 
-// Start listens for the copies, starts the helper, then a tray in every other
+// Start listens for the copies, starts the helper, then a chat copy in every other
 // session somebody is signed in to, each window's chat answered by chat. A
 // service run by hand draws nothing in anybody's session.
 func (s *Supervisor) Start(chat Chat) {
@@ -70,7 +70,7 @@ func (s *Supervisor) Start(chat Chat) {
 	s.StartSeat(chat)
 }
 
-// StartSeat starts the helper and the trays whoever started this.
+// StartSeat starts the helper and the chat copies whoever started this.
 func (s *Supervisor) StartSeat(chat Chat) {
 	listener, err := listenPipe()
 	if err != nil {
@@ -78,7 +78,7 @@ func (s *Supervisor) StartSeat(chat Chat) {
 		return
 	}
 	s.mu.Lock()
-	s.listener, s.chat, s.trays = listener, chat, map[uint32]windows.Handle{}
+	s.listener, s.chat, s.chats = listener, chat, map[uint32]windows.Handle{}
 	s.mu.Unlock()
 	go s.accept(listener)
 	go func() {
@@ -91,7 +91,7 @@ func (s *Supervisor) StartSeat(chat Chat) {
 // Changed is a session signed in, out, locked or switched to.
 func (s *Supervisor) Changed() {
 	s.follow()
-	s.followTrays()
+	s.followChats()
 }
 
 func (s *Supervisor) accept(listener *pipeListener) {
@@ -106,7 +106,7 @@ func (s *Supervisor) accept(listener *pipeListener) {
 
 // greet takes a copy's connection from session: the screen, the keys and the
 // sound only from the session being drawn, where the helper is, and the
-// window from it or from a tray in any other.
+// window from it or from a chat copy in any other.
 func (s *Supervisor) greet(conn net.Conn, session uint32) {
 	reader, offered, ok := greet(conn)
 	if !ok {
@@ -199,7 +199,7 @@ func (s *Supervisor) Pin(id uint32, at int64) {
 }
 
 // Unpin is an elevated session installed for good: from now on it is the
-// console's, with a tray in every other session, like any install.
+// console's, with a chat copy in every other session, like any install.
 func (s *Supervisor) Unpin() {
 	s.pinned.Store(0)
 	s.Changed()
@@ -314,17 +314,17 @@ func (s *Supervisor) soundConn() *Conn {
 // Chatting is a Linux concern: a Windows window always shows what is said.
 func (s *Supervisor) Chatting() bool { return false }
 
-// Stop ends the helper and the trays: they hold a connection to this process,
-// and outlive it otherwise -- a tray was left in an RDP session, dialling a
+// Stop ends the helper and the chat copies: they hold a connection to this process,
+// and outlive it otherwise -- a chat copy was left in an RDP session, dialling a
 // service that no longer existed.
 func (s *Supervisor) Stop() {
 	s.end()
 	s.drop()
 	s.mu.Lock()
-	trays := s.trays
-	s.trays = map[uint32]windows.Handle{}
+	chats := s.chats
+	s.chats = map[uint32]windows.Handle{}
 	s.mu.Unlock()
-	for _, process := range trays {
+	for _, process := range chats {
 		windows.TerminateProcess(process, 0)
 		windows.CloseHandle(process)
 	}
@@ -353,15 +353,15 @@ func whoIsIn(session uint32) (string, bool) {
 	return account, true
 }
 
-// ---- a tray in every session somebody is signed in to ---- The console
+// ---- a chat copy in every session somebody is signed in to ---- The console
 // helper draws one, and for a long time that was the only one there was: the
 // service follows the physical console and nothing else, because what an
 // Operator watches is the device's own screen rather than whichever session
 // happens to be active.
 
-// followTrays starts a tray in every session somebody is signed in to that
+// followChats starts a chat copy in every session somebody is signed in to that
 // has none. An elevated session is the one session's, not everybody's.
-func (s *Supervisor) followTrays() {
+func (s *Supervisor) followChats() {
 	if host.ElevatedInstall.Load() {
 		return
 	}
@@ -384,28 +384,28 @@ func (s *Supervisor) followTrays() {
 			continue
 		}
 		s.mu.Lock()
-		_, already := s.trays[session]
+		_, already := s.chats[session]
 		s.mu.Unlock()
 		if already {
 			continue
 		}
-		process, err := launchAsSystemIn(session, `winsta0\default`, `"`+self+`" tray --link `+link)
+		process, err := launchAsSystemIn(session, `winsta0\default`, `"`+self+`" chat --link `+link)
 		if err != nil {
 			continue
 		}
 		s.mu.Lock()
-		s.trays[session] = process
+		s.chats[session] = process
 		s.mu.Unlock()
-		go s.watchTray(session, process)
+		go s.watchChat(session, process)
 	}
 }
 
-// watchTray lets go of a tray that ended with its session.
-func (s *Supervisor) watchTray(session uint32, process windows.Handle) {
+// watchChat lets go of a chat copy that ended with its session.
+func (s *Supervisor) watchChat(session uint32, process windows.Handle) {
 	windows.WaitForSingleObject(process, windows.INFINITE)
 	s.mu.Lock()
-	if s.trays[session] == process {
-		delete(s.trays, session)
+	if s.chats[session] == process {
+		delete(s.chats, session)
 	}
 	s.mu.Unlock()
 	windows.CloseHandle(process)

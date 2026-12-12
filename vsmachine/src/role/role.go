@@ -24,9 +24,9 @@ const (
 	// the console's session on Windows, the seat's user on Linux. It draws the
 	// window and, where the service cannot, captures and drives the screen.
 	Helper
-	// Tray is a Windows tray in a session other than the one being drawn,
-	// holding the window's links and nothing else.
-	Tray
+	// Chat is a copy in a Windows session other than the one being drawn,
+	// drawing the window there and nothing else.
+	Chat
 )
 
 // Role is the process's kind, and the one fact about its account that is
@@ -51,8 +51,8 @@ func (r Role) Service() bool { return r.Kind == Service }
 func (r Role) Outside() bool { return r.Kind == Service || (r.Kind == Session && r.System) }
 
 // Child is a copy the service started, drawing for it in a session: the helper
-// or a tray.
-func (r Role) Child() bool { return r.Kind == Helper || r.Kind == Tray }
+// or a chat copy.
+func (r Role) Child() bool { return r.Kind == Helper || r.Kind == Chat }
 
 // String names the kind, for a log line.
 func (k Kind) String() string {
@@ -63,8 +63,8 @@ func (k Kind) String() string {
 		return "service"
 	case Helper:
 		return "helper"
-	case Tray:
-		return "tray"
+	case Chat:
+		return "chat"
 	}
 	return "command"
 }

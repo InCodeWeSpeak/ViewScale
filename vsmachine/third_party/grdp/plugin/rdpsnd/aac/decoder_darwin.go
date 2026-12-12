@@ -18,7 +18,7 @@ typedef struct {
 	int            consumed;
 } grdp_aac_input_t;
 
-// AudioConverter input callback — called by AudioToolbox to pull one AAC
+// AudioConverter input callback - called by AudioToolbox to pull one AAC
 // packet per invocation.  Returns noErr on the first call, then -1 (no data)
 // on subsequent calls to signal end-of-input for the current decode round.
 static OSStatus grdp_aac_input_proc(
@@ -169,7 +169,7 @@ func newDecoder(format rdpsnd.AudioFormat) (Decoder, error) {
 		"rate", format.SamplesPerSec,
 		"channels", format.Channels,
 		"ascLen", len(format.ExtraData))
-	// 4096 samples × channels × 2 bytes/sample — large enough for AAC-HE at 2 ch.
+	// 4096 samples × channels × 2 bytes/sample - large enough for AAC-HE at 2 ch.
 	outBufSize := 4096 * int(format.Channels) * 2
 	return &darwinDecoder{conv: conv, channels: int(format.Channels), outBuf: make([]byte, outBufSize)}, nil
 }

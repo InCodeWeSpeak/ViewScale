@@ -1,6 +1,6 @@
 // Joincodes: is /api/join-codes: the codes a computer joins with.
 //
-// Joinscript: is /api/daemon/join.ps1 and /api/daemon/join.sh, the install scripts, with a
+// Joinscript: is /join.ps1 and /join.sh, the install scripts, with a
 // join code written in when the query string carries one, so the line a
 // person pastes is the line they can read; and /api/daemon/join-codes?code=,
 // whether a code is live, for the join page. Both are a joining computer's, so
@@ -206,10 +206,10 @@ type Joinscript struct {
 // The scripts come in the downloads folder and are served only from here,
 // written in, never as the files they are.
 func (j *Joinscript) Register(handle common.Handle) {
-	j.Site.Move("/api/daemon/downloads/join.ps1", "/api/daemon/join.ps1")
-	j.Site.Move("/api/daemon/downloads/join.sh", "/api/daemon/join.sh")
-	handle("/api/daemon/join.ps1", j.script)
-	handle("/api/daemon/join.sh", j.script)
+	j.Site.Move("/api/daemon/downloads/join.ps1", "/join.ps1")
+	j.Site.Move("/api/daemon/downloads/join.sh", "/join.sh")
+	handle("/join.ps1", j.script)
+	handle("/join.sh", j.script)
 	handle("/api/daemon/join-codes", j.check)
 }
 
@@ -225,13 +225,13 @@ type script struct {
 }
 
 var scripts = map[string]script{
-	"/api/daemon/join.ps1": {
+	"/join.ps1": {
 		reads:     "else { $args[0] }",
 		written:   func(code string) string { return "else { '" + code + "' }" },
 		appServer: "else { 'https://app.view-scale.com' }",
 		at:        func(url string) string { return "else { '" + url + "' }" },
 	},
-	"/api/daemon/join.sh": {
+	"/join.sh": {
 		reads:     "${VSMACHINE_CODE:-${1:-}}",
 		written:   func(code string) string { return "${VSMACHINE_CODE:-${1:-" + code + "}}" },
 		appServer: "${VSMACHINE_APP_SERVER:-https://app.view-scale.com}",

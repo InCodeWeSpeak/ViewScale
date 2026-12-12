@@ -14,7 +14,7 @@ import (
 
 // ---- the Device's log ----
 //
-// audit.log beside config.json, which the tray's Local audit log opens: chat,
+// audit.log beside config.json: chat,
 // commands and their answers, files, the screen and the sound being taken up,
 // who joined and left, and the Device's own starts, updates and
 // errors. A line is the local time, who, and what happened, separated by tabs;
@@ -44,7 +44,7 @@ type Log struct {
 }
 
 // device is the log every copy of this Device writes to: the daemon, and
-// the session helper and the tray, which have no daemon of their own to reach.
+// the session helper and the chat copies, which have no daemon of their own to reach.
 // Each process sets it once as it starts (Use); it is read from everywhere.
 var device atomic.Pointer[Log]
 

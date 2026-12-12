@@ -441,10 +441,10 @@ function rail(n,pol){
     ${item('chat','chat',CHAT_UNREAD)}
     ${pol.files!=='off'?item('files','folder'):greyed('files','folder')}
     ${item('tools','keys')}
-    ${elevateShown(n)?item('elevate','shield',0,true):''}
     ${SCREENS.length>1?item('screens','screen',0,true):''}
     ${pipShown()?pipButton('railbtn extra'):''}
     <span class="railgap"></span>
+    ${elevateShown(n)?item('elevate','shield',0,true):''}
     ${installable(n)?installButton('railbtn extra'):''}
     ${endable(n)?endButton('railbtn extra'):''}
     ${more}
@@ -539,7 +539,7 @@ const installButton=cls=>`<button type="button" class="${cls}" onclick="installA
 // asked. Personal or not is said here and never changed after.
 let INSTALL=null;
 async function installAsk(){
-  INSTALL={segment:'',policy:'',personalOn:false,segments:null,policies:null,busy:false};
+  INSTALL={name:DEVICE.name||'',segment:'',policy:'',personalOn:false,segments:null,policies:null,busy:false};
   render();
   try{
     // The Segments this member is let into, as moving a Device asks; the
@@ -561,6 +561,8 @@ function installSet(key,value){
   INSTALL[key]=value;
   render();
 }
+// Typed into as it is, with no render, so the field keeps its caret.
+function installName(value){if(INSTALL)INSTALL.name=value}
 function installClose(){INSTALL=null;render()}
 // Done, the dialog closes: the page itself says the Device is installed. A
 // failure is the Error dialog, over this one.
@@ -570,7 +572,7 @@ async function installGo(){
   a.busy=true;render();
   try{
     await api(`/devices/${encodeURIComponent(DEVICE_ID)}/install`,{method:'POST',
-      body:a.personalOn?{personal:true,policy_id:a.policy||undefined}:{segment_id:a.segment,policy_id:a.policy||undefined}});
+      body:{...(a.personalOn?{personal:true}:{segment_id:a.segment}),policy_id:a.policy||undefined,name:a.name.trim()||undefined}});
     INSTALL=null;
     reread();
   }catch(e){fail(e)}
@@ -586,6 +588,7 @@ function installModal(a){
     <form onsubmit="event.preventDefault();installGo()">
     <div class="mhead"><h2>Install</h2>${closeX('installClose()')}</div>
     <div class="mbody">${!ready?'<div class="wait">Loading…</div>':''}
+      ${ready?field('Name',`<input id="installName" maxlength="120" value="${esc(a.name)}" oninput="installName(this.value)" ${a.busy?'disabled':''}>`):''}
       ${ready&&a.personal?`<label class="check"><input type="checkbox" id="installPersonal" ${a.personalOn?'checked':''} ${a.busy?'disabled':''}
           onchange="installSet('personalOn',this.checked)"><span>Personal</span></label>`:''}
       ${ready&&!a.personalOn?field('Segment',`<select id="installSegment" onchange="installSet('segment',this.value)" ${a.busy?'disabled':''}>${
@@ -655,7 +658,7 @@ function metricsPong(m,sent,q){
   render();
 }
 function metricsBody(){
-  const m=METRICS||{},v=x=>x||'<span class="m">—</span>',c=SCREEN_CANVAS;
+  const m=METRICS||{},v=x=>x||'<span class="m">-</span>',c=SCREEN_CANVAS;
   return `<div class="rows">${fact('Route',v(linkOpen()&&routeAt(LINK)))}${fact('Route Method',v(linkOpen()&&routeOf(LINK)))}${fact('Latency',v(m.network))}
     ${fact('Device Load',v(m.device))}${fact('Responsiveness',v(m.rtt))}${fact('Throughput',v(m.kbs))}${fact('Picture Size',v(SCREEN_SEEN&&c&&c.width+' × '+c.height))}${fact('Frame Rate',v(SCREEN_ON&&SCREEN_FPS))}</div>`;
 }
@@ -671,17 +674,17 @@ function detailsBody(n,pol){
     ${fact('Port',esc(String(n.port)))}
     ${onPage(n.protocol)?fact('Path',esc(n.connection.path||'/')):''}
     ${GUEST?'':fact('Policy',esc(pol.name))}
-    ${GUEST?'':fact('Group',grp?esc(grp.name):'<span class="m">—</span>')}
+    ${GUEST?'':fact('Group',grp?esc(grp.name):'<span class="m">-</span>')}
   </div>`;
   return `<div class="rows">
     ${fact('Status',esc(statusSince(n)))}
     ${fact('OS',osi(n))}
-    ${fact('Hostname',esc(n.host||'—'))}
-    ${fact('Local IPs',n.localIps.length?esc(n.localIps.join(', ')):'<span class="m">—</span>')}
+    ${fact('Hostname',esc(n.host||'-'))}
+    ${fact('Local IPs',n.localIps.length?esc(n.localIps.join(', ')):'<span class="m">-</span>')}
     ${fact('Account',acct(n))}
     ${fact('Mode',mode(n))}
     ${GUEST?'':fact('Policy',esc(pol.name))}
-    ${GUEST?'':fact('Group',grp?esc(grp.name):'<span class="m">—</span>')}
+    ${GUEST?'':fact('Group',grp?esc(grp.name):'<span class="m">-</span>')}
     ${GUEST?'':fact('ViewScale Machine',esc(n.ver))}
   </div>
   ${!mayDelete()?'':`<div class="row">${btn(deletes(n),'d','removeHere()')}</div>`}`;
@@ -756,7 +759,7 @@ function page(n){
   return `<div class="acc">
     <header class="acctop">
       ${GUEST?'':`<a class="btn icon ghost" href="${consoleAt('devices')}" onclick="backToList(event)" aria-label="Back to Devices" title="Back to Devices">${I.prev}</a>`}
-      <div class="accname"><i class="dot ${online?'ok':''}"></i><b>${esc(n.name)}</b>${faces()}</div>
+      <div class="accname"><b>${esc(n.name)}</b>${faces()}</div>
       ${onPage(n.protocol)&&online&&!wall?urlBar(n):''}
       ${!wall&&modes.length>1?`<div class="seg accmodes" role="group" aria-label="View">${modes.map(([m,,label])=>
         `<button type="button" class="${modeOf(n)===m?'on':''}" aria-pressed="${modeOf(n)===m}" onclick="setMode('${m}')">${label}</button>`).join('')}</div>`:''}
@@ -958,7 +961,9 @@ let FILES_NOTE='',FILES_LIST=[],
     // Files dropped on the panel waiting their turn, each with the folder it
     // was dropped on; what a drop has to say, kept while the rest go; and
     // whether files are being dragged over the panel now.
-    FILES_QUEUE=[],FILES_LINES=[],FILES_DRAG=false;
+    FILES_QUEUE=[],FILES_LINES=[],FILES_DRAG=false,
+    // A folder coming down: its files, the one on its way, and what has come.
+    FILES_FOLDER=null;
 
 const FILE_CHUNK=64*1024;
 // Whether the folder may be reached, as the Device said when the channel
@@ -1005,7 +1010,7 @@ function filesSaid(method,q){
   const moving=FILES_MOVING;
   // Whatever answers the ask held for approval ends the wait for it.
   const waited=FILES_WAITING;
-  if(['files.list','files.failed','files.put','files.delete','files.zipping','files.get'].includes(method))FILES_WAITING=false;
+  if(['files.list','files.failed','files.put','files.delete','files.get'].includes(method))FILES_WAITING=false;
   switch(method){
     case 'files.list':
       // A big folder comes in pages: each one after the first is added to
@@ -1018,14 +1023,10 @@ function filesSaid(method,q){
       // plain navigation clears whatever line was there.
       if(FILES_KEEP_NOTE)FILES_KEEP_NOTE=false;else{FILES_NOTE='';FILES_LINES=[]}
       break;
-    case 'files.zipping':
-      // A folder: nothing moves until it is zipped, which can take a while.
-      FILES_MOVING={way:'zip',name:q.name};
-      break;
     case 'files.get':
       // The Device has agreed to send, and sends only as far as it is asked.
       FILES_MOVING={way:'down',name:q.name,size:Number(q.size)||0,got:0,asked:0,
-        digest:String(q.digest),parts:[],folder:!!moving&&moving.way==='zip',skipped:Number(q.skipped)||0};
+        digest:String(q.digest),parts:[],folder:!!FILES_FOLDER};
       filesMore();
       break;
     case 'files.sent':
@@ -1059,7 +1060,7 @@ function filesSaid(method,q){
       // The transfer, when it names the file on its way; a folder or a delete
       // when not, which leaves a transfer going.
       const mine=moving&&String(q.name||'')===String(moving.name);
-      if(mine)FILES_MOVING=null;
+      if(mine){FILES_MOVING=null;FILES_FOLDER=null}
       FILES_BUSY=false;
       filesNotDone(mine&&moving.dropped?moving.name:'',String(q.reason||''));
       return;
@@ -1102,14 +1103,15 @@ async function filesSave(moving){
     const sum=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer());
     const hex=[...new Uint8Array(sum)].map(b=>b.toString(16).padStart(2,'0')).join('');
     if(hex!==moving.digest.toLowerCase()){
-      FILES_NOTE='File checksum mismatch.';
+      FILES_NOTE='File checksum mismatch.';FILES_FOLDER=null;
       render();filesNext();return;
     }
   }
+  if(moving.folder&&FILES_FOLDER){filesFolderGot(new Uint8Array(await blob.arrayBuffer()));return}
   // The path came back as it was asked for; a saved file wants only the name.
   const saveAs=FILES_SAVE_AS||String(moving.name).split(/[\\/]/).pop()||'download';
   saveBlob(blob,saveAs);
-  FILES_NOTE='Saved: '+saveAs+'.'+(moving.skipped?' '+moving.skipped+' skipped.':'');
+  FILES_NOTE='Saved: '+saveAs+'.';
   render();filesNext();
 }
 
@@ -1130,13 +1132,121 @@ function filesGet(path,saveAs){
 }
 let FILES_SAVE_AS='';
 
-// A folder stops while it is zipped and while its zip moves. The Device's
-// answer is what ends it here.
+// A folder comes down as a zip made here: its files are listed, fetched one by
+// one as any file is, and stored in the zip under the folder's name. At most
+// FOLDER_MAX files and folders, since all of it is held in the page's memory
+// until the zip is saved.
+const FOLDER_MAX=10;
+async function filesGetFolder(path){
+  if(!filesMay()||FILES_MOVING||FILES_FOLDER)return;
+  const name=String(path).replace(/[\\/]+$/,'').split(/[\\/]/).pop()||'folder';
+  const moving=FILES_MOVING={way:'list',name:path};
+  FILES_NOTE='';render();
+  const want=[],folders=[{path,rel:name}];
+  let count=0;
+  try{
+    while(folders.length){
+      const folder=folders.shift();
+      let from=0;
+      do{
+        const q=await linkCall('files.list',{path:folder.path,from});
+        if(FILES_MOVING!==moving)return;
+        for(const f of q.files||[]){
+          if(++count>FOLDER_MAX)throw new Error('Folder exceeds '+FOLDER_MAX+' files and folders.');
+          const item={path:filesJoin(folder.path,f.name),rel:folder.rel+'/'+f.name};
+          (f.dir?folders:want).push(item);
+        }
+        from=q.next||0;
+      }while(from);
+    }
+  }catch(e){
+    if(FILES_MOVING===moving){FILES_MOVING=null;FILES_NOTE=e.message;render()}
+    return;
+  }
+  FILES_MOVING=null;
+  if(!want.length){FILES_NOTE='Folder is empty.';render();return}
+  FILES_FOLDER={name,want,got:[]};
+  filesFolderNext();
+}
+
+// The folder's next file, or the zip once every one has come.
+function filesFolderNext(){
+  const folder=FILES_FOLDER;
+  if(!folder)return;
+  const next=folder.want[folder.got.length];
+  if(next){filesAsk('files.get',{name:next.path});render();return}
+  FILES_FOLDER=null;
+  saveBlob(zipStored(folder.got),folder.name+'.zip');
+  FILES_NOTE='Saved: '+folder.name+'.zip.';
+  render();filesNext();
+}
+
+function filesFolderGot(bytes){
+  const folder=FILES_FOLDER;
+  folder.got.push({name:folder.want[folder.got.length].rel,bytes});
+  filesFolderNext();
+}
+
+// A name in a folder, joined the way the folder's own path is written.
+const filesJoin=(at,name)=>at
+  ? at.replace(/[\\/]+$/,'')+(at.includes('/')&&!at.includes('\\')?'/':'\\')+name
+  : name;
+
+// A zip of files stored as they are, uncompressed, so it needs no library.
+// Names are UTF-8 (flag 0x800). Ten files under 2 GB each stay inside the
+// 4 GB a plain zip can describe.
+const CRC_TABLE=(()=>{
+  const t=new Uint32Array(256);
+  for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}
+  return t;
+})();
+function crc32(bytes){
+  let c=~0;
+  for(let i=0;i<bytes.length;i++)c=CRC_TABLE[(c^bytes[i])&255]^(c>>>8);
+  return ~c>>>0;
+}
+function zipStored(files){
+  const now=new Date(),enc=new TextEncoder();
+  const time=(now.getHours()<<11)|(now.getMinutes()<<5)|(now.getSeconds()>>1);
+  const date=((now.getFullYear()-1980)<<9)|((now.getMonth()+1)<<5)|now.getDate();
+  const local=[],central=[];
+  let at=0;
+  for(const f of files){
+    const name=enc.encode(f.name),crc=crc32(f.bytes),size=f.bytes.length;
+    const h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x800,true);
+    h.setUint16(10,time,true);h.setUint16(12,date,true);h.setUint32(14,crc,true);
+    h.setUint32(18,size,true);h.setUint32(22,size,true);h.setUint16(26,name.length,true);
+    local.push(h,name,f.bytes);
+    const c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x800,true);
+    c.setUint16(12,time,true);c.setUint16(14,date,true);c.setUint32(16,crc,true);
+    c.setUint32(20,size,true);c.setUint32(24,size,true);c.setUint16(28,name.length,true);c.setUint32(42,at,true);
+    central.push(c,name);
+    at+=30+name.length+size;
+  }
+  const size=central.reduce((n,p)=>n+p.byteLength,0);
+  const e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);
+  e.setUint32(12,size,true);e.setUint32(16,at,true);
+  return new Blob([...local,...central,e],{type:'application/zip'});
+}
+
+// A folder stops while it is zipped and while its zip moves: the Device's
+// answer is what ends it here. An upload stops here at once, with the files
+// dropped after it: nothing more is sent, and the Device removes what landed.
 function filesCancel(){
   const moving=FILES_MOVING;
   if(!moving||moving.stopping)return;
   moving.stopping=true;
+  FILES_FOLDER=null;
+  // A folder still being listed has nothing on its way to stop.
+  if(moving.way==='list'){FILES_MOVING=null;FILES_NOTE='Cancelled.';render();return}
   if(linkOpen())linkSay('files.cancel',{});
+  if(moving.way==='up'){
+    FILES_MOVING=null;FILES_QUEUE=[];
+    FILES_NOTE='Cancelled.';
+  }
   render();
 }
 
@@ -1275,9 +1385,7 @@ const fileSize=n=>sizeOf(n);
 function filesBody(n){
   if(!linkOpen())return `<p class="hint ${LINK_STATE==='offline'?'warn':''}">${esc(linkWord())}</p>`;
   const may=filesMay();
-  const joined=name=>FILES_AT
-    ? FILES_AT.replace(/[\\/]+$/,'')+(FILES_AT.includes('/')&&!FILES_AT.includes('\\')?'/':'\\')+name
-    : name;
+  const joined=name=>filesJoin(FILES_AT,name);
   const moving=FILES_MOVING;
   // Up goes to a real parent, or on Windows from a drive root back to the drive
   // list. A Unix device has one root, so / has nothing above it.
@@ -1285,7 +1393,7 @@ function filesBody(n){
       aria-label="Up to the folder above">${I.up}<span class="filename">..</span></button></div>`:'';
   const rows=FILES_LIST.map(f=>{
     const path=joined(f.name);
-    const get=!may?'':f.dir?call('filesGet',String(path)):call('filesGet',String(path),String(f.name));
+    const get=!may?'':f.dir?call('filesGetFolder',String(path)):call('filesGet',String(path),String(f.name));
     const open=f.dir?call('filesGo',String(path)):get;
     return `<div class="filerow">
       <button type="button" class="fileopen" ${open?`onclick="${open}"`:'disabled'}
@@ -1304,13 +1412,13 @@ function filesBody(n){
     <div class="filelist">${up}${FILES_WAITING?`<div class="wait">Waiting for approval…</div>`
       :FILES_BUSY?`<div class="wait"></div>`
       :rows||`<div class="fileempty m">Empty</div>`}</div>
-    ${!moving?'':moving.way==='zip'?`<div class="field"><label><span class="spin"></span> Zipping…</label>
+    ${!moving?'':moving.way==='list'?`<div class="field"><label><span class="spin"></span> Listing…</label>
       <span class="hint">${esc(moving.name)}</span></div>`
-      :`<div class="field"><label>${moving.way==='down'?'Receiving':'Sending'} ${esc(moving.name)}</label>
+      :`<div class="field"><label>${moving.way==='down'?'Receiving':'Sending'} ${esc(moving.name)}${moving.folder&&FILES_FOLDER?` (${FILES_FOLDER.got.length+1} of ${FILES_FOLDER.want.length})`:''}</label>
       <div class="tilebar"><span data-fill="${moving.size?Math.round((moving.got/moving.size)*100):0}"></span></div>
       <span class="hint">${fileSize(moving.got)} of ${fileSize(moving.size)}</span></div>`}
-    ${moving&&(moving.way==='zip'||moving.folder)&&!moving.stopping?btn('Cancel','filesend','filesCancel()'):''}
-    ${FILES_NOTE?`<p class="hint ${(FILES_NOTE.startsWith('Saved')||FILES_NOTE.startsWith('Sent'))&&!FILES_NOTE.endsWith(' skipped.')?'':'warn'}">${esc(FILES_NOTE)}</p>`:''}
+    ${moving&&(moving.way==='list'||moving.folder||moving.way==='up')&&!moving.stopping?btn('Cancel','filesend','filesCancel()'):''}
+    ${FILES_NOTE?`<p class="hint ${FILES_NOTE.startsWith('Saved')||FILES_NOTE.startsWith('Sent')?'':'warn'}">${esc(FILES_NOTE)}</p>`:''}
     ${FILES_LINES.map(line=>`<p class="hint warn">${esc(line)}</p>`).join('')}`;
 }
 
@@ -1714,7 +1822,6 @@ function toolsPanel(n,pol){
       ${btn('Type It','p','sendTyped()')}
       ${btn('Copy From It','','copyFromScreen()')}
     </div>
-    <div id="toolssaid" class="hint"></div>
 `;
 }
 
@@ -1773,19 +1880,12 @@ function elevateDevice(){
 }
 function elevated(){ELEVATED=true;render()}
 
-function toolsSaid(text,colour){
-  const el=document.getElementById('toolssaid');
-  if(!el)return;
-  el.textContent=text;
-  el.style.color=colour||'';
-}
-
 // Every one of these needs the screen on: input goes to what is being watched.
 function toolsReady(){
   if(screensReady()&&CONTROL)return true;
-  toolsSaid(SCREEN_ON
-    ?'the keyboard is not being sent — press Ctrl+Alt+Esc on the screen to take it back'
-    :'watch the screen first: keys and text go to what is being watched','var(--warn)');
+  toast(SCREEN_ON
+    ?'the keyboard is not being sent - press Ctrl+Alt+Esc on the screen to take it back'
+    :'watch the screen first: keys and text go to what is being watched');
   return false;
 }
 
@@ -1794,7 +1894,6 @@ function sendHotkey(key){
   // Sent, not done: what the Device makes of it comes back on the channel, and
   // lands here as soon as it does.
   sendInput([{type:'key',key}]);
-  toolsSaid(key);
 }
 
 function sendTyped(){
@@ -1803,7 +1902,6 @@ function sendTyped(){
   if(!toolsReady())return;
   typeOut(text);
   box.value='';
-  toolsSaid(`Typed: ${text.length} character${text.length===1?'':'s'}.`);
 }
 
 // Ctrl+V on the screen.
@@ -1825,7 +1923,6 @@ async function tookClipboard(text){
   if(!text)return;
   try{
     await navigator.clipboard.writeText(text);
-    toolsSaid(`Copied: ${text.length} character${text.length===1?'':'s'}.`);
     return;
   }catch(e){}
   // Refused: the text is put where it can be copied by hand, in the Tools
@@ -1833,7 +1930,7 @@ async function tookClipboard(text){
   if(CONNECT_OVERLAY!=='tools')connectPanel('tools');
   const box=document.getElementById('toolstext');
   if(box)box.value=text;
-  toolsSaid('Browser denied clipboard read.','var(--warn)');
+  toast('Browser denied clipboard read.');
 }
 
 // A paste puts the text on the Device's own clipboard and presses Ctrl+V there
@@ -1852,7 +1949,6 @@ function pasteLanded(){
   PASTING=false;
   sendInput([{type:'key_up',key:'shift'},{type:'key_up',key:'alt'},
              {type:'key_down',key:'ctrl'},{type:'key',key:'v'},{type:'key_up',key:'ctrl'}]);
-  toolsSaid('Pasted.');
 }
 
 // Split rather than sent whole: one enormous event is one enormous burst of
@@ -2041,7 +2137,7 @@ function linkDown(){
   LINK=null;LINK_STATE='';
   linkClose(link);
   screenOff(false);
-  if(FILES_MOVING||FILES_DROPPED){FILES_MOVING=null;FILES_NOTE='Disconnected.'}
+  if(FILES_MOVING||FILES_DROPPED){FILES_MOVING=null;FILES_FOLDER=null;FILES_NOTE='Disconnected.'}
   FILES_QUEUE=[];
   clearTimeout(FILES_DROPPED);FILES_DROPPED=null;
   FILES_BUSY=false;
@@ -2308,7 +2404,7 @@ async function linkDirect(link,again){
 // A direct path lost after it carried the channel. Chat carries on; a file on
 // its way has a hole in it now, so it stops here and says so, as the Device's
 // end does, and the files dropped behind it stay here. A folder still being
-// zipped has sent nothing to lose. A Device that stops closes its direct paths
+// listed has sent nothing to lose. A Device that stops closes its direct paths
 // a moment before the app server says the channel went, so the words wait that
 // moment: the channel going within it is the channel dropping, and linkDown says
 // "Disconnected." instead.
@@ -2316,8 +2412,8 @@ function channelDropped(){
   // The pictures lost with it answered asks the page still counts on its way,
   // and left holes in the canvas: the screen is asked for again, whole.
   if(SCREEN_ON&&linkOpen())screenAgain();
-  if(!FILES_MOVING||FILES_MOVING.way==='zip')return;
-  FILES_MOVING=null;FILES_BUSY=false;FILES_QUEUE=[];
+  if(!FILES_MOVING||FILES_MOVING.way==='list')return;
+  FILES_MOVING=null;FILES_FOLDER=null;FILES_BUSY=false;FILES_QUEUE=[];
   clearTimeout(FILES_DROPPED);
   FILES_DROPPED=setTimeout(()=>{
     FILES_DROPPED=null;
@@ -2542,12 +2638,12 @@ function rdpMount(){
   if(slot)slot.append(rdpBuild());
   rdpPaint();
 }
-// The form's button: Connecting… while a sign-in is on its way. A failure is
-// a toast, and the form stays as it was typed.
+// The form shows only while it waits on the person: while a sign-in is on
+// its way the screen's own Connecting… is all there is. A failure is a toast,
+// and the form comes back as it was typed.
 function rdpPaint(){
   if(!RDP.host)return;
-  const go=RDP.host.querySelector('#rdpGo');
-  go.disabled=!RDP.ask;go.textContent=RDP.ask?'Connect':'Connecting…';
+  RDP.host.querySelector('.jumpform').hidden=!RDP.ask;
 }
 function rdpConnect(){
   RDP.ask=false;RDP.go=true;
@@ -2857,17 +2953,16 @@ function screenSaid(method,q){
       return;
     }
     case 'channel.status':
-      if(q.note)toolsSaid(q.note,'var(--warn)');
+      if(q.note)toast(q.note);
       return;
     case 'clipboard':
       if(q.written)return pasteLanded();
       // The lock screen takes no paste, so the Device typed it instead.
-      if(q.typed){PASTING=false;return toolsSaid('Typed.');}
+      if(q.typed){PASTING=false;return}
       if(q.reason)PASTING=false;
-      // A clipboard that came back empty or refused belongs beside the
-      // clipboard buttons, not across the screen: nothing about it stops the
-      // session.
-      if(q.reason)toolsSaid(q.reason,'var(--warn)');
+      // A clipboard that came back empty or refused is a toast: nothing about
+      // it stops the session.
+      if(q.reason)toast(q.reason);
       else if(q.text)tookClipboard(q.text);
       return;
     case 'channel.input.refused':
@@ -3448,7 +3543,7 @@ function modsLent(){
 
 // A browser says "Escape", " ", "ArrowUp", "Control"; a Device is asked for
 // "escape", "space", "up", "ctrl".
-// Modifier keys, which are not forwarded on their own — a chord's modifiers are
+// Modifier keys, which are not forwarded on their own - a chord's modifiers are
 // taken from the flags on the key event itself.
 const MOD_KEYS=new Set(['Shift','Control','Alt','Meta','OS','AltGraph','CapsLock']);
 const KEY_NAMES={' ':'space',Escape:'escape',Enter:'enter',Tab:'tab',
@@ -3519,8 +3614,11 @@ window.addEventListener('resize',paintCursor);
 // and the Device closes a channel its client has said nothing on for ten
 // minutes. Said only while the page is in view or its sound is on: a page left hidden
 // and silent goes quiet, and the Device closes its channel as Idle -- and with
-// the last channel, what the session was allowed.
-setInterval(()=>{if(linkOpen()&&(inView()||SOUND_ON))linkSay('channel.heartbeat',{})},60000);
+// the last channel, what the session was allowed. It goes through the app server
+// even when the direct path is up, so the socket there is never idle long
+// enough for a proxy in front of the app server to close it.
+setInterval(()=>{if(linkOpen()&&(inView()||SOUND_ON))linkPut(false,FRAME_MESSAGE,
+  enc.encode(JSON.stringify({jsonrpc:'2.0',method:'channel.heartbeat',params:{}})),true)},60000);
 window.addEventListener('orientationchange',paintCursor);
 
 start();

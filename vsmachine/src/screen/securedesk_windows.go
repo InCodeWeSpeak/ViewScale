@@ -22,7 +22,7 @@ var (
 const uoiName = 2
 
 // AttachInputDesktop points the calling thread at whichever desktop is now
-// receiving input — the normal desktop, the lock screen, the sign-in screen —
+// receiving input - the normal desktop, the lock screen, the sign-in screen -
 // and lets go of the one it held.
 func AttachInputDesktop(previous windows.Handle) windows.Handle {
 	h, _, _ := platform.OpenInputDesktop.Call(0, 0, platform.DesktopAllAccess)

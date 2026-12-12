@@ -222,7 +222,7 @@ const LOADERS={
     // A guest's has no member behind it.
     sessions=r.sessions.map(s=>({id:s.id,user:s.user_id,kind:s.kind,name:s.name||'',client:s.client_id||'',
       who:s.user?{...s.user,name:personName(s.user)||s.user.email}:{name:s.kind==='guest'?'Guest':s.user_id,email:'',role:''},
-      ip:s.ip||'—',agent:s.user_agent||'',via:s.via||'',created:s.created_at,used:s.last_used_at||s.created_at,
+      ip:s.ip||'-',agent:s.user_agent||'',via:s.via||'',created:s.created_at,used:s.last_used_at||s.created_at,
       expires:s.expires_at,revoked:s.revoked_at}));
   }},
   members:{url:()=>`/members?`+qs({...narrowing('members'),
@@ -261,7 +261,7 @@ const LOADERS={
     // read one kind of session and not two.
     TOTALS.mine=r.total||0;
     MY_SESSIONS=r.sessions.map(s=>({id:s.id,
-      kind:s.kind,name:s.name||'',client:s.client_id||'',ip:s.ip||'—',agent:s.user_agent||'',via:s.via||'',used:s.last_used_at||s.created_at,
+      kind:s.kind,name:s.name||'',client:s.client_id||'',ip:s.ip||'-',agent:s.user_agent||'',via:s.via||'',used:s.last_used_at||s.created_at,
       expires:s.expires_at,revoked:s.revoked_at}));
   }},
 };
@@ -294,7 +294,7 @@ const someTable=(key,draw)=>lazyView(SOME_DEVICES[key],got=>draw(got.rows),{
 // The ways in, as the Sign-in tab and a Connection name them.
 const WAYS_IN=[['password','Password'],['sso','Single Sign-On'],['iap','Identity-Aware Proxy']];
 // A guest's Connection came in by its link, which no sign-in offers.
-const wayName=v=>v==='link'?'Guest Link':(WAYS_IN.find(w=>w[0]===v)||['',v||'—'])[1];
+const wayName=v=>v==='link'?'Guest Link':(WAYS_IN.find(w=>w[0]===v)||['',v||'-'])[1];
 
 // Only what the screen draws.
 const NEEDS={
@@ -469,7 +469,7 @@ const ME=()=>ME_USER?ME_USER.id:'';
 // Which Session this browser is on. readMe answers it once; the Connections
 // lists compare against it rather than carrying a flag on every row.
 const MY_SESSION=()=>ME_USER?ME_USER.session_id||'':'';
-const friendly=t=>t?stamp(t):'—';
+const friendly=t=>t?stamp(t):'-';
 // The list holds one page; a Device opened on its own is kept beside it.
 const N=id=>devices.find(n=>n.id===id)||DEVICE_ONE[id]||undefined;
 const U=id=>users[id]||{name:'System',email:''};
@@ -920,7 +920,7 @@ function closeProfile(){
 
 // What signed in, out of the user agent it sent.
 function browserOf(agent){
-  if(!agent)return '<span class="m">—</span>';
+  if(!agent)return '<span class="m">-</span>';
   const named=[['Edg/','Edge'],['OPR/','Opera'],['Firefox/','Firefox'],
     ['Chrome/','Chrome'],['Safari/','Safari']].find(([mark])=>agent.includes(mark));
   const on=[['Windows NT','Windows'],['Mac OS X','macOS'],['Android','Android'],
@@ -942,7 +942,7 @@ function closeAudit(){AUDIT_SHOWN=null;render()}
 function auditRow(a,withDevice){
   AUDIT_ROWS[a.id]=a;
   // One column per thing.
-  const none='<span class="m">—</span>';
+  const none='<span class="m">-</span>';
   return `<tr class="link" onclick="${call('openAudit',String(a.id))}">
     <td>${friendly(a.ts)}</td>
     <td><span class="mono">${esc(a.method)}</span></td>
@@ -962,7 +962,7 @@ const pretty=raw=>{
 // the list shows the few worth scanning, and this is where the rest of them
 // are.
 function auditModal(a){
-  const none='<span class="m">—</span>';
+  const none='<span class="m">-</span>';
   // The same shape as every other record's dialog: one panel of facts, and the
   // body under it where it has room.
   return modal({title:esc(a.method+' '+a.path),close:'closeAudit()',save:null,

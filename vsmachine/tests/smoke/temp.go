@@ -146,7 +146,7 @@ func (t *temp) startWindows(code string) error {
 	// downloads the program into their own folder and starts it.
 	t.dir = `C:\Users\` + t.account + `\AppData\Local\ViewScale`
 	out, err := x.v.inSession(t.account, fmt.Sprintf(`$env:VSMACHINE_CODE = %s; $env:VSMACHINE_APP_SERVER = %s
-curl.exe -fsSLk %s | Out-String | Invoke-Expression`, psQuote(code), psQuote(server), psQuote(server+"/api/daemon/join.ps1")), 90*time.Second)
+curl.exe -fsSLk %s | Out-String | Invoke-Expression`, psQuote(code), psQuote(server), psQuote(server+"/join.ps1")), 90*time.Second)
 	if err != nil {
 		return fmt.Errorf("join.ps1: %v: %s", err, tail(out, 200))
 	}

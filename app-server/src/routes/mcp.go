@@ -1123,12 +1123,12 @@ var toolOrder = []*tool{
 	},
 	{
 		name:  "devices_install_create",
-		desc:  "POST /api/devices/:id/install: a session installed, on segment_id and policy_id, each left out keeping the session's own, or personal true in place of segment_id.",
-		args:  []arg{deviceArg, s("segment_id", "segment_id."), s("policy_id", "policy_id; below Admin, one you are given."), b("personal", "true: your own Device, in no Segment.")},
+		desc:  "POST /api/devices/:id/install: a session installed, on segment_id, policy_id and name, each left out keeping the session's own, or personal true in place of segment_id.",
+		args:  []arg{deviceArg, s("segment_id", "segment_id."), s("policy_id", "policy_id; below Admin, one you are given."), s("name", "name."), b("personal", "true: your own Device, in no Segment.")},
 		scope: "settings:manage",
 		run: func(t *turn, a Args, m *common.Row) (any, error) {
 			id, _ := m.String("id")
-			return t.via(http.MethodPost, "/devices/"+seg(id)+"/install", mcpOnly(a, []string{"segment_id", "policy_id", "personal"}))
+			return t.via(http.MethodPost, "/devices/"+seg(id)+"/install", mcpOnly(a, []string{"segment_id", "policy_id", "name", "personal"}))
 		},
 	},
 	listOf("groups_list", "/groups", "GET /api/groups.", "", s("id", "One Group.")),

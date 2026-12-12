@@ -5,21 +5,20 @@ package window
 import (
 	"context"
 	"fmt"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
-	"html"
 	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/helper"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/host"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
 // ---- the window ---- The window chat_windows.go draws on Windows, drawn here
-// with GTK 3 to the same design: who is connected across the top, a question
-// as a card under it, the conversation, the allowed-for-the-session bar, and the box
-// to type in with Send. GTK is loaded when the window is first made, not
+// with GTK 3 to the same design: the state in the title, who is connected on a
+// button at the top right, a question in a frame, the conversation, the
+// allowed-for-the-session row, and the message box with Send. GTK is loaded when the window is first made, not
 // linked (gtk_linux.c), so a computer without it, or a session with no
 // display, has no window, and the terminal, zenity and a desktop notification
 // stand in for it as they did before there was one. Consent is the terminal's,
@@ -32,17 +31,14 @@ import (
 
 // What happens in the window, by the numbers gtk_linux.c knows it by.
 const (
-	gtkSend    = 1
-	gtkDeny    = 2
-	gtkAllow   = 3
-	gtkSession = 4
-	gtkPeople  = 5
-	gtkStop    = 6
-	gtkSay     = 7
-	gtkClosed  = 100
-	gtkIdle    = 101
-	gtkTick    = 102
-	gtkTheme   = 103
+	gtkSend       = 1
+	gtkAnswer     = 2 // and the two after it, one for each answer offered
+	gtkPeopleMenu = 5
+	gtkStop       = 6
+	gtkSay        = 7
+	gtkClosed     = 100
+	gtkIdle       = 101
+	gtkTick       = 102
 )
 
 // How the window comes forward at the next look: in front without the
@@ -67,13 +63,11 @@ type chatWindow struct {
 	front  atomic.Int32
 	urgent atomic.Bool
 	beep   atomic.Bool
-	// Only the window's thread touches the rest: the question the card shows,
-	// what was last drawn, and what is open over the window.
+	// Only the window's thread touches the rest: the question shown, and what
+	// was last drawn.
 	ask     *BarAsk
 	seen    int
-	drawn   string
 	cardFor string
-	popUp   bool
 }
 
 var TheChatWindow = &chatWindow{}
@@ -88,7 +82,7 @@ func (w *chatWindow) Open(session bool) bool {
 			made <- false
 			return
 		}
-		gtkBuild("ViewScale", windowStyle())
+		gtkBuild("ViewScale", windowStyle(), messageHint, allowedBarLine, stopAllowing)
 		gtkIcon(markPNG())
 		go dockEntry()
 		w.up.Store(true)
@@ -158,25 +152,21 @@ func (w *chatWindow) event(what int) {
 	case gtkTick:
 		theBar.Expire()
 		w.countdown()
-	case gtkTheme:
-		w.cardFor, w.drawn = "", ""
-		w.draw()
 	case gtkSend:
 		w.send()
-	case gtkDeny:
-		theBar.Answer(w.ask, wire.ChoiceDeny)
-	case gtkAllow, gtkSession:
-		// The card's second and third buttons give the answers the question
-		// shown offers there.
+	case gtkAnswer, gtkAnswer + 1, gtkAnswer + 2:
 		if w.ask != nil {
-			if said := CardAnswer(w.ask.q, map[int]int{gtkAllow: 1, gtkSession: 2}[what]); said != wire.ChoiceNone {
+			if said := CardAnswer(w.ask.q, what-gtkAnswer); said != wire.ChoiceNone {
 				theBar.Answer(w.ask, said)
 			}
 		}
-	case gtkPeople:
-		w.popUp = !w.popUp
-		w.drawn = ""
-		w.draw()
+	case gtkPeopleMenu:
+		_, people, _, _ := w.chat.now()
+		names := make([]string, len(people))
+		for i, p := range people {
+			names[i] = presentName(p)
+		}
+		gtkMenu(names)
 	case gtkStop:
 		go func() {
 			if reply, ok := chatAsk(helper.AskChatStopAllowing, struct{}{}); ok {
@@ -192,24 +182,11 @@ func (w *chatWindow) event(what int) {
 func (w *chatWindow) draw() {
 	w.posted.Store(false)
 	lines, people, allowed, version := w.chat.now()
-	gtkTitle("ViewScale")
-	w.drawStrip(people)
+	gtkTitle(windowTitle(!w.session || theUI.connected.Load()))
+	gtkPeople(peopleLabel(people), len(people) > 0)
 	if version != w.seen {
 		w.seen = version
-		gtkListClear()
-		for _, l := range lines {
-			switch l.kind {
-			case lineTheirs:
-				gtkListLine(gtkTheirs, l.who, l.agent, l.text, clock(l.at))
-			case lineMine:
-				gtkListLine(gtkMine, "", false, l.text, clock(l.at))
-			case lineDay:
-				gtkListLine(gtkDay, "", false, l.text, "")
-			default:
-				gtkListLine(gtkSystem, "", false, l.text+"  "+clock(l.at), "")
-			}
-		}
-		gtkListDone(len(lines) == 0)
+		gtkChat(conversationText(lines, "\n"))
 	}
 	gtkAllowed(allowed)
 	gtkSendable(len(people) > 0)
@@ -227,107 +204,14 @@ func (w *chatWindow) draw() {
 	}
 }
 
-// drawStrip is who is connected: faces, the line beside them, Show or Hide
-// past one, a temporary session's badge, and the list of everybody when it is
-// open.
-func (w *chatWindow) drawStrip(people []wire.PresentOn) {
-	connecting := w.session && !theUI.connected.Load()
-	key := fmt.Sprint(people, connecting, w.popUp, w.session)
-	if key == w.drawn {
-		return
-	}
-	w.drawn = key
-	gtkFacesClear()
-	var name, under, more, badge string
-	connected := false
-	switch {
-	case connecting:
-		gtkFace(facesStrip, 0, 0, 32, false, "—", "ghost")
-		name = "Connecting…"
-	case len(people) == 0:
-		gtkFace(facesStrip, 0, 0, 32, false, "—", "ghost")
-		name, under = stripName(people), html.EscapeString(nobodyLine(w.session))
-	default:
-		placeFaces(facesStrip, people)
-		name, under, connected = stripName(people), connectedMarkup, true
-	}
-	if len(people) > 1 {
-		more = "Show"
-		if w.popUp {
-			more = "Hide"
-		}
-	} else {
-		w.popUp = false
-	}
-	if w.session {
-		badge = temporaryBadge
-	}
-	gtkStrip(name, under, connected, more, badge)
-
-	gtkPeopleClear()
-	if w.popUp {
-		for i, person := range people {
-			gtkPeopleRow(presentName(person), connectedMarkup)
-			switch {
-			case person.Person && person.Agent:
-				gtkFace(facesList, 0, 3, 28, false, agentFace, "agent")
-				gtkFace(facesList, 13, 0, 34, true, initials(person.Name), faceClass(i))
-			case person.Agent:
-				gtkFace(facesList, 0, 1, 32, false, agentFace, "agent")
-			default:
-				gtkFace(facesList, 0, 1, 32, false, initials(person.Name), faceClass(i))
-			}
-		}
-	}
-	gtkPeopleShown(w.popUp)
-}
-
-// connectedMarkup is "Connected." with its dot.
-var connectedMarkup = `<span size="smaller">●</span> ` + connectedLine
-
-// placeFaces draws everybody's faces in the strip: one alone at 32, several
-// stacked at 34 with a ring between them, at most four. A person with their
-// agent is one entry, the agent's face tucked behind theirs on the left,
-// closer than the stack.
-func placeFaces(target int, people []wire.PresentOn) {
-	if len(people) == 1 && !(people[0].Person && people[0].Agent) {
-		letters, class := initials(people[0].Name), faceClass(0)
-		if !people[0].Person {
-			letters, class = agentFace, "agent"
-		}
-		gtkFace(target, 0, 1, 32, false, letters, class)
-		return
-	}
-	x := 0
-	for i, person := range people {
-		if i == 4 {
-			break
-		}
-		end := x + 34
-		switch {
-		case person.Person && person.Agent:
-			gtkFace(target, x, 3, 28, false, agentFace, "agent")
-			gtkFace(target, x+13, 0, 34, true, initials(person.Name), faceClass(i))
-			end = x + 47
-		case person.Agent:
-			gtkFace(target, x, 0, 34, true, agentFace, "agent")
-		default:
-			gtkFace(target, x, 0, 34, true, initials(person.Name), faceClass(i))
-		}
-		x = end - 10
-	}
-}
-
-func faceClass(i int) string { return fmt.Sprintf("f%d", i%4) }
-
 // drawCard shows the question first in line, with Deny holding the keyboard,
-// or takes the card down when there is none.
+// or takes it down when there is none.
 func (w *chatWindow) drawCard() {
 	a, deadline, behind := theBar.First()
 	if a == nil {
 		if w.ask != nil {
 			w.ask, w.cardFor = nil, ""
-			gtkCard(false, false, "", "", "", "", "", "", "")
+			gtkQuestion(false, "", "", "", [3]string{})
 			w.focus()
 		}
 		return
@@ -338,22 +222,17 @@ func (w *chatWindow) drawCard() {
 	w.ask = a
 	if key != w.cardFor {
 		w.cardFor = key
-		ink := lightPalette.ink
-		if gtkDark() {
-			ink = darkPalette.ink
-		}
-		who := fmt.Sprintf(`<span foreground="#%06X" weight="600">%s</span>%s`, uint32(ink), html.EscapeString(cardAsker(q)), html.EscapeString(cardWants(q)))
-		icon, chip := "●", ""
-		if q.Kind == wire.KindCommands {
-			icon = ">_"
-		}
+		line := cardAsker(q) + cardWants(q)
 		if behind > 0 {
-			chip = waitingBehind(behind)
+			line += " " + waitingBehind(behind) + "."
 		}
-		// The second and third buttons are the answers offered past Deny; a card
-		// offering two leaves the third out.
-		labels := append(CardButtons(q), "", "")
-		gtkCard(true, q.Kind == wire.KindCommands, icon, cardTitle(q), who, q.Command, chip, labels[1], labels[2])
+		command := ""
+		if q.Kind == wire.KindCommands {
+			command = q.Command
+		}
+		var answers [3]string
+		copy(answers[:], CardButtons(q))
+		gtkQuestion(true, cardTitle(q), line, command, answers)
 	}
 	w.countdownTo(a, deadline)
 	if arrived {
@@ -376,7 +255,7 @@ func (w *chatWindow) countdownTo(a *BarAsk, deadline time.Time) {
 func (w *chatWindow) focus() {
 	switch {
 	case w.ask != nil:
-		gtkFocus(gtkDeny)
+		gtkFocus(gtkAnswer)
 	default:
 		gtkFocus(gtkSay)
 	}
@@ -398,11 +277,14 @@ func (w *chatWindow) send() {
 }
 
 // close is the close box. A temporary session's one window ends the session,
-// there and then, and goes with it. Any other goes, and the conversation with
-// it, until the next line or question brings it back; a question up is
-// answered Deny.
+// once that is confirmed, and goes with it. Any other goes, and the
+// conversation with it, until the next line or question brings it back; a
+// question up is answered Deny.
 func (w *chatWindow) close() {
 	if w.session {
+		if !gtkConfirm(endSessionAsk) {
+			return
+		}
 		theBar.Closed(w.ask)
 		gtkHide()
 		go endSession()

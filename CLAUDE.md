@@ -2,7 +2,7 @@
 
 ## Do not run verification scripts without explicit permission
 
-`node web/check-ui.mjs` must never be run on your own initiative — not
+`node web/check-ui.mjs` must never be run on your own initiative - not
 before a commit, not before a deploy, not "just to be safe." Wait for the user
 to say to run it.
 
@@ -11,7 +11,7 @@ build. That tradeoff is the user's to make, not something to second-guess by
 running the checks anyway.
 
 If you believe a change is risky enough that it should run, say so
-and ask — do not run it and report the result afterward.
+and ask - do not run it and report the result afterward.
 
 ## Where things live
 
@@ -72,7 +72,7 @@ Ultra compresses the style, never the substance:
 
 - Technical terms, code, commands, identifiers, API names and error strings
   stay exact.
-- No invented abbreviations — `cfg`, `impl`, `req`, `fn`. The tokenizer splits
+- No invented abbreviations - `cfg`, `impl`, `req`, `fn`. The tokenizer splits
   them the same as the full word, so they save nothing and cost the reader a
   decode.
 - No arrows for cause and effect. An arrow is its own token and saves nothing.
@@ -87,7 +87,7 @@ guidance, which says to skip that prefix.
 
 Drop caveman for security warnings, confirmations of anything irreversible,
 and any multi-step sequence where a missing conjunction could be misread.
-Resume after — the prefix still goes on those replies.
+Resume after - the prefix still goes on those replies.
 
 ### Five lines
 
@@ -99,10 +99,10 @@ What the cap kills, because these are how the length creeps back:
 - **No headings in chat.** A reply needing sections is a reply that answered a
   question nobody asked.
 - **No bullet list for one fact.** A list is for things that are genuinely a
-  set — two or more options, each one line.
+  set - two or more options, each one line.
 - **No consequences section.** State the answer. What follows from it is the
   next question, and the person asking will ask it.
-- **Options are one line each**, then "Which?" — never a paragraph per option
+- **Options are one line each**, then "Which?" - never a paragraph per option
   weighing it up. If one is clearly right, name it and skip the others.
 - **No recap of what was just built.** The commit message says it. In chat,
   the hash and one line.
@@ -117,11 +117,11 @@ ordinary English.
 ## How this product talks
 
 One voice everywhere a person reads something: the device window, `audit.log`,
-and every string in the web app — empty states, hints, refusals, confirmations,
+and every string in the web app - empty states, hints, refusals, confirmations,
 button labels, the lines under a heading. They are:
 
 - **Neutral.** State what happened. No actor unless the actor changes the
-  meaning — "Screen is being shared.", not "A person started watching this
+  meaning - "Screen is being shared.", not "A person started watching this
   screen." The one exception is a command run by an agent, because a command
   nobody is sitting behind is a different thing from one somebody typed.
 - **Short and direct.** One line, one fact, ending in a full stop. "Clipboard
@@ -193,7 +193,7 @@ The rules that follow from that:
   "Device offline", not "A Metric changes state" and "A Device goes quiet".
   The dialog is already about Alerts; the label does not repeat the sentence.
 - **A switch is the state it puts the record in.** "Enabled", not "Send this
-  Alert" — the person is setting a property, not pressing a button.
+  Alert" - the person is setting a property, not pressing a button.
 - **A button is still a verb** ("Delete", "Save", "Add"), because a button is
   the one control where something happens when it is used. This is the rule
   above it, not an exception to it: a control says what it is.
@@ -205,7 +205,7 @@ no fleet in the field to keep working.
 
 So: no compatibility shims, no deprecation windows, no keeping a field on the
 wire because an older build might still send it. When something is removed,
-remove it everywhere in the same change — daemon, app server, web, docs —
+remove it everywhere in the same change - daemon, app server, web, docs -
 and let old builds break. They are ours and they update themselves.
 
 Kevin has given standing permission to install, uninstall, restart services,

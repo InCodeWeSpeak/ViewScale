@@ -1,4 +1,4 @@
-ViewScale — third-party software
+ViewScale - third-party software
 
 The ViewScale Machine (vsmachine) and the app server are built with the software
 below. Each is used under the licence that follows its name.

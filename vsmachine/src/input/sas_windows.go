@@ -79,7 +79,7 @@ func SecureAttentionCommand(words []string) error {
 	held := secureAttentionSetting()
 	say := func() {
 		fmt.Println("SoftwareSASGeneration is " + fmt.Sprint(held) +
-			" — Ctrl+Alt+Delete from this service is " +
+			" - Ctrl+Alt+Delete from this service is " +
 			map[bool]string{true: "allowed", false: "not allowed"}[secureAttentionAllowed()] + ".")
 	}
 	if len(words) == 0 {

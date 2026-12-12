@@ -33,7 +33,7 @@ for (const file of PAGES) {
   const html = [page, ...filesOf(page)].join('\n');
 
   if (/<style[\s>]/.test(html))
-    fail(file, 'has a <style> block — styling belongs in common.css');
+    fail(file, 'has a <style> block - styling belongs in common.css');
 
   /* Only attributes count. A page documenting the system quotes CSS in its own
      prose, and an earlier version of this check failed on exactly that. */
@@ -46,7 +46,7 @@ for (const file of PAGES) {
        href="#access/1" is not the colour #acce. */
     for (const m of tag.matchAll(/\s(?:style|fill|stroke|color)="([^"]*)"/g))
       for (const hex of m[1].matchAll(/#[0-9a-fA-F]{3,8}\b/g))
-        fail(file, `hardcoded colour ${hex[0]} — use a token`);
+        fail(file, `hardcoded colour ${hex[0]} - use a token`);
   }
 
   /* One empty state, one shape. Every screen with nothing on it said the same

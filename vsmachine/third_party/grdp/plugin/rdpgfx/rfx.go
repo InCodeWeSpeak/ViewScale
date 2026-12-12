@@ -82,7 +82,7 @@ func (d *rfxDecoder) Decode(data []byte, left, top int, surfData []byte, width, 
 		switch blockType {
 		case wbtSync, wbtCodecVersions, wbtChannels, wbtContext,
 			wbtFrameBegin, wbtFrameEnd:
-			// Infrastructure blocks — no action needed for decoding.
+			// Infrastructure blocks - no action needed for decoding.
 		case wbtRegion:
 			rects = d.parseRegion(content, left, top)
 		case wbtExtension:
@@ -220,7 +220,7 @@ func (d *rfxDecoder) decodeTileset(data []byte, left, top int, surfData []byte, 
 	}
 	d.tilesBuf = tiles
 
-	// Decode tiles concurrently — each tile writes to its own non-overlapping
+	// Decode tiles concurrently - each tile writes to its own non-overlapping
 	// 64×64 region of the output buffer so no locking is needed. For small
 	// tile counts the goroutine + channel + WaitGroup overhead exceeds the
 	// per-tile work, so fall back to serial decoding below the threshold.

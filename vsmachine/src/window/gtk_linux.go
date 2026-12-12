@@ -10,23 +10,18 @@ import (
 #include <stdlib.h>
 
 int vsgtk_open(void);
-void vsgtk_build(const char *title, const char *css);
+void vsgtk_build(const char *title, const char *css, const char *hint, const char *allowed_line, const char *stop);
 void vsgtk_run(void);
 void vsgtk_post(void);
 void vsgtk_title(const char *title);
-int vsgtk_dark(void);
-void vsgtk_faces_clear(int target);
-void vsgtk_face(int target, int x, int y, int size, int ringed, const char *letters, const char *klass);
-void vsgtk_strip(const char *name, const char *under, int connected, const char *more, const char *badge);
-void vsgtk_people_clear(void);
-void vsgtk_people_row(const char *name, const char *under);
-void vsgtk_people(int shown);
-void vsgtk_card(int shown, int command, const char *icon, const char *title, const char *who,
-	const char *text, const char *chip, const char *allow, const char *session);
-void vsgtk_timer(double fraction, int low, const char *secs);
-void vsgtk_list_clear(void);
-void vsgtk_list_line(int kind, const char *who, int agent, const char *text, const char *when);
-void vsgtk_list_done(int empty);
+void vsgtk_people(const char *label, int anybody);
+void vsgtk_menu_begin(void);
+void vsgtk_menu_add(const char *name);
+void vsgtk_menu_open(void);
+void vsgtk_question(int shown, const char *title, const char *line, const char *command,
+	const char *a0, const char *a1, const char *a2);
+void vsgtk_timer(double fraction, int low, const char *left);
+void vsgtk_chat(const char *text);
 void vsgtk_pin(void);
 void vsgtk_allowed(int shown);
 void vsgtk_send(int enabled);
@@ -37,6 +32,7 @@ const char *vsgtk_entry(void);
 void vsgtk_clear_entry(void);
 void vsgtk_icon(const void *png, int length);
 void vsgtk_beep(void);
+int vsgtk_confirm(const char *text);
 */
 import "C"
 
@@ -46,12 +42,12 @@ import "C"
 // gtkOpen loads GTK and opens the display, and answers whether both did.
 func gtkOpen() bool { return C.vsgtk_open() == 0 }
 
-// gtkBuild makes the window, hidden, styled by css.
-func gtkBuild(title, css string) {
-	t, s := gtkString(title), gtkString(css)
-	defer C.free(unsafe.Pointer(t))
-	defer C.free(unsafe.Pointer(s))
-	C.vsgtk_build(t, s)
+// gtkBuild makes the window, hidden, styled by css, with the message box's
+// hint and the allowed row's words.
+func gtkBuild(title, css, hint, allowed, stop string) {
+	words := []*C.char{gtkString(title), gtkString(css), gtkString(hint), gtkString(allowed), gtkString(stop)}
+	defer freeAll(words)
+	C.vsgtk_build(words[0], words[1], words[2], words[3], words[4])
 }
 
 // gtkRun is GTK's main loop, which does not end.
@@ -66,88 +62,45 @@ func gtkTitle(title string) {
 	C.vsgtk_title(t)
 }
 
-// gtkDark is whether the desktop is dark now.
-func gtkDark() bool { return C.vsgtk_dark() != 0 }
-
-// Where a face goes: the strip, or the row of the list of everybody added
-// last.
-const (
-	facesStrip = 0
-	facesList  = 1
-)
-
-func gtkFacesClear() { C.vsgtk_faces_clear(facesStrip) }
-
-func gtkFace(target, x, y, size int, ringed bool, letters, class string) {
-	l, k := gtkString(letters), gtkString(class)
+// gtkPeople labels the button that lists who is connected, greyed out when
+// nobody is.
+func gtkPeople(label string, anybody bool) {
+	l := gtkString(label)
 	defer C.free(unsafe.Pointer(l))
-	defer C.free(unsafe.Pointer(k))
-	C.vsgtk_face(C.int(target), C.int(x), C.int(y), C.int(size), cBool(ringed), l, k)
+	C.vsgtk_people(l, cBool(anybody))
 }
 
-// gtkStrip is the strip's words: the name, the line under it as markup, that
-// line in the connected colour or not, Show or Hide (empty for neither), and
-// the badge (empty for none).
-func gtkStrip(name, under string, connected bool, more, badge string) {
-	n, u, m, b := gtkString(name), gtkString(under), gtkString(more), gtkString(badge)
-	defer C.free(unsafe.Pointer(n))
-	defer C.free(unsafe.Pointer(u))
-	defer C.free(unsafe.Pointer(m))
-	defer C.free(unsafe.Pointer(b))
-	C.vsgtk_strip(n, u, cBool(connected), m, b)
+// gtkMenu shows the names under the people button.
+func gtkMenu(names []string) {
+	C.vsgtk_menu_begin()
+	for _, name := range names {
+		n := gtkString(name)
+		C.vsgtk_menu_add(n)
+		C.free(unsafe.Pointer(n))
+	}
+	C.vsgtk_menu_open()
 }
 
-func gtkPeopleClear() { C.vsgtk_people_clear() }
-
-func gtkPeopleRow(name, under string) {
-	n, u := gtkString(name), gtkString(under)
-	defer C.free(unsafe.Pointer(n))
-	defer C.free(unsafe.Pointer(u))
-	C.vsgtk_people_row(n, u)
+// gtkQuestion shows the question, or with shown false takes it down. An empty
+// command leaves its box out, and an empty answer its button.
+func gtkQuestion(shown bool, title, line, command string, answers [3]string) {
+	words := []*C.char{gtkString(title), gtkString(line), gtkString(command), gtkString(answers[0]), gtkString(answers[1]), gtkString(answers[2])}
+	defer freeAll(words)
+	C.vsgtk_question(cBool(shown), words[0], words[1], words[2], words[3], words[4], words[5])
 }
 
-func gtkPeopleShown(shown bool) { C.vsgtk_people(cBool(shown)) }
-
-// gtkCard shows the question card, or with shown false takes it down. who is
-// markup. allow and session label the second and third buttons; an empty
-// session leaves the third out.
-func gtkCard(shown, command bool, icon, title, who, text, chip, allow, session string) {
-	words := []*C.char{gtkString(icon), gtkString(title), gtkString(who), gtkString(text), gtkString(chip), gtkString(allow), gtkString(session)}
-	defer func() {
-		for _, w := range words {
-			C.free(unsafe.Pointer(w))
-		}
-	}()
-	C.vsgtk_card(cBool(shown), cBool(command), words[0], words[1], words[2], words[3], words[4], words[5], words[6])
+func gtkTimer(fraction float64, low bool, left string) {
+	l := gtkString(left)
+	defer C.free(unsafe.Pointer(l))
+	C.vsgtk_timer(C.double(fraction), cBool(low), l)
 }
 
-func gtkTimer(fraction float64, low bool, secs string) {
-	s := gtkString(secs)
-	defer C.free(unsafe.Pointer(s))
-	C.vsgtk_timer(C.double(fraction), cBool(low), s)
+// gtkChat is the conversation's text.
+func gtkChat(text string) {
+	t := gtkString(text)
+	defer C.free(unsafe.Pointer(t))
+	C.vsgtk_chat(t)
 }
-
-func gtkListClear() { C.vsgtk_list_clear() }
-
-// The kinds of line gtk_linux.c draws.
-const (
-	gtkTheirs = 0
-	gtkMine   = 1
-	gtkSystem = 2
-	gtkDay    = 3
-)
-
-func gtkListLine(kind int, who string, agent bool, text, when string) {
-	words := []*C.char{gtkString(who), gtkString(text), gtkString(when)}
-	defer func() {
-		for _, w := range words {
-			C.free(unsafe.Pointer(w))
-		}
-	}()
-	C.vsgtk_list_line(C.int(kind), words[0], cBool(agent), words[1], words[2])
-}
-
-func gtkListDone(empty bool) { C.vsgtk_list_done(cBool(empty)) }
 
 // gtkPin keeps the conversation at its newest line.
 func gtkPin() { C.vsgtk_pin() }
@@ -179,7 +132,20 @@ func gtkIcon(png []byte) {
 
 func gtkBeep() { C.vsgtk_beep() }
 
+// gtkConfirm asks a yes or no question over the window and answers yes.
+func gtkConfirm(text string) bool {
+	t := gtkString(text)
+	defer C.free(unsafe.Pointer(t))
+	return C.vsgtk_confirm(t) != 0
+}
+
 func gtkString(text string) *C.char { return C.CString(gtkText(text)) }
+
+func freeAll(words []*C.char) {
+	for _, w := range words {
+		C.free(unsafe.Pointer(w))
+	}
+}
 
 func cBool(b bool) C.int {
 	if b {

@@ -37,3 +37,7 @@ func RunCopy(link string, _ bool) int {
 	<-conn.Done()
 	return 0
 }
+
+// RunChatOnly is a Windows concern: a Linux service draws through the one
+// copy for whoever is signed in on the seat.
+func RunChatOnly(link string) {}

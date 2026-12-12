@@ -99,9 +99,9 @@ func main() {
 	// The copy that draws the window in somebody's session, for the service.
 	case "agent":
 		os.Exit(window.RunCopy(*link, *secure))
-	// One tray, in one session, holding no link.
-	case "tray":
-		window.RunTrayOnly(*link)
+	// The window in a session other than the one being drawn.
+	case "chat":
+		window.RunChatOnly(*link)
 	case "policy":
 		policyCommand(words)
 	// What a copy about to end for an update leaves behind. Nobody types this.
@@ -140,7 +140,7 @@ func stop(why string) {
 }
 
 // roleOf is the role a command word starts: a copy started with none is a
-// temporary session, run is the computer's service, and agent and tray are
+// temporary session, run is the computer's service, and agent and chat are
 // copies the service starts in a session. Anything else is a command. Whether
 // it runs as SYSTEM or root is read from the account here, once.
 func roleOf(command string) role.Role {
@@ -152,8 +152,8 @@ func roleOf(command string) role.Role {
 		r.Kind = role.Service
 	case "agent":
 		r.Kind = role.Helper
-	case "tray":
-		r.Kind = role.Tray
+	case "chat":
+		r.Kind = role.Chat
 	}
 	return r
 }

@@ -192,7 +192,7 @@ type avc444YPlane struct {
 
 // avc444YStaleness is the maximum age of the Y-plane cache before LC=2
 // combines are suppressed.  When the main decoder (h264dec) stalls, the
-// Y-plane is frozen while incoming LC=2 frames carry fresh chroma — combining
+// Y-plane is frozen while incoming LC=2 frames carry fresh chroma - combining
 // stale luma with fresh chroma produces wrong colours.  500 ms is well above
 // the inter-frame interval at typical RDP frame rates (≥2 fps) yet much lower
 // than the 7-second hard stall threshold, so normal operation is unaffected.
@@ -261,7 +261,7 @@ func (g *GfxHandler) decodeAVC420(data []byte, destX, destY, destW, destH int) (
 	// the actual decode path, avoiding a redundant walk of the metadata.
 	parseErr := fillAVC420Stream(data, &g.avcStream1)
 	stream := &g.avcStream1
-	// Compute isKF once — shared between the onH264Raw forwarding path and the
+	// Compute isKF once - shared between the onH264Raw forwarding path and the
 	// maybeCacheStream1IDR call below, avoiding two linear scans of the NAL data.
 	var isKF bool
 	if parseErr == nil && len(stream.h264Data) > 0 {
@@ -336,7 +336,7 @@ func (g *GfxHandler) decodeAVC444(data []byte, destX, destY, destW, destH int) (
 	// Parse the stream header once and reuse for both the raw-NAL callback and
 	// the actual decode path, avoiding a redundant walk of the metadata.
 	stream1, stream2, lc, parseErr := g.fillAVC444Stream(data)
-	// Compute isKF once — shared between the onH264Raw forwarding path and the
+	// Compute isKF once - shared between the onH264Raw forwarding path and the
 	// maybeCacheStream1IDR call below, avoiding two linear scans of the NAL data.
 	var isKF bool
 	if parseErr == nil && stream1 != nil && len(stream1.h264Data) > 0 {
@@ -408,7 +408,7 @@ func (g *GfxHandler) decodeAVC444(data []byte, destX, destY, destW, destH int) (
 					// Snapshot the IDR luma separately.  When a standalone
 					// LC=2 packet carries a stream2 IDR, the chroma data
 					// belongs to this GOP's first frame, so we must combine
-					// it with the IDR luma — not with a later P-frame's luma
+					// it with the IDR luma - not with a later P-frame's luma
 					// that has since overwritten avc444YPlane.
 					g.copyAVC444YToIDRCache()
 				}
@@ -536,7 +536,7 @@ func (g *GfxHandler) decodeAVC420WithI420(data []byte, destX, destY, destW, dest
 			return
 		}
 	}
-	// I420 fast path: frame is nil but i420 is non-nil — decoder produced output
+	// I420 fast path: frame is nil but i420 is non-nil - decoder produced output
 	// via the direct NV12/YUV420P copy path.  Still counts as a successful decode.
 	if frame == nil && i420 == nil {
 		g.maybeRequestKeyframe()
@@ -572,7 +572,7 @@ func (g *GfxHandler) decodeAVC420WithNV12(data []byte, destX, destY, destW, dest
 		return
 	}
 	stream := &g.avcStream1
-	// Compute isKF once — shared between the onH264Raw forwarding path and the
+	// Compute isKF once - shared between the onH264Raw forwarding path and the
 	// maybeCacheStream1IDR call below, avoiding two linear scans of the NAL data.
 	var isKF bool
 	if len(stream.h264Data) > 0 {
@@ -641,7 +641,7 @@ func (g *GfxHandler) decodeAVC420WithNV12(data []byte, destX, destY, destW, dest
 // back to BGRA).
 func (g *GfxHandler) decodeAVC444WithI420(data []byte, destX, destY, destW, destH int) (decoded []byte, i420 *H264FrameI420, regions []avcRect, pooled bool) {
 	stream1, stream2, lc, err := g.fillAVC444Stream(data)
-	// Compute isKF once — shared between the onH264Raw forwarding path and the
+	// Compute isKF once - shared between the onH264Raw forwarding path and the
 	// maybeCacheStream1IDR call below, avoiding two linear scans of the NAL data.
 	var isKF bool
 	if stream1 != nil && len(stream1.h264Data) > 0 {
@@ -695,7 +695,7 @@ func (g *GfxHandler) decodeAVC444WithI420(data []byte, destX, destY, destW, dest
 	if lc == 0 && stream2 != nil && len(stream2.h264Data) > 0 {
 		g.primeAuxDecoder(stream2.h264Data)
 	}
-	// I420 fast path: frame is nil but i420 is non-nil — decoder produced output
+	// I420 fast path: frame is nil but i420 is non-nil - decoder produced output
 	// via the direct NV12/YUV420P copy path.  Still counts as a successful decode.
 	if frame == nil && i420 == nil {
 		g.maybeRequestKeyframe()
@@ -879,7 +879,7 @@ func (g *GfxHandler) updateAVC444YCache(i420 *H264FrameI420) {
 	g.avc444YPlane.h = h
 	g.avc444YPlane.fullRange = i420.FullRange
 	g.avc444YPlane.updatedAt = time.Now()
-	// HW decoder is producing real frames again — clear any stall throttle so
+	// HW decoder is producing real frames again - clear any stall throttle so
 	// the server resumes its normal quality/bitrate.
 	g.SetQueueDepthHint(0)
 }
@@ -1015,7 +1015,7 @@ func (g *GfxHandler) maybeCacheStream1IDR(h264Data []byte) {
 		// IDR healed the picture.
 		g.swFallbackPrimed = false
 		g.swFallbackDroppedCount = 0
-		slog.Debug("H.264: natural IDR received during SW fallback — block noise should stop",
+		slog.Debug("H.264: natural IDR received during SW fallback - block noise should stop",
 			"idrLen", len(h264Data),
 			"framesDecoded", g.lastStream1IDRFrame)
 	} else {
@@ -1157,15 +1157,15 @@ func isAVC444YPlaneChromaBlank(yp *avc444YPlane) bool {
 // Stream2 encodes the missing chroma positions that stream1's 4:2:0 quantiser
 // discards, split across three "Bx areas" of the auxiliary I420 frame:
 //
-//	B4/B5 — stream2 Y plane, each row:
+//	B4/B5 - stream2 Y plane, each row:
 //	  bytes [0,   w/2)  = Cb at all odd-x columns  (U444[2k+1, y]  for k=0..w/2-1)
 //	  bytes [w/2, w)    = Cr at all odd-x columns  (V444[2k+1, y]  for k=0..w/2-1)
 //
-//	B6/B7 — stream2 U plane, each half-height row j:
+//	B6/B7 - stream2 U plane, each half-height row j:
 //	  bytes [0,    w/4) = Cb at even-x multiples of 4  (U444[4k,   2j+1])
 //	  bytes [w/4,  w/2) = Cr at even-x multiples of 4  (V444[4k,   2j+1])
 //
-//	B8/B9 — stream2 V plane, each half-height row j:
+//	B8/B9 - stream2 V plane, each half-height row j:
 //	  bytes [0,    w/4) = Cb at even-x offset-2 cols   (U444[4k+2, 2j+1])
 //	  bytes [w/4,  w/2) = Cr at even-x offset-2 cols   (V444[4k+2, 2j+1])
 //
@@ -1512,10 +1512,10 @@ func (g *GfxHandler) primeAuxDecoder(h264Data []byte) {
 			// No aux decoder yet; wait for the stream2 IDR to create one.
 			return
 		}
-		// A stream2 IDR arrived — clear any permanent-degrade state so LC=2
+		// A stream2 IDR arrived - clear any permanent-degrade state so LC=2
 		// can recover (e.g. after a server-side GOP reset much later in the session).
 		if g.lc2PermanentlyDegraded {
-			slog.Debug("H.264: stream2 IDR received after LC=2 degrade — recovering aux decoder")
+			slog.Debug("H.264: stream2 IDR received after LC=2 degrade - recovering aux decoder")
 			g.lc2PermanentlyDegraded = false
 			g.auxDecoderNoIDRRetries = 0
 		}
@@ -1533,7 +1533,7 @@ func (g *GfxHandler) primeAuxDecoder(h264Data []byte) {
 		if !isIDR {
 			return
 		}
-		// Stream2 IDR received while aux decoder is broken — recreate it now
+		// Stream2 IDR received while aux decoder is broken - recreate it now
 		// and fall through to prime the fresh decoder with this IDR.
 		// (Previously this closed and waited for a *second* IDR which often
 		// never arrived, permanently losing LC=2 quality for the session.)
@@ -1603,7 +1603,7 @@ func (g *GfxHandler) decodeAVC444LC2(stream2 *avc420Stream, destW, destH int) (d
 			slog.Debug("RDPGFX: AVC444 LC=2 skipped (no aux decoder)")
 			// Arm the renegotiation timer so maybeRenegotiateCapabilities fires if
 			// no stream2 IDR arrives to prime h264dec2 within auxDecoderBrokenTimeout.
-			// This is idempotent — subsequent calls are no-ops while the timer runs.
+			// This is idempotent - subsequent calls are no-ops while the timer runs.
 			g.startAuxDecoderBrokenTimer()
 			return
 		}
@@ -1697,7 +1697,7 @@ func (g *GfxHandler) decodeAVC444LC2(stream2 *avc420Stream, destW, destH int) (d
 	// Detect invalid aux chroma: two failure modes trigger this check.
 	//   1. Near-zero (Cb≈0, Cr≈0): Windows Server initialises stream2 IDR with
 	//      Y≈0 and only refreshes regions that change; combining zero chroma with
-	//      any luma produces BGRA(0,135,0,255) — a bright green screen.
+	//      any luma produces BGRA(0,135,0,255) - a bright green screen.
 	//   2. Near-saturation (Cb≈255 or Cr≈255): DPB mismatch or aux decoder
 	//      corruption that produces near-maximal stream2 Y values; these encode
 	//      as extreme chroma and produce a pink/magenta overlay when combined.
@@ -1763,7 +1763,7 @@ func (g *GfxHandler) decodeAVC444LC2(stream2 *avc420Stream, destW, destH int) (d
 	// space, and the callers (WTS1/WTS2) also call shouldUseAVCRegions with
 	// surface dimensions.  Using different dimensions here could cause
 	// combineRegions to be set (skipping rows, leaving stale pool garbage) while
-	// the caller falls through to blitToSurface (reading all rows) — writing
+	// the caller falls through to blitToSurface (reading all rows) - writing
 	// that garbage to the display.  Using destW/destH keeps the two decisions
 	// in sync and is more correct since the regions are in surface coordinate space.
 	var combineRegions []avcRect
@@ -1802,14 +1802,14 @@ func (g *GfxHandler) decodeAVC444LC2(stream2 *avc420Stream, destW, destH int) (d
 		var actualCb, actualCr byte
 		var barea string
 		if px&1 == 1 {
-			// B4/B5: odd column — Cb/Cr packed in stream2 Y plane.
+			// B4/B5: odd column - Cb/Cr packed in stream2 Y plane.
 			barea = "B4/B5"
 			k := px >> 1
 			auxYRow := i420aux.Y[py*i420aux.YStride:]
 			actualCb = auxYRow[k]
 			actualCr = auxYRow[halfW+k]
 		} else if py&1 == 0 {
-			// B2/B3: even column, even row — from stream1 cached chroma.
+			// B2/B3: even column, even row - from stream1 cached chroma.
 			barea = "B2/B3"
 			actualCb = yp.u[uvRow*yp.uvStride+(px>>1)]
 			actualCr = yp.v[uvRow*yp.uvStride+(px>>1)]
@@ -1841,7 +1841,7 @@ func (g *GfxHandler) decodeAVC444LC2(stream2 *avc420Stream, destW, destH int) (d
 		// B2/B3 (even col, even row)
 		lc2Sample(100, 50)
 		lc2Sample(500, 50)
-		// B4/B5 (odd col) — most important for diagnosing tint artifacts
+		// B4/B5 (odd col) - most important for diagnosing tint artifacts
 		lc2Sample(101, 50)
 		lc2Sample(501, 50)
 		lc2Sample(961, 50)
@@ -1851,7 +1851,7 @@ func (g *GfxHandler) decodeAVC444LC2(stream2 *avc420Stream, destW, destH int) (d
 		// B8/B9 (col%4==2, odd row)
 		lc2Sample(102, 51)
 		lc2Sample(502, 51)
-		// video area — all four B-areas near the same spot
+		// video area - all four B-areas near the same spot
 		lc2Sample(960, 600)
 		lc2Sample(961, 600)
 		lc2Sample(960, 601)
@@ -1918,7 +1918,7 @@ func (g *GfxHandler) requestKeyframe() {
 //
 // Proactive stall recovery: even when NeedsKeyframe()==false (decoder has not
 // yet been reset), we send ForceRefresh early when the HW decoder appears to be
-// stalling — packets are arriving but no real frame has been produced for longer
+// stalling - packets are arriving but no real frame has been produced for longer
 // than avc444YStaleness.  This gives the server a ~1 second head-start to
 // prepare an IDR before the stall detector fires and triggers SW fallback,
 // reducing the visible freeze from ~18 s to a few seconds.
@@ -1932,7 +1932,7 @@ func (g *GfxHandler) maybeRequestKeyframe() {
 	dec1NeedsKF := g.h264dec.NeedsKeyframe()
 	// Do NOT include h264dec2 here: ForceRefresh only triggers an LC=1 luma IDR
 	// from the server.  The stream2/chroma IDR is never delivered via
-	// ForceRefresh — it arrives naturally as an LC=0 frame via primeAuxDecoder.
+	// ForceRefresh - it arrives naturally as an LC=0 frame via primeAuxDecoder.
 	// Requesting ForceRefresh because h264dec2.NeedsIDR()=true spams the server
 	// with keyframe requests, causes the server to repeatedly send LC=1 IDRs,
 	// and can deadlock the main VideoToolbox decoder.
@@ -1943,12 +1943,12 @@ func (g *GfxHandler) maybeRequestKeyframe() {
 		// to respond before the stall detector escalates to SW fallback.
 		recvTime := g.h264dec.LastReceiveTime()
 		if recvTime.IsZero() || time.Since(recvTime) >= avc444YStaleness {
-			// No packets arriving — server is idle, not a HW stall.
+			// No packets arriving - server is idle, not a HW stall.
 			return
 		}
 		lastNS := g.lastDecodedFrame.Load()
 		if lastNS == 0 || time.Since(time.Unix(0, lastNS)) < avc444YStaleness {
-			// Frames are still being produced recently — not stalling.
+			// Frames are still being produced recently - not stalling.
 			return
 		}
 	}
@@ -1979,10 +1979,10 @@ func (g *GfxHandler) maybeNotifyDecoderBroken() {
 		// server is using a non-H.264 codec (e.g. CA Progressive / codecId=9)
 		// for the entire session and will never send H.264 frames.
 		// Sending ForceRefresh or reconnecting would disrupt the session
-		// unnecessarily — Ubuntu GNOME Remote Desktop responds to ForceRefresh
+		// unnecessarily - Ubuntu GNOME Remote Desktop responds to ForceRefresh
 		// with DEACTIVATEALLPDU followed by a disconnect.
 		// Disable the H.264 decoder so the watchdog can never fire again.
-		slog.Debug("H.264: watchdog fired but no H.264 data received — server uses non-H.264 codec, disabling H.264 decoder")
+		slog.Debug("H.264: watchdog fired but no H.264 data received - server uses non-H.264 codec, disabling H.264 decoder")
 		g.h264dec.Close()
 		g.h264dec = nil
 		return
@@ -2002,7 +2002,7 @@ func (g *GfxHandler) maybeNotifyDecoderBroken() {
 		// fair chance; after that a full reconnect is faster.
 		//
 		// noIDRSoftResetCount is kept separate from softResetCount so that a
-		// prior HW-stall reset does not consume this budget — after an HW stall
+		// prior HW-stall reset does not consume this budget - after an HW stall
 		// the SW fallback decoder skips retries (see above); for a pure SW
 		// session one no-IDR retry is still allowed.
 		const softResetLimitNoIDR = 1
@@ -2052,7 +2052,7 @@ func (g *GfxHandler) maybeNotifyDecoderBroken() {
 		g.maybeRequestKeyframe()
 		return
 	}
-	// All soft resets exhausted — escalate to full reconnect.
+	// All soft resets exhausted - escalate to full reconnect.
 	g.decoderBrokenNotified = true
 	if g.onDecoderBroken != nil {
 		go g.onDecoderBroken()
@@ -2074,8 +2074,8 @@ const swFallbackResyncTimeout = 2 * time.Second
 
 // trackSWFallbackDroppedFrame counts a dropped frame after a SW fallback IDR
 // prime.  When corruption from a stale prime persists past swFallbackDropLimit
-// consecutive drops AND swFallbackResyncTimeout — i.e. the ForceRefresh resync
-// IDR did not arrive in time — it marks the decoder broken so the application
+// consecutive drops AND swFallbackResyncTimeout - i.e. the ForceRefresh resync
+// IDR did not arrive in time - it marks the decoder broken so the application
 // reconnects instead of showing a frozen/green screen.  A genuine fresh IDR
 // (maybeCacheStream1IDR) or any clean decode (noteSuccessfulDecode) clears the
 // run before it reaches the escalation threshold.
@@ -2142,7 +2142,7 @@ func shouldUseAVCRegions(regions []avcRect, frameW, frameH int) bool {
 	if total == 0 {
 		return false
 	}
-	// Sum (with overlap double-counting) — overlap is uncommon in practice
+	// Sum (with overlap double-counting) - overlap is uncommon in practice
 	// and the threshold leaves slack for it.
 	sum := 0
 	for _, r := range regions {
@@ -2165,7 +2165,7 @@ func shouldUseAVCRegions(regions []avcRect, frameW, frameH int) bool {
 // (left, top) on the surface).
 //
 // The emitted Data buffers are borrowed from bitmapBufPool and are returned
-// to the pool once the synchronous onBitmap callback completes — see the
+// to the pool once the synchronous onBitmap callback completes - see the
 // BitmapUpdate lifecycle note.
 func (g *GfxHandler) blitAndEmitAVCRegions(s *surface, left, top, frameW, frameH int, decoded []byte, regions []avcRect) {
 	frameStride := frameW * 4

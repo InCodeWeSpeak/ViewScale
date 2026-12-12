@@ -81,7 +81,7 @@ func (s *Policy) Get() PolicyFile {
 }
 
 // Change runs f over the file as it is on disk now and writes it back. The
-// daemon, the tray and the command line each write it, so it is read again
+// daemon and the command line each write it, so it is read again
 // first, whatever was last noticed: a change another made a moment ago is
 // changed further, never undone. It is written only into a config.json that is
 // there: install writes the Device's keys first, and a Device being

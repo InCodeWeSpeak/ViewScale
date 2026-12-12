@@ -4,7 +4,6 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/platform"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 	"os"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -124,25 +123,19 @@ type paintStruct struct {
 
 // ---- the UI ----
 
-// The chat window is a temporary session's one window (chat_windows.go), and
-// where a question is asked; the tray is every mode's, owned by a window
-// nobody sees.
+// The chat window (chat_windows.go) is where a question is asked, and a
+// temporary session's one window.
 type windowsUI struct {
 	windowed
 	ctl     Controls
 	mu      sync.Mutex
 	state   string
-	hwnd    uintptr
 	session bool // a temporary session, which the chat window ends when closed
-
-	once  sync.Once
-	ready chan struct{}
-	tray  trayIcon
 	// role is what this process is, said once by main.
 	role role.Role
 }
 
-var theUI = &windowsUI{state: "connecting", ready: make(chan struct{})}
+var theUI = &windowsUI{state: "connecting"}
 
 func NewUI(ctl Controls) UI {
 	drawFor(ctl.WindowChat())
@@ -169,21 +162,11 @@ func (u *windowsUI) Status(state string) {
 	u.mu.Lock()
 	u.state = state
 	u.mu.Unlock()
-	u.refresh()
 	TheChatWindow.repaint()
 }
 
-// Log is the file alone: no window lists it, and the tray's Local audit log opens it.
+// Log is the file alone: no window lists it.
 func (u *windowsUI) Log(string) {}
-
-func (u *windowsUI) refresh() {
-	if !desktopSession() {
-		return
-	}
-	u.once.Do(func() { go u.run() })
-	<-u.ready
-	procPostMessage.Call(u.hwnd, wmRefresh, 0, 0)
-}
 
 func (u *windowsUI) stateNow() string {
 	u.mu.Lock()
@@ -240,37 +223,6 @@ func endSession() {
 	ctl.End()
 }
 
-// ---- the tray's window ----
-
-func (u *windowsUI) run() {
-	runtime.LockOSThread()
-	class := utf16("ViewScaleMachine")
-	registerClass("ViewScaleMachine", u.wndProc, true, false)
-	// Never shown: it is what the tray icon belongs to and talks to.
-	u.hwnd, _, _ = procCreateWindowEx.Call(0, uintptr(unsafe.Pointer(class)),
-		uintptr(unsafe.Pointer(utf16("ViewScale"))), wsCaption|wsSysMenu,
-		0, 0, 0, 0, 0, 0, 0, 0)
-	u.tray.add(u.hwnd)
-	close(u.ready)
-	pump(nil)
-}
-
-func (u *windowsUI) wndProc(hwnd uintptr, message uint32, wparam, lparam uintptr) uintptr {
-	switch message {
-	case wmRefresh:
-		u.tray.retitle(u.stateNow())
-		return 0
-	case trayMessage:
-		u.tray.clicked(u, hwnd, lparam)
-		return 0
-	case wmDestroy:
-		procPostQuitMessage.Call(0)
-		return 0
-	}
-	answer, _, _ := procDefWindowProc.Call(hwnd, uintptr(message), wparam, lparam)
-	return answer
-}
-
 func newFont(face string, height int32, weight uintptr) uintptr {
 	font, _, _ := procCreateFont.Call(uintptr(height), 0, 0, 0, weight, 0, 0, 0,
 		1 /*DEFAULT_CHARSET*/, 0, 0, 5 /*CLEARTYPE_QUALITY*/, 0,
@@ -280,7 +232,7 @@ func newFont(face string, height int32, weight uintptr) uintptr {
 
 // Ask on a desktop session puts the question in the window's bar here; a
 // SYSTEM service has no desktop, so it puts the question to every session
-// that can draw one, through the helper and the trays, which run there and
+// that can draw one, through the helper and the chat copies, which run there and
 // answer for them.
 func (u *windowsUI) Ask(q wire.Question, wait time.Duration, gone <-chan struct{}) (wire.Choice, string) {
 	if u.role.Service() {
@@ -308,8 +260,16 @@ func ShowError(text string) {
 		uintptr(unsafe.Pointer(utf16("ViewScale"))), 0x10|0x10000)
 }
 
+// confirm asks a yes or no question over owner, and answers yes.
+func confirm(owner uintptr, text string) bool {
+	// MB_YESNO | MB_ICONQUESTION; IDYES is 6.
+	said, _, _ := procMessageBox.Call(owner, uintptr(unsafe.Pointer(utf16(text))),
+		uintptr(unsafe.Pointer(utf16("ViewScale"))), 0x4|0x20)
+	return said == 6
+}
+
 // ShowNote says what happened, in the same box, for the same reason: an
-// install from a permanent code, or a session ended for nobody connecting.
+// install from a permanent code.
 func ShowNote(text string) {
 	// MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND
 	procMessageBox.Call(0, uintptr(unsafe.Pointer(utf16(text))),

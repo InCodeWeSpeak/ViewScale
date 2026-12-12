@@ -281,13 +281,13 @@ func (bm *Bitmap) FillBGRA(dst []byte) []byte {
 			return dst
 		}
 		if stride == 4 {
-			// BGRA32 source — already in the target format; bulk copy.
+			// BGRA32 source - already in the target format; bulk copy.
 			if len(data) < n*4 {
 				n = len(data) / 4
 			}
 			copy(dst[:n*4], data[:n*4])
 		} else {
-			// BGR24 source — pack B,G,R directly with A=0xFF; no R/B swap.
+			// BGR24 source - pack B,G,R directly with A=0xFF; no R/B swap.
 			if len(data) < n*3 {
 				n = len(data) / 3
 			}
@@ -457,12 +457,12 @@ func (g *RdpClient) doLogin(routingToken []byte) error {
 	// Register channels in order: rdpdr, rdpsnd, cliprdr, drdynvc
 	// (matching the channel order that Windows servers expect)
 
-	// rdpdr (Device Redirection) — stub, required for server to enable audio
+	// rdpdr (Device Redirection) - stub, required for server to enable audio
 	g.channels.Register(&stubChannel{name: "rdpdr",
 		option: plugin.CHANNEL_OPTION_INITIALIZED | plugin.CHANNEL_OPTION_ENCRYPT_RDP | plugin.CHANNEL_OPTION_COMPRESS_RDP})
 	g.mcs.SetClientDeviceRedirection()
 
-	// RDPSND (Audio Output) handler — static virtual channel + DVC paths
+	// RDPSND (Audio Output) handler - static virtual channel + DVC paths
 	rdpsndHandler := rdpsnd.NewHandler(func(format rdpsnd.AudioFormat, data []byte) {
 		if g.onAudioFn != nil {
 			g.onAudioFn(format, data)
@@ -476,7 +476,7 @@ func (g *RdpClient) doLogin(routingToken []byte) error {
 	g.channels.Register(rdpsndHandler)
 	g.mcs.SetClientSoundProtocol()
 
-	// cliprdr (Clipboard) — cross-platform text clipboard handler
+	// cliprdr (Clipboard) - cross-platform text clipboard handler
 	cliprdrHandler := cliprdr.NewHandler(
 		func(text string) {
 			if g.onClipboardFn != nil {
@@ -551,7 +551,7 @@ func (g *RdpClient) doLogin(routingToken []byte) error {
 	g.gfxHandler = gfxHandler
 	dvcClient.RegisterHandler(rdpgfx.ChannelName, gfxHandler)
 
-	// RDPEDISP (Display Update Virtual Channel) handler — allows requesting
+	// RDPEDISP (Display Update Virtual Channel) handler - allows requesting
 	// a resolution change while connected (MS-RDPEDISP).  Pass the desired
 	// dimensions so the handler sends an initial MONITOR_LAYOUT PDU as soon
 	// as the channel opens, prompting the server to resize to g.width×g.height.
@@ -572,7 +572,7 @@ func (g *RdpClient) doLogin(routingToken []byte) error {
 	// gnome-remote-desktop requests AUDIO_PLAYBACK_LOSSY_DVC first; if it is
 	// rejected, gnome-remote-desktop triggers its SVC fallback path which also
 	// sets prevent_dvc_initialization=true, silently blocking AUDIO_PLAYBACK_DVC
-	// as well — leaving the client with no audio at all.
+	// as well - leaving the client with no audio at all.
 	// By accepting both channels with the same rdpsnd handler, format negotiation
 	// (which only advertises PCM) ensures PCM is used regardless of which channel
 	// gnome-remote-desktop chooses.
@@ -674,7 +674,7 @@ func (g *RdpClient) doLogin(routingToken []byte) error {
 			g.eventReady.Store(false)
 			return g.doLogin(r.redirect.LoadBalanceInfo)
 		}
-		// "ready" received — session established.
+		// "ready" received - session established.
 		return nil
 	case <-time.After(30 * time.Second):
 		g.tpkt.Close()
@@ -1041,7 +1041,7 @@ func (g *RdpClient) MouseMove(x, y int) {
 	now := time.Now()
 	since := now.Sub(g.mouse.lastTx)
 	if since >= mouseCoalesceInterval {
-		// Throttle window has elapsed — send right away.
+		// Throttle window has elapsed - send right away.
 		g.sendMouseMoveLocked(now)
 		g.mouse.mu.Unlock()
 		return
@@ -1268,7 +1268,7 @@ func (g *RdpClient) SetResolution(width, height int) {
 //
 // A higher value signals a larger client decode backlog, causing the server to
 // slow down or reduce H.264/RFX encoding quality.  0 (default) means "report
-// the real decode-queue length" — no artificial throttling.
+// the real decode-queue length" - no artificial throttling.
 //
 // Typical values: 0 = off, 10–50 = moderate throttle, 100+ = heavy throttle.
 // Use 0xFFFFFFFF to pause new frames entirely (the stream resumes when hint is
@@ -1282,9 +1282,9 @@ func (g *RdpClient) SetQueueDepthHint(depth uint32) {
 // RequestKeyframe asks the server to send a fresh full-screen IDR keyframe via
 // the SuppressOutput off→on toggle (SendForceRefresh).  It is the same request
 // the RDPGFX decoder issues internally when it stalls, exposed publicly so the
-// frontend's black-screen watchdog can recover an initial all-black session —
+// frontend's black-screen watchdog can recover an initial all-black session -
 // where the server sent its first IDR before the desktop finished painting
-// (decoded as a black warm-up frame and dropped) and then went idle — without
+// (decoded as a black warm-up frame and dropped) and then went idle - without
 // the cost of a full reconnect.  Safe to call from the render loop goroutine.
 func (g *RdpClient) RequestKeyframe() {
 	if g.closed.Load() {

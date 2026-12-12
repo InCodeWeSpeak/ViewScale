@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -38,37 +37,6 @@ func ProgramRoot() string {
 		root = `C:\Program Files`
 	}
 	return filepath.Join(root, "ViewScale")
-}
-
-// DPAPI, scoped to the device, so the service can read back what the
-// installer wrote.
-func protect(seed []byte) ([]byte, error) {
-	return dpapi(windows.CryptProtectData, seed, windows.CRYPTPROTECT_UI_FORBIDDEN|windows.CRYPTPROTECT_LOCAL_MACHINE)
-}
-
-func unprotect(stored []byte) ([]byte, error) {
-	return dpapi(func(in *windows.DataBlob, name *uint16, entropy *windows.DataBlob,
-		reserved uintptr, prompt *windows.CryptProtectPromptStruct, flags uint32,
-		out *windows.DataBlob) error {
-		return windows.CryptUnprotectData(in, nil, entropy, reserved, prompt, flags, out)
-	}, stored, windows.CRYPTPROTECT_UI_FORBIDDEN)
-}
-
-func dpapi(call func(*windows.DataBlob, *uint16, *windows.DataBlob, uintptr,
-	*windows.CryptProtectPromptStruct, uint32, *windows.DataBlob) error,
-	data []byte, flags uint32) ([]byte, error) {
-	if len(data) == 0 {
-		return nil, errors.New("there is nothing to protect")
-	}
-	in := windows.DataBlob{Size: uint32(len(data)), Data: &data[0]}
-	var out windows.DataBlob
-	if err := call(&in, nil, nil, 0, nil, flags, &out); err != nil {
-		return nil, err
-	}
-	defer windows.LocalFree(windows.Handle(unsafe.Pointer(out.Data)))
-	answer := make([]byte, out.Size)
-	copy(answer, unsafe.Slice(out.Data, out.Size))
-	return answer, nil
 }
 
 // ClaimDir makes the system directory the daemon's before anything is written

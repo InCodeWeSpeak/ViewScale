@@ -13,7 +13,7 @@ import (
 
 // ---- asking every window, and taking the first answer ---- A question from
 // the computer's service goes to every window linked to it: on Windows the
-// console's helper and a tray's copy in every other session somebody is signed
+// console's helper and a chat copy in every other session somebody is signed
 // in to, on Linux the copy for whoever is signed in on the seat. Whoever
 // answers first answers for the computer, and the question is taken out of
 // every other window.

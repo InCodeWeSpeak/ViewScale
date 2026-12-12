@@ -103,7 +103,7 @@ type BitmapUpdate struct {
 	DestLeft, DestTop, DestRight, DestBottom int
 	Width, Height                            int
 	Bpp                                      int    // bytes per pixel (always 4)
-	Data                                     []byte // BGRA pixel data — see lifecycle note above
+	Data                                     []byte // BGRA pixel data - see lifecycle note above
 }
 
 // bitmapBufPool reuses BGRA byte slices used to back BitmapUpdate.Data.
@@ -310,8 +310,8 @@ type GfxHandler struct {
 	usingSWFallback bool
 	// swFallbackPrimed is set after a SW fallback decoder has been primed
 	// with the cached (stale) stream1 IDR.  It stays armed for the whole SW
-	// fallback window — until a genuine fresh IDR resyncs the decoder
-	// (maybeCacheStream1IDR) or RESET_GRAPHICS — so that consecutive dropped
+	// fallback window - until a genuine fresh IDR resyncs the decoder
+	// (maybeCacheStream1IDR) or RESET_GRAPHICS - so that consecutive dropped
 	// frames caused by the stale prime can be detected and escalated to a
 	// reconnect instead of producing endless green/zero-UV frames.  It is NOT
 	// cleared by a single successful decode: stale-prime corruption only
@@ -336,7 +336,7 @@ type GfxHandler struct {
 	// has been called in the "stream2EverSeen but lc2EverDecoded=false" case
 	// this session.  Each attempt sends a ForceRefresh; after
 	// auxDecoderMaxIDRRetries consecutive attempts the session degrades to LC=0
-	// only (no reconnect — the server consistently omits stream2 IDRs).
+	// only (no reconnect - the server consistently omits stream2 IDRs).
 	// Reset on RESET_GRAPHICS, when LC=2 successfully decodes, and whenever
 	// maybeRenegotiateCapabilities returns early due to no recent LC=2 activity
 	// (e.g. during a HW-decoder GOP-boundary stall) so a resumed burst gets
@@ -345,7 +345,7 @@ type GfxHandler struct {
 	// lc2PermanentlyDegraded is set when the server has not delivered a stream2
 	// IDR despite repeated keyframe requests and lc2EverDecoded is still false.
 	// Once set, LC=2 frames are silently skipped for the remainder of the session
-	// without arming the renegotiation timer — avoiding an endless reconnect loop.
+	// without arming the renegotiation timer - avoiding an endless reconnect loop.
 	// Cleared on RESET_GRAPHICS so a fresh AVC444 sequence gets a clean slate.
 	// Cleared in primeAuxDecoder on a stream2 IDR to allow late recovery.
 	lc2PermanentlyDegraded bool
@@ -598,7 +598,7 @@ func (g *GfxHandler) maybeRenegotiateCapabilities() {
 	if g.lc2PermanentlyDegraded {
 		return // already degraded to LC=0 only; buffered watchdog signals must not re-enter
 	}
-	// Only act when the server has recently been sending LC=2 frames —
+	// Only act when the server has recently been sending LC=2 frames -
 	// a genuinely idle server needs no intervention.
 	lastLC2NS := g.lastLC2RecvTime.Load()
 	if lastLC2NS == 0 || time.Since(time.Unix(0, lastLC2NS)) >= auxDecoderBrokenTimeout {
@@ -622,7 +622,7 @@ func (g *GfxHandler) maybeRenegotiateCapabilities() {
 	if !g.lc2EverDecoded {
 		// stream2 has been seen in LC=0 packets (server supports LC=2), but
 		// the aux decoder has not yet produced a combined frame.  The server
-		// may be sending only P-frame stream2 data in LC=0 packets — no IDR
+		// may be sending only P-frame stream2 data in LC=0 packets - no IDR
 		// means primeAuxDecoder can never initialise h264dec2.
 		//
 		// Send a ForceRefresh keyframe request on each attempt so the server
@@ -636,7 +636,7 @@ func (g *GfxHandler) maybeRenegotiateCapabilities() {
 		// always start from attempt 1.
 		g.auxDecoderNoIDRRetries++
 		if g.auxDecoderNoIDRRetries <= auxDecoderMaxIDRRetries {
-			slog.Debug("H.264: aux decoder not primed — requesting keyframe to get stream2 IDR",
+			slog.Debug("H.264: aux decoder not primed - requesting keyframe to get stream2 IDR",
 				"attempt", g.auxDecoderNoIDRRetries, "maxRetries", auxDecoderMaxIDRRetries)
 			g.lastKeyframeRequest = time.Time{} // allow immediate send
 			g.maybeRequestKeyframe()
@@ -646,7 +646,7 @@ func (g *GfxHandler) maybeRenegotiateCapabilities() {
 		// requests and LC=2 has never decoded successfully this session.  Reconnecting
 		// reproduces the same failure because the server consistently omits stream2
 		// IDRs in LC=0 IDR packets.  Degrade gracefully to LC=0-only instead.
-		slog.Warn("H.264: aux decoder never primed despite keyframe request — degrading to LC=0 only (no reconnect)",
+		slog.Warn("H.264: aux decoder never primed despite keyframe request - degrading to LC=0 only (no reconnect)",
 			"retries", g.auxDecoderNoIDRRetries)
 		g.lc2PermanentlyDegraded = true
 		return
@@ -656,7 +656,7 @@ func (g *GfxHandler) maybeRenegotiateCapabilities() {
 	// and continuously updating lastDecodedFrame even while the aux decoder
 	// (h264dec2) is broken, which would prevent this function from ever
 	// triggering a reconnect and permanently lose LC=2 chroma enhancement.
-	slog.Debug("H.264: aux decoder absent, server sending LC=2 — triggering reconnect")
+	slog.Debug("H.264: aux decoder absent, server sending LC=2 - triggering reconnect")
 	g.decoderBrokenNotified = true
 	if g.onDecoderBroken != nil {
 		go g.onDecoderBroken()
@@ -804,12 +804,12 @@ func (g *GfxHandler) sendCapsAdvertise() {
 			// uses AVC420 (4:2:0) exclusively and never sends LC=2 data.
 			p = binary.LittleEndian.AppendUint16(p, 2) // capsSetCount
 
-			// v8.0 — baseline fallback (no AVC)
+			// v8.0 - baseline fallback (no AVC)
 			p = binary.LittleEndian.AppendUint32(p, capVersion8)
 			p = binary.LittleEndian.AppendUint32(p, 4)
 			p = binary.LittleEndian.AppendUint32(p, capFlagThinClient)
 
-			// v8.1 — AVC420 via explicit flag
+			// v8.1 - AVC420 via explicit flag
 			p = binary.LittleEndian.AppendUint32(p, capVersion81)
 			p = binary.LittleEndian.AppendUint32(p, 4)
 			p = binary.LittleEndian.AppendUint32(p, capFlagSmallCache|capFlagAVC420Enabled)
@@ -821,12 +821,12 @@ func (g *GfxHandler) sendCapsAdvertise() {
 			// rdpyqt / FreeRDP layout so servers pick the highest common version.
 			p = binary.LittleEndian.AppendUint16(p, 11) // capsSetCount
 
-			// v8.0 — baseline fallback (no AVC)
+			// v8.0 - baseline fallback (no AVC)
 			p = binary.LittleEndian.AppendUint32(p, capVersion8)
 			p = binary.LittleEndian.AppendUint32(p, 4)
 			p = binary.LittleEndian.AppendUint32(p, capFlagThinClient)
 
-			// v8.1 — AVC420 via explicit flag
+			// v8.1 - AVC420 via explicit flag
 			p = binary.LittleEndian.AppendUint32(p, capVersion81)
 			p = binary.LittleEndian.AppendUint32(p, 4)
 			p = binary.LittleEndian.AppendUint32(p, capFlagSmallCache|capFlagAVC420Enabled)
@@ -836,7 +836,7 @@ func (g *GfxHandler) sendCapsAdvertise() {
 			p = binary.LittleEndian.AppendUint32(p, 4)
 			p = binary.LittleEndian.AppendUint32(p, capFlagSmallCache)
 
-			// v10.1 — 16-byte capsData (12 zero bytes after flags)
+			// v10.1 - 16-byte capsData (12 zero bytes after flags)
 			p = binary.LittleEndian.AppendUint32(p, capVersion101)
 			p = binary.LittleEndian.AppendUint32(p, 16)
 			p = binary.LittleEndian.AppendUint32(p, 0)
@@ -950,7 +950,7 @@ func (g *GfxHandler) Process(data []byte) {
 	select {
 	case g.decodeCh <- pkt:
 	default:
-		// Channel full — video decode is dropped, but we must still
+		// Channel full - video decode is dropped, but we must still
 		// ACK any EndFrame PDUs so the server's outstanding-frame
 		// count stays accurate and it keeps sending.
 		slog.Warn("RDPGFX: decodeCh full, dropping frame (ACKs preserved)", "queueCap", cap(g.decodeCh))
@@ -1010,7 +1010,7 @@ func (g *GfxHandler) decompressSegment(seg []byte) ([]byte, bool) {
 		// Acquire a pool buffer as the initial backing for Decompress output.
 		// Decompress may grow beyond it; the returned slice (not buf) must be
 		// released by the caller.  Any over-small buf that gets replaced is
-		// abandoned to GC — the pool converges to the right size over time.
+		// abandoned to GC - the pool converges to the right size over time.
 		buf := acquireBitmapBuf(len(payload) * 3)
 		return g.zgfx.Decompress(payload, buf), true
 	}
@@ -1030,7 +1030,7 @@ func (g *GfxHandler) decompressMultipart(data []byte) ([]byte, bool) {
 	if len(data) < 6 {
 		return nil, false
 	}
-	// Direct slice indexing — avoids bytes.NewReader and per-field io.ReadFull.
+	// Direct slice indexing - avoids bytes.NewReader and per-field io.ReadFull.
 	segCount := binary.LittleEndian.Uint16(data[0:])
 	uncompSize := binary.LittleEndian.Uint32(data[2:])
 	offset := 6
@@ -1067,7 +1067,7 @@ func (g *GfxHandler) decompressMultipart(data []byte) ([]byte, bool) {
 }
 
 // decodeLoop runs in a dedicated goroutine, reading decompressed PDU data
-// from decodeCh and dispatching all processing — including frame ACKs and
+// from decodeCh and dispatching all processing - including frame ACKs and
 // heavy decode work.  Keeping socket.Write calls off the read goroutine
 // avoids TCP deadlock (where both sides try to write while neither reads).
 // It automatically restarts on panic, unless Close() has been called.
@@ -1082,7 +1082,7 @@ func (g *GfxHandler) decodeLoop() {
 			slog.Error("RDPGFX: panic in decodeLoop, restarting", "err", r)
 			select {
 			case <-g.doneCh:
-				// Shutting down — free h264dec resources on this final exit.
+				// Shutting down - free h264dec resources on this final exit.
 				if g.h264dec != nil {
 					g.h264dec.Close()
 					g.h264dec = nil
@@ -1193,7 +1193,7 @@ func (g *GfxHandler) dispatchDecode(cmdId uint16, data []byte, skipHeavy bool) {
 	case cmdidCacheImportOffer:
 		g.onCacheImportOffer()
 	case cmdidMapSurfaceToWindow, cmdidMapSurfaceToScaledWindow:
-		// ignored — we don't support per-window mapping
+		// ignored - we don't support per-window mapping
 	case cmdidMapSurfaceToScaledOutput, cmdidMapSurfaceToScaledOutputV2:
 		g.onMapSurfaceToScaledOutput(data)
 	default:
@@ -1203,7 +1203,7 @@ func (g *GfxHandler) dispatchDecode(cmdId uint16, data []byte, skipHeavy bool) {
 
 // writeLoop runs in a dedicated goroutine.  It reads serialized ACK
 // PDUs from ackCh and sends each one via sendFn.  Every ACK must reach
-// the server — the server tracks outstanding frames individually and
+// the server - the server tracks outstanding frames individually and
 // stops sending if ACKs are missing.  Automatically restarts on panic,
 // unless Close() has been called.
 func (g *GfxHandler) writeLoop() {
@@ -1406,7 +1406,7 @@ func (g *GfxHandler) sendFrameAck(frameId uint32, queueDepth uint32) {
 	// 8-byte RDPGFX header + 12-byte FRAME_ACKNOWLEDGE payload = 20 bytes.
 	pdu := ackPDUPool.Get().([]byte)
 	binary.LittleEndian.PutUint16(pdu[0:], cmdidFrameAcknowledge)
-	// pdu[2:4] = flags (0) — zero value
+	// pdu[2:4] = flags (0) - zero value
 	binary.LittleEndian.PutUint16(pdu[2:], 0)
 	binary.LittleEndian.PutUint32(pdu[4:], 20) // total PDU length
 	binary.LittleEndian.PutUint32(pdu[8:], queueDepth)
@@ -2150,7 +2150,7 @@ func (g *GfxHandler) emitCaVideoRects(s *surface, rects []rfxRect) {
 func blitToSurface(s *surface, x, y, w, h int, src []byte) {
 	stride := int(s.width) * 4
 	// Full-width fast path: when x==0 and w==surface.width the entire region
-	// is contiguous in both src and s.data — replace h row-copies with one.
+	// is contiguous in both src and s.data - replace h row-copies with one.
 	if x == 0 && w == int(s.width) && y >= 0 && y+h <= int(s.height) {
 		dstOff := y * stride
 		n := h * stride

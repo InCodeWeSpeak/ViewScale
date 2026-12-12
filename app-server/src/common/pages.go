@@ -267,7 +267,7 @@ func kindOf(name string) string {
 	}
 }
 
-// Read is the text of the file served at name, such as /api/daemon/join.sh.
+// Read is the text of the file served at name, such as /join.sh.
 func (s *Site) Read(name string) ([]byte, error) {
 	f := s.files[name]
 	if f == nil {

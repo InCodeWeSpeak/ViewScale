@@ -657,7 +657,7 @@ func (c *Client) SendRefreshRect(width, height uint16) {
 // SendForceRefresh asks the server for a complete display repaint by toggling
 // SuppressOutput off→on.  Per MS-RDPBCGR 2.2.11.3.1, sending ALLOW_DISPLAY_UPDATES
 // after SUPPRESS_DISPLAY_UPDATES forces the server to send a fresh full-screen
-// update — for the RDPGFX H.264 pipeline this means a new IDR frame, which is
+// update - for the RDPGFX H.264 pipeline this means a new IDR frame, which is
 // what we need to recover after a hardware-decoder hard reset.  Plain
 // SendRefreshRect is sometimes silently ignored by Windows servers while a
 // video stream is active; this is the reliable fallback used by mstsc/FreeRDP.

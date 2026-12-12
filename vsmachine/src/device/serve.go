@@ -172,10 +172,6 @@ func RunDaemon(cfg Config) int {
 	if w, drawn := d.Ui.(Window); drawn {
 		w.Start(ctx)
 	}
-	// A temporary session starts waiting for somebody to connect as it joins.
-	d.reg.mu.Lock()
-	d.aloneSince()
-	d.reg.mu.Unlock()
 	if d.uninstalling {
 		// The app server may be unreachable, or this Device already deleted.
 		go func() {
@@ -196,11 +192,5 @@ func RunDaemon(cfg Config) int {
 	d.up.Run(ctx)
 	<-d.life.Ended()
 	d.terminal.EndBrowsers()
-	// Ended for nobody being connected: the app server has been told, and the
-	// window says so before it goes.
-	if w, drawn := d.Ui.(Window); drawn && d.endedAlone.Load() {
-		fmt.Println("Session ended.")
-		w.Note("Session ended.")
-	}
 	return d.life.Code()
 }

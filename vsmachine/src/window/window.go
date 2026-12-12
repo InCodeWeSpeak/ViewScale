@@ -229,8 +229,8 @@ func listed(names []string) string {
 	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
-// transcript is the conversation as text, for Copy: the time, then who, then
-// what, one line each. newline is the clipboard's own.
+// transcript is the conversation as text: the time, then who, then what, one
+// line each, days left out.
 func transcript(lines []chatLine, newline string) string {
 	var b strings.Builder
 	for _, l := range lines {
@@ -269,7 +269,7 @@ func chatName(m wire.ChatMessage) string {
 	return "Somebody"
 }
 
-// ---- who is connected ---- The strip across the window's top.
+// ---- who is connected ----
 
 // presentName is one entry's name: the person's, or their agent's when only
 // the agent is here.
@@ -280,65 +280,42 @@ func presentName(p wire.PresentOn) string {
 	return p.Name + "'s agent"
 }
 
-// stripName is the strip's line in bold: the one person, or the first and a
-// count of the rest.
-func stripName(people []wire.PresentOn) string {
-	switch len(people) {
-	case 0:
-		return "Nobody connected."
-	case 1:
-		return presentName(people[0])
-	case 2:
-		return presentName(people[0]) + " and 1 other"
+// peopleLabel is the button at the window's top right that lists who is
+// connected.
+func peopleLabel(people []wire.PresentOn) string {
+	if len(people) == 0 {
+		return "Nobody connected"
 	}
-	return presentName(people[0]) + " and " + strconv.Itoa(len(people)-1) + " others"
+	return strconv.Itoa(len(people)) + " connected ▾"
 }
 
-// connectedLine is the state under a name.
-const connectedLine = "Connected."
-
-// nobodyLine is the grey line under "Nobody connected.": who can connect, and
-// for how long.
-func nobodyLine(temporary bool) string {
-	if temporary {
-		return "ViewScale can connect while this window is open."
+// windowTitle is the window's title: ViewScale and the state.
+func windowTitle(connected bool) string {
+	if connected {
+		return "ViewScale - Connected"
 	}
-	return "ViewScale can connect while this computer is on."
+	return "ViewScale - Connecting…"
 }
 
-// trayState is the tray menu's second line.
-func trayState(people []wire.PresentOn) string {
-	switch len(people) {
-	case 0:
-		return "Nobody connected."
-	case 1:
-		return presentName(people[0]) + " is connected."
+// conversationText is the conversation as its text box shows it: a line for
+// each day, then each line with its time, or "No messages.".
+func conversationText(lines []chatLine, newline string) string {
+	if len(lines) == 0 {
+		return noMessages
 	}
-	return stripName(people) + " are connected."
-}
-
-// initials are the letters on a face: the first of the first and last words,
-// or the first two of one word.
-func initials(name string) string {
-	name, _, _ = strings.Cut(name, "@")
-	words := strings.FieldsFunc(name, func(r rune) bool { return r == ' ' || r == '.' || r == '_' || r == '-' })
-	var letters []rune
-	switch {
-	case len(words) == 0:
-		return "?"
-	case len(words) == 1:
-		letters = []rune(words[0])
-		if len(letters) > 2 {
-			letters = letters[:2]
+	var b strings.Builder
+	for i, l := range lines {
+		if i > 0 {
+			b.WriteString(newline)
 		}
-	default:
-		letters = []rune{[]rune(words[0])[0], []rune(words[len(words)-1])[0]}
+		if l.kind == lineDay {
+			b.WriteString(l.text)
+			continue
+		}
+		b.WriteString(transcript([]chatLine{l}, newline))
 	}
-	return strings.ToUpper(string(letters))
+	return b.String()
 }
-
-// agentFace is the letters on an agent's face.
-const agentFace = "AI"
 
 // ---- the question card ---- The questions put to the window and not yet
 // answered, oldest first. The card shows the first, with the time it has
@@ -623,7 +600,6 @@ const (
 	stopAllowing   = "Stop allowing"
 	noMessages     = "No messages."
 	messageHint    = "Message"
-	temporaryBadge = "Temporary session"
 	consentTitle   = "Allow remote control?"
 	consentFine    = "Closing the window ends it."
 )

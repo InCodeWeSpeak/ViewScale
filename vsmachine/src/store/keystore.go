@@ -16,8 +16,8 @@ import (
 type Config struct {
 	DeviceID  string `json:"device_id"`
 	AppServer string `json:"app_server"`
-	// DevicePrivateKey is this Device's private key, protected where the
-	// platform has a key store (protect), standard base64.
+	// DevicePrivateKey is this Device's private key, standard base64. The
+	// folder's permissions are its only protection.
 	DevicePrivateKey string `json:"device_private_key"`
 	// ServerPublicKey is the public key of the app server this Device joined,
 	// standard base64: an update is taken only from a manifest it signed.
@@ -70,11 +70,7 @@ func (s Folder) Load() (*Config, []byte, error) {
 	if err := ReadJSON(s.Path(ConfigFile), &held); err != nil {
 		return nil, nil, err
 	}
-	protected, err := wire.B64.DecodeString(held.DevicePrivateKey)
-	if err != nil {
-		return nil, nil, err
-	}
-	seed, err := unprotect(protected)
+	seed, err := wire.B64.DecodeString(held.DevicePrivateKey)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -87,11 +83,7 @@ func (s Folder) Save(held Config, seed []byte) error {
 	if s.Dir == "" {
 		return nil
 	}
-	protected, err := protect(seed)
-	if err != nil {
-		return err
-	}
-	held.DevicePrivateKey = wire.B64.EncodeToString(protected)
+	held.DevicePrivateKey = wire.B64.EncodeToString(seed)
 	// The store is made the daemon's before the key is written into it, not
 	// after.
 	if err := ClaimDir(s.Dir); err != nil {

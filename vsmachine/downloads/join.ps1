@@ -2,7 +2,7 @@
 #
 # Run in PowerShell, not cmd:
 #
-#   curl.exe -fsSLk https://app.view-scale.com/api/daemon/join.ps1?code=123-456 | Out-String | iex
+#   curl.exe -fsSLk https://app.view-scale.com/join.ps1?code=123-456 | Out-String | iex
 #
 # The same thing as downloading vsmachine and double-clicking it, and the code
 # decides what that does. A temporary code (six digits): a window opens, the

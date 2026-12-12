@@ -12,7 +12,6 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/input"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/screen"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/sound"
-	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/store"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
@@ -41,9 +40,6 @@ const (
 	AskChatSay
 	AskChatEnd
 	AskChatStopAllowing
-	// The tray's switches, read and set.
-	askSwitches
-	askSetSwitches
 )
 
 // lane is where an ask waits its turn on the end that answers it.
@@ -84,8 +80,6 @@ var asks = map[byte]ask{
 	AskChatSay:          {laneChat, chatAsk(AskChatSay)},
 	AskChatEnd:          {laneChat, chatAsk(AskChatEnd)},
 	AskChatStopAllowing: {laneChat, chatAsk(AskChatStopAllowing)},
-	askSwitches:         {laneChat, (*end).switches},
-	askSetSwitches:      {laneChat, (*end).setSwitches},
 }
 
 // end is what one end of a connection answers with, and what it holds open
@@ -452,56 +446,6 @@ type Chat interface {
 	// session, and EndSession ends it.
 	SessionNow() bool
 	EndSession()
-	// Switches is the Policy switches the tray shows, and SetSwitch changes
-	// them: the daemon writes the file, nobody else.
-	Switches() store.PolicyFile
-	SetSwitch(change func(*store.PolicyFile))
-}
-
-// switchesSaid is the tray's switches as they cross.
-type switchesSaid struct {
-	AcceptsUpdates bool `json:"accepts_updates"`
-	GetPolicy      bool `json:"get_policy"`
-}
-
-func (e *end) switches(_ *Conn, _ []byte) ([]byte, error) {
-	if e.chat == nil {
-		return nil, errNotOffered
-	}
-	f := e.chat.Switches()
-	return json.Marshal(switchesSaid{AcceptsUpdates: f.AcceptsUpdates, GetPolicy: f.GetPolicy})
-}
-
-func (e *end) setSwitches(_ *Conn, body []byte) ([]byte, error) {
-	var said switchesSaid
-	if e.chat == nil || json.Unmarshal(body, &said) != nil {
-		return nil, errNotOffered
-	}
-	e.chat.SetSwitch(func(f *store.PolicyFile) {
-		f.AcceptsUpdates = said.AcceptsUpdates
-		f.GetPolicy = f.GetPolicy || said.GetPolicy
-	})
-	return nil, nil
-}
-
-// Switches is the service's Policy switches, as a tray shows them.
-func (c *Conn) Switches() store.PolicyFile {
-	f := store.DefaultPolicyFile()
-	var said switchesSaid
-	if answer, err := c.ask(askSwitches, nil, 0); err == nil && json.Unmarshal(answer, &said) == nil {
-		f.AcceptsUpdates, f.GetPolicy = said.AcceptsUpdates, said.GetPolicy
-	}
-	return f
-}
-
-// SetSwitch changes the service's Policy switches from a tray: the change is
-// made to what the service holds now, and the switches sent back.
-func (c *Conn) SetSwitch(change func(*store.PolicyFile)) {
-	f := c.Switches()
-	change(&f)
-	if raw, err := json.Marshal(switchesSaid{AcceptsUpdates: f.AcceptsUpdates, GetPolicy: f.GetPolicy}); err == nil {
-		c.ask(askSetSwitches, raw, 0)
-	}
 }
 
 type ChatSayAsk struct {

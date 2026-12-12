@@ -27,11 +27,6 @@ func ProgramRoot() string { return "/usr/local/lib/viewscale" }
 // ClaimDir needs no more than making it: only root can create under /var/lib.
 func ClaimDir(dir string) error { return os.MkdirAll(dir, 0o700) }
 
-// No platform key store here: mode 0600 in a 0700 directory is the protection.
-func protect(seed []byte) ([]byte, error) { return seed, nil }
-
-func unprotect(stored []byte) ([]byte, error) { return stored, nil }
-
 // AdoptDir is a private temp file: os.CreateTemp makes it readable only by this
 // user, which is root for an install, so ProtectAdopt needs nothing more.
 func AdoptDir() string { return os.TempDir() }
