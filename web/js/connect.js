@@ -2204,22 +2204,24 @@ async function sealBytes(key,bytes){
 // hold this much, which keeps a fast one full.
 const ROOM=8*1024*1024;
 
-// A message on the channel is JSON-RPC 2.0. linkSay is a notification: it
-// carries no id, and nothing answers it.
-const linkSay=(method,params)=>
-  linkPut(false,FRAME_MESSAGE,enc.encode(JSON.stringify({jsonrpc:'2.0',method,params:params||{}})));
+// A message on the channel is JSON-RPC 2.0, and says its audience: what the
+// person does here is a person's, and what an agent does through the page's
+// tools (webmcp.js) an agent's, held to the agent's levels and logged as an
+// agent. linkSay is a notification: it carries no id, and nothing answers it.
+const linkMessage=(o,audience)=>enc.encode(JSON.stringify({jsonrpc:'2.0',...o,params:o.params||{},audience:audience||'person'}));
+const linkSay=(method,params)=>linkPut(false,FRAME_MESSAGE,linkMessage({method,params}));
 
 // linkCall is a call: numbered, and answered once by a reply with its number.
 // It resolves with the result, or rejects with a CallError. One made while the
 // channel is down, or still waiting when it goes, never settles: the page is
 // showing the channel gone already, and asks again when it is back.
-function linkCall(method,params){
+function linkCall(method,params,audience){
   const link=LINK;
   if(!link||!link.keys)return new Promise(()=>{});
   const id=++link.called;
   return new Promise((resolve,reject)=>{
     link.calls.set(id,{resolve,reject});
-    linkPut(false,FRAME_MESSAGE,enc.encode(JSON.stringify({jsonrpc:'2.0',id,method,params:params||{}})));
+    linkPut(false,FRAME_MESSAGE,linkMessage({id,method,params},audience));
   });
 }
 
@@ -2372,7 +2374,7 @@ async function linkDirect(link,again){
     d.open=true;link.directTries=0;
     // The word goes on the app server path behind everything sent before it, and
     // only then does anything go direct.
-    linkPut(false,FRAME_MESSAGE,enc.encode(JSON.stringify({method:'p2p.switched',params:{}})),true,()=>{
+    linkPut(false,FRAME_MESSAGE,linkMessage({method:'p2p.switched'}),true,()=>{
       if(!d.gone&&d.dc.readyState==='open'){d.sending=true;routeChanged();routeRead(d)}
     });
   };
@@ -3618,7 +3620,7 @@ window.addEventListener('resize',paintCursor);
 // even when the direct path is up, so the socket there is never idle long
 // enough for a proxy in front of the app server to close it.
 setInterval(()=>{if(linkOpen()&&(inView()||SOUND_ON))linkPut(false,FRAME_MESSAGE,
-  enc.encode(JSON.stringify({jsonrpc:'2.0',method:'channel.heartbeat',params:{}})),true)},60000);
+  linkMessage({method:'channel.heartbeat'}),true)},60000);
 window.addEventListener('orientationchange',paintCursor);
 
 start();

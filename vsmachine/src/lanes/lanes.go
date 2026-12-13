@@ -45,6 +45,9 @@ const (
 
 // Lanes is one channel's sender.
 type Lanes struct {
+	// As is the audience a client's messages say they are from; the Device's
+	// own say none.
+	As wire.Audience
 	// seal is the channel's own sealing; nil sends frames as they are, for an
 	// agent's unsealed channel.
 	seal func([]byte) ([]byte, error)
@@ -112,7 +115,7 @@ func (l *Lanes) TrySend(plain []byte) bool {
 
 // Say is a message, waiting for room.
 func (l *Lanes) Say(method string, params any) error {
-	frame, err := wire.Message(method, params)
+	frame, err := wire.Message(l.As, method, params)
 	if err != nil {
 		return err
 	}
@@ -141,7 +144,13 @@ func (l *Lanes) AnswerNow(id json.RawMessage, result any, err error) error {
 
 // Call is a call, numbered so its reply can be matched to it, waiting for room.
 func (l *Lanes) Call(id int64, method string, params any) error {
-	frame, err := wire.CallMessage(id, method, params)
+	return l.CallAs(l.As, id, method, params)
+}
+
+// CallAs is Call said for audience a: a page's agent calls on the page's own
+// channel.
+func (l *Lanes) CallAs(a wire.Audience, id int64, method string, params any) error {
+	frame, err := wire.CallMessage(a, id, method, params)
 	if err != nil {
 		return err
 	}
@@ -151,7 +160,7 @@ func (l *Lanes) Call(id int64, method string, params any) error {
 // SayNow is a message queued at once, with or without room: one said from a
 // loop that serves every channel, which must not wait on any one of them.
 func (l *Lanes) SayNow(method string, params any) error {
-	frame, err := wire.Message(method, params)
+	frame, err := wire.Message(l.As, method, params)
 	if err != nil {
 		return err
 	}
@@ -169,7 +178,7 @@ func (l *Lanes) Bulk(plain []byte) error {
 // SayAfter is a message that has to follow the bulk this sender handed over
 // before it.
 func (l *Lanes) SayAfter(method string, params any) error {
-	frame, err := wire.Message(method, params)
+	frame, err := wire.Message(l.As, method, params)
 	if err != nil {
 		return err
 	}
@@ -182,7 +191,7 @@ func (l *Lanes) SayAfter(method string, params any) error {
 // what arrives directly until the word does, so nothing is reordered by the
 // move.
 func (l *Lanes) Switch(d *direct.Direct) error {
-	word, err := wire.Message("p2p.switched", struct{}{})
+	word, err := wire.Message(l.As, "p2p.switched", struct{}{})
 	if err != nil {
 		return err
 	}

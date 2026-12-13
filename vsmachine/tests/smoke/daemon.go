@@ -37,6 +37,7 @@ func daemonChecks(t *table, acc *account) {
 		"a person's channel opens and answers a ping",
 		"Connect off in its Policy refuses the next channel",
 		"an agent's channel opens sealed and a sealed ask is answered",
+		"a page's call said as an agent is held to the agent levels",
 		"a socket cut under it is dialled again",
 		"an RDP Jump Device through it is on 3389, asks for a user, and says what refused it",
 		"a socket for its id without its key is closed 4401 and takes nothing",
@@ -110,6 +111,22 @@ func daemonChecks(t *table, acc *account) {
 	})
 
 	t.check(group, names[5], func() error {
+		if _, err := acc.person.want(204, "PATCH", "/api/policies/"+d.policy, map[string]any{"person_connect": "allow", "agent_connect": "allow", "person_commands": "allow", "agent_commands": "off"}); err != nil {
+			return err
+		}
+		return acc.person.openDevice(d.id, func(c *channel) error {
+			if _, err := c.requestAs(wire.AudienceAgent, "terminal.read", map[string]any{}, 10*time.Second); err == nil || !strings.Contains(err.Error(), "agent_commands is off") {
+				return fmt.Errorf("terminal.read as an agent answered %v, not agent_commands is off", err)
+			}
+			if _, err := c.requestAs(wire.AudienceAgent, "chat.list", map[string]any{}, 10*time.Second); err != nil {
+				return fmt.Errorf("chat.list as an agent: %w", err)
+			}
+			_, err := c.request("channel.ping", map[string]any{}, 10*time.Second)
+			return err
+		})
+	})
+
+	t.check(group, names[6], func() error {
 		if d.relay == nil {
 			return skip("the app server is reached by name, through a proxy a relay cannot stand in for")
 		}
@@ -130,9 +147,9 @@ func daemonChecks(t *table, acc *account) {
 		return acc.person.openDevice(d.id, func(*channel) error { return nil })
 	})
 
-	t.check(group, names[6], func() error { return rdpThrough(acc, d) })
+	t.check(group, names[7], func() error { return rdpThrough(acc, d) })
 
-	t.check(group, names[7], func() error {
+	t.check(group, names[8], func() error {
 		before, err := d.onlineSince()
 		if err != nil {
 			return err
@@ -170,7 +187,7 @@ func daemonChecks(t *table, acc *account) {
 		return nil
 	})
 
-	t.check(group, names[8], func() error {
+	t.check(group, names[9], func() error {
 		if _, err := acc.person.want(204, "DELETE", "/api/devices/"+d.id, nil); err != nil {
 			return err
 		}

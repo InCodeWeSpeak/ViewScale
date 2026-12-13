@@ -18,9 +18,9 @@ func (a asker) Ask(q wire.Question, wait time.Duration, gone <-chan struct{}) (w
 	return a.d.Ui.Ask(q, wait, gone)
 }
 
-// caller is the channel as the gate asks about it.
-func (c *Channel) caller() gate.Caller {
-	g := gate.Caller{Audience: c.Audience, Who: c.named(), Name: c.shown(), Log: c.logWho(), Gone: c.Ctx.Done()}
+// caller is the channel, for audience a, as the gate asks about it.
+func (c *Channel) caller(a wire.Audience) gate.Caller {
+	g := gate.Caller{Audience: a, Who: c.named(), Name: c.shown(), Log: c.logWho(a), Gone: c.Ctx.Done()}
 	if c.JumpDevice != nil {
 		g.JumpDevice = c.JumpDevice.Name
 	}
@@ -50,10 +50,26 @@ func (d *Daemon) ScreenOffers(a wire.Audience, k wire.Kind) []wire.Choice {
 	return d.gate.Offers(a, k)
 }
 
-// Approval asks the gate to allow kind for this channel, asking the person
-// at the computer where the Policy says to. It answers why not, or nil.
-func (d *Daemon) Approval(c *Channel, k wire.Kind, waiting func()) error {
-	return d.gate.Check(c.caller(), k, waiting)
+// Approval asks the gate to allow kind for audience a on this channel, asking
+// the person at the computer where the Policy says to. It answers why not, or
+// nil.
+func (d *Daemon) Approval(c *Channel, a wire.Audience, k wire.Kind, waiting func()) error {
+	return d.gate.Check(c.caller(a), k, waiting)
+}
+
+// letIn is the Policy's say on audience a joining a channel already open,
+// at its first call: Connect on this Device, and on a Jump Device its own
+// Connect and this Device's Jump Server. It answers the kind to be allowed
+// here, or the refusal.
+func letIn(c *Channel, a wire.Audience) (wire.Kind, error) {
+	r := c.JumpDevice
+	if r == nil {
+		return wire.KindConnect, nil
+	}
+	if gate.JumpDevice(r, a, wire.KindConnect) != wire.LevelAllow {
+		return "", wire.Forbidden(a, wire.KindConnect, r.Policy.Level(a, wire.KindConnect))
+	}
+	return wire.KindJumpServer, nil
 }
 
 // approvalNow is approval for an agent's ask, which waits for the answer in
@@ -61,7 +77,7 @@ func (d *Daemon) Approval(c *Channel, k wire.Kind, waiting func()) error {
 // long. It answers the refusal, or nil. Every ask reaches this computer, so
 // one on a Jump Device's channel is refused before anybody here is asked
 // anything.
-func (d *Daemon) approvalNow(c *Channel, k wire.Kind) error {
+func (d *Daemon) approvalNow(c *Channel, a wire.Audience, k wire.Kind) error {
 	// A Jump Device has nobody at it to ask: its own level is the answer, and
 	// only for what its protocol has.
 	if r := c.JumpDevice; r != nil {
@@ -72,12 +88,12 @@ func (d *Daemon) approvalNow(c *Channel, k wire.Kind) error {
 		if !has {
 			return wire.RefusedBy(wire.FeatureUnavailable("on_jump_device", feature[k], "Jump Device protocol is "+r.Protocol))
 		}
-		if level := gate.JumpDevice(r, c.Audience, k); level != wire.LevelAllow {
-			return wire.RefusedBy(wire.Forbidden(c.Audience, k, r.Policy.Level(c.Audience, k)))
+		if level := gate.JumpDevice(r, a, k); level != wire.LevelAllow {
+			return wire.RefusedBy(wire.Forbidden(a, k, r.Policy.Level(a, k)))
 		}
 		return nil
 	}
-	why := d.Approval(c, k, func() {
+	why := d.Approval(c, a, k, func() {
 		d.send(wire.Notify("ask.waiting", wire.AskWaitingParams{ChannelID: c.ChannelID, Kind: k}))
 	})
 	if why != nil {
@@ -102,36 +118,44 @@ func (d *Daemon) refuse(c *Channel, m wire.ChannelMessage, why error) {
 	d.Replying(c, m)(nil, wire.RefusedBy(why))
 }
 
-// allowedOn is whether m may be handled now. Off is refused at once, and so is
-// a message that needs Control where the screen has none to give. Prompt puts
-// m aside and asks, unless a question for the same kind is already out for
-// this channel, which m then waits on.
+// allowedOn is whether m may be handled now, for the audience it says. Off is
+// refused at once, and so is a message that needs Control where the screen
+// has none to give. Prompt puts m aside and asks, unless a question for the
+// same audience and kind is already out for this channel, which m then waits
+// on.
 func (d *Daemon) allowedOn(c *Channel, m wire.ChannelMessage, k wire.Kind) bool {
-	switch d.Standing(c.Audience, k) {
+	a := m.Audience
+	switch d.Standing(a, k) {
 	case wire.LevelAllow:
 		return true
 	case wire.LevelOff:
-		d.refuse(c, m, wire.Forbidden(c.Audience, k, wire.LevelOff))
+		d.refuse(c, m, wire.Forbidden(a, k, wire.LevelOff))
 		return false
 	}
+	key := asked{a, k}
 	c.mu.Lock()
 	if c.asking == nil {
-		c.asking = map[wire.Kind][]wire.ChannelMessage{}
+		c.asking = map[asked][]wire.ChannelMessage{}
 	}
-	out := len(c.asking[k]) > 0
-	c.asking[k] = append(c.asking[k], m)
+	out := len(c.asking[key]) > 0
+	c.asking[key] = append(c.asking[key], m)
 	c.mu.Unlock()
 	if out {
 		return false
 	}
 	go d.Safely(c, func() {
-		why := d.Approval(c, k, func() { d.say(c, "ask.waiting", wire.AskWaitingParams{Kind: k}) })
+		why := d.Approval(c, a, k, func() { d.say(c, "ask.waiting", wire.AskWaitingParams{Kind: k}) })
 		c.mu.Lock()
-		aside := c.asking[k]
-		delete(c.asking, k)
+		aside := c.asking[key]
+		delete(c.asking, key)
 		c.mu.Unlock()
 		if c.Ctx.Err() != nil {
 			return
+		}
+		// An audience let in has its side now, whatever the Policy says by the
+		// time its calls come round again.
+		if why == nil && (k == wire.KindConnect || k == wire.KindJumpServer) {
+			d.joinSide(c, a)
 		}
 		for _, held := range aside {
 			if why != nil {

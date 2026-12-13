@@ -212,8 +212,14 @@ func (c *channel) until(what string, wait time.Duration, pass func(frame) (bool,
 // request is a call and its reply: the result, or the reply's error as a
 // replyError.
 func (c *channel) request(method string, params map[string]any, wait time.Duration) (map[string]any, error) {
+	return c.requestAs(wire.AudiencePerson, method, params, wait)
+}
+
+// requestAs is request said for audience a, as a page's agent (WebMCP) says
+// it on the page's own channel.
+func (c *channel) requestAs(a wire.Audience, method string, params map[string]any, wait time.Duration) (map[string]any, error) {
 	c.mu.Lock()
-	id, err := c.ch.Call(method, params)
+	id, err := c.ch.CallAs(a, method, params)
 	if err == nil {
 		if c.calls == nil {
 			c.calls = map[int64]string{}

@@ -47,7 +47,7 @@ func (d *Daemon) AddChannel(c *Channel) bool {
 	// Let in by the person at the computer: later channels of its audience
 	// join without asking, for the session.
 	if c.admitted {
-		d.gate.KeepIn(session, c.Audience, wire.KindConnect)
+		d.gate.KeepIn(session, c.OpenedAs, wire.KindConnect)
 	}
 	return true
 }
@@ -95,7 +95,9 @@ func (d *Daemon) chatParties() []*chat.Party {
 	open := d.chatChannels()
 	out := make([]*chat.Party, 0, len(open))
 	for _, c := range open {
-		out = append(out, c.party)
+		for _, s := range c.allSides() {
+			out = append(out, s.party)
+		}
 	}
 	return out
 }
@@ -140,16 +142,21 @@ func (d *Daemon) CloseChannel(id string, why error) {
 	}
 	// Its pointer and keyboard are let go of, it watches and hears nothing
 	// more, and it leaves its session.
-	d.screen.Close(c.seat)
-	c.line.Close()
+	sides := c.allSides()
+	for _, s := range sides {
+		d.screen.Close(s.seat)
+		s.line.Close()
+	}
 	c.Stop()
 	c.Lanes.Close()
 	c.Paths.Close()
 	// An upload cut off part way is closed and removed with its channel, or its
 	// file stays open in this process until it restarts.
-	c.Files.Close()
 	// The chat kept for it has nobody to read it.
-	d.talk.Leave(c.party)
+	for _, s := range sides {
+		s.Files.Close()
+		d.talk.Leave(s.party)
+	}
 	d.send(wire.Notify("channel.close", wire.ChannelCloseParams{ChannelID: id, Why: wire.WhyOf(why)}))
 	d.peopleChanged()
 }
@@ -168,6 +175,8 @@ func (d *Daemon) CloseChannels(why error) {
 // before stays given.
 func (d *Daemon) enforceCaps() {
 	for _, c := range d.channels() {
-		d.screen.Enforce(c.seat)
+		for _, s := range c.allSides() {
+			d.screen.Enforce(s.seat)
+		}
 	}
 }

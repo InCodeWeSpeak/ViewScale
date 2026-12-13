@@ -22,7 +22,7 @@ import (
 // notification by its method, and a reply under "result" or "error".
 // The bytes of a file sent back are counted.
 type saidChannel struct {
-	*device.Channel
+	*device.Side
 	mu    sync.Mutex
 	said  map[string][]string
 	filed int
@@ -31,7 +31,7 @@ type saidChannel struct {
 func newSaidChannel(d *device.Daemon, id string, audience wire.Audience) *saidChannel {
 	s := &saidChannel{said: map[string][]string{}}
 	allow := lanes.NewAllowance()
-	s.Channel = fitted(d, &device.Channel{ChannelID: id, Audience: audience, Allow: allow})
+	s.Side = fitted(d, &device.Channel{ChannelID: id, OpenedAs: audience, Allow: allow})
 	s.Lanes = lanes.NewLanes(nil, func(plain []byte, _ bool) error {
 		if len(plain) > 0 && plain[0] == wire.FrameMessage {
 			var m struct {
@@ -101,7 +101,7 @@ func TestFilesListFloodOneAtATime(t *testing.T) {
 	before := runtime.NumGoroutine()
 	const flood = 300
 	for i := range flood {
-		frame, err := wire.CallMessage(int64(i+1), "files.list", wire.FilesListParams{Path: dir})
+		frame, err := wire.CallMessage(wire.AudiencePerson, int64(i+1), "files.list", wire.FilesListParams{Path: dir})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -163,7 +163,7 @@ func TestDownloadCancelled(t *testing.T) {
 	startWorker(t, d, c.Channel)
 	c.Files.Get(wire.FilesGetParams{Name: name}, d.Replying(c.Channel, wire.ChannelMessage{ID: json.RawMessage(`1`)}))
 	waitFor(t, "files.get answered", func() bool { return len(c.heard("result")) == 1 })
-	frame, err := wire.Message("files.cancel", map[string]any{})
+	frame, err := wire.Message(wire.AudiencePerson, "files.cancel", map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}

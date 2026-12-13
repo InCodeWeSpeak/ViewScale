@@ -283,7 +283,9 @@ func (h *Hub) AgentAsk(ctx context.Context, channel, method string, params map[s
 	if m == nil {
 		return nil, errNoAgentChannel
 	}
-	inner, err := json.Marshal(map[string]any{"method": method, "params": params})
+	// Whoever seals a call says its audience: an ask carried here is always
+	// an agent's.
+	inner, err := json.Marshal(map[string]any{"method": method, "params": params, "audience": "agent"})
 	if err != nil {
 		return nil, err
 	}

@@ -34,14 +34,14 @@ func TestChannelsCounted(t *testing.T) {
 		if i%2 == 1 {
 			audience = wire.AudienceAgent
 		}
-		if !d.AddChannel(&device.Channel{ChannelID: strconv.Itoa(i), Audience: audience}) {
+		if !d.AddChannel(&device.Channel{ChannelID: strconv.Itoa(i), OpenedAs: audience}) {
 			t.Fatalf("channel %d refused", i+1)
 		}
 	}
-	if d.AddChannel(&device.Channel{ChannelID: "one more", Audience: wire.AudienceAgent}) {
+	if d.AddChannel(&device.Channel{ChannelID: "one more", OpenedAs: wire.AudienceAgent}) {
 		t.Fatal("one past the limit was taken")
 	}
-	if !d.AddChannel(&device.Channel{ChannelID: "0", Audience: wire.AudiencePerson}) {
+	if !d.AddChannel(&device.Channel{ChannelID: "0", OpenedAs: wire.AudiencePerson}) {
 		t.Fatal("a channel already open was refused its own place")
 	}
 }
@@ -53,7 +53,7 @@ func TestHeardQueuesByPriority(t *testing.T) {
 	d := device.New(device.Config{})
 	c := &device.Channel{ChannelID: "c", Allow: lanes.NewAllowance(), Inbox: lanes.NewQueue[device.Inbound]()}
 	for _, method := range []string{"files.list", "screen.start", "chat.create", "screen.ask", "no.such", "channel.ping", "audio.ask", "files.get"} {
-		frame, err := wire.Message(method, map[string]any{"n": 2})
+		frame, err := wire.Message(wire.AudiencePerson, method, map[string]any{"n": 2})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -118,7 +118,13 @@ func replyingChannel(t *testing.T, d *device.Daemon, c *device.Channel) chan []b
 // call sends one call on c, and reads the reply to it into R.
 func call[R any](t *testing.T, d *device.Daemon, c *device.Channel, sent chan []byte, id int64, method string, params any) replyOf[R] {
 	t.Helper()
-	frame, err := wire.CallMessage(id, method, params)
+	return callAs[R](t, d, c, sent, wire.AudiencePerson, id, method, params)
+}
+
+// callAs is call said for audience a.
+func callAs[R any](t *testing.T, d *device.Daemon, c *device.Channel, sent chan []byte, a wire.Audience, id int64, method string, params any) replyOf[R] {
+	t.Helper()
+	frame, err := wire.CallMessage(a, id, method, params)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +178,7 @@ func TestUnknownCallAnsweredNoMethod(t *testing.T) {
 			d := device.New(device.Config{})
 			c := &device.Channel{ChannelID: "c", JumpDevice: tc.jumpDevice}
 			sent := replyingChannel(t, d, c)
-			frame, err := wire.Message(tc.method, struct{}{})
+			frame, err := wire.Message(wire.AudiencePerson, tc.method, struct{}{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -195,7 +201,7 @@ func TestUnknownCallAnsweredNoMethod(t *testing.T) {
 // nothing, and nothing else is said.
 func TestRefusedCallAnsweredWithItsID(t *testing.T) {
 	d, _ := askingDaemon(false, wire.PolicyForDevice{PersonScreenView: wire.LevelOff, PersonCommands: wire.LevelOff})
-	c := &device.Channel{ChannelID: "c", Audience: wire.AudiencePerson}
+	c := &device.Channel{ChannelID: "c", OpenedAs: wire.AudiencePerson}
 	sent := replyingChannel(t, d, c)
 	d.AddChannel(c)
 	for i, method := range []string{"screen.start", "session.open"} {
@@ -214,7 +220,7 @@ func TestRefusedCallAnsweredWithItsID(t *testing.T) {
 // A call whose params do not read is answered "Invalid params.".
 func TestCallWithBadParams(t *testing.T) {
 	d, _ := askingDaemon(false, wire.PolicyForDevice{PersonCommands: wire.LevelAllow})
-	c := &device.Channel{ChannelID: "c", Audience: wire.AudiencePerson}
+	c := &device.Channel{ChannelID: "c", OpenedAs: wire.AudiencePerson}
 	sent := replyingChannel(t, d, c)
 	d.AddChannel(c)
 	m := call[struct{}](t, d, c, sent, 3, "chat.create", map[string]any{"text": 5})
@@ -227,7 +233,7 @@ func TestCallWithBadParams(t *testing.T) {
 // empty value, and params that do not read drop the message.
 func TestOnReadsParamsOrDrops(t *testing.T) {
 	var got []string
-	handle := device.On(func(_ *device.Daemon, _ *device.Channel, p wire.ChatSayParams) { got = append(got, p.Text) })
+	handle := device.On(func(_ *device.Daemon, _ *device.Side, p wire.ChatSayParams) { got = append(got, p.Text) })
 	for _, params := range []string{`{"text":"hi"}`, ``, `{"text":`, `{"text":5}`} {
 		handle(nil, nil, wire.ChannelMessage{Params: json.RawMessage(params)})
 	}
@@ -240,7 +246,7 @@ func TestOnReadsParamsOrDrops(t *testing.T) {
 // is no such ask, and when what it carries does not read.
 func TestAgentAskRefusals(t *testing.T) {
 	d := device.New(device.Config{})
-	d.AddChannel(d.Prepare(&device.Channel{ChannelID: "held", Audience: wire.AudienceAgent, Keys: testKeys(t, "held"), Allow: lanes.NewAllowance()}))
+	d.AddChannel(d.Prepare(&device.Channel{ChannelID: "held", OpenedAs: wire.AudienceAgent, Keys: testKeys(t, "held"), Allow: lanes.NewAllowance()}, wire.AudienceAgent).Channel)
 	for _, tc := range []struct {
 		channel, method string
 		params          json.RawMessage
@@ -276,7 +282,7 @@ func testKeys(t *testing.T, channel string) *seal.ChannelKeys {
 // channel's keys, and the answer opened. The channel's own keys seal toward
 // the Device as the app server's do, since both ends derive the same two.
 func agentAsk(d *device.Daemon, channel, method string, params json.RawMessage) (any, error) {
-	plain, _ := json.Marshal(wire.AgentAsk{Method: method, Params: params})
+	plain, _ := json.Marshal(wire.AgentAsk{Method: method, Params: params, Audience: wire.AudienceAgent})
 	p := wire.AgentAskParams{ChannelID: channel}
 	c := d.Channel(channel)
 	if c != nil && c.Keys != nil {
@@ -299,7 +305,13 @@ func agentAsk(d *device.Daemon, channel, method string, params json.RawMessage) 
 // ---- the screen's pace ----
 
 // fitted gives a channel built by a test what OpenChannel gives it.
-func fitted(d *device.Daemon, c *device.Channel) *device.Channel { return d.Prepare(c) }
+// Its side is the audience it opened as, a person's where it says none.
+func fitted(d *device.Daemon, c *device.Channel) *device.Side {
+	if c.OpenedAs == "" {
+		c.OpenedAs = wire.AudiencePerson
+	}
+	return d.Prepare(c, c.OpenedAs)
+}
 
 // A direct path set up over a channel as a viewer sets one up, through an app server
 // path faked in memory that carries the offer, the answer and every candidate
@@ -348,7 +360,7 @@ func directOverTheChannel(t *testing.T, deviceCandidates bool) {
 	}
 
 	d := device.New(device.Config{})
-	c := fitted(d, &device.Channel{ChannelID: "c", Keys: deviceKeys, Ice: servers, Allow: lanes.NewAllowance()})
+	c := fitted(d, &device.Channel{ChannelID: "c", Keys: deviceKeys, Ice: servers, Allow: lanes.NewAllowance()}).Channel
 	startWorker(t, d, c)
 	dropped := atomic.Int32{}
 	c.Lanes = lanes.NewLanes(deviceKeys.SealToViewerBytes, func(sealed []byte, _ bool) error {
@@ -382,6 +394,7 @@ func directOverTheChannel(t *testing.T, deviceCandidates bool) {
 		pass(toDevice)(sealed)
 		return nil
 	}, ch.Direct, lanes.NewAllowance())
+	ch.Lanes.As = wire.AudiencePerson
 	defer ch.Lanes.Close()
 	answered := make(chan time.Time, 1)
 	heard := atomic.Int32{}
@@ -822,18 +835,18 @@ func TestFilesAllowHoldsForTheSession(t *testing.T) {
 	c := d.Channel("p1")
 	waited := 0
 	ui.said <- wire.ChoiceDeny
-	if why := d.Approval(c, wire.KindFiles, func() { waited++ }); !errors.Is(why, wire.ErrDeclined) {
+	if why := d.Approval(c, wire.AudiencePerson, wire.KindFiles, func() { waited++ }); !errors.Is(why, wire.ErrDeclined) {
 		t.Fatalf("denied: %q", why)
 	}
 	if q := ui.next(t); q.Kind != wire.KindFiles || window.Asking(q) != "Maya Lin <maya@example.com> wants to use the files on this computer." {
 		t.Fatalf("asked %+v", q)
 	}
 	ui.said <- wire.ChoiceAllow
-	if why := d.Approval(c, wire.KindFiles, func() { waited++ }); why != nil {
+	if why := d.Approval(c, wire.AudiencePerson, wire.KindFiles, func() { waited++ }); why != nil {
 		t.Fatalf("allowed: %q", why)
 	}
 	ui.next(t)
-	if why := d.Approval(c, wire.KindFiles, func() { waited++ }); why != nil {
+	if why := d.Approval(c, wire.AudiencePerson, wire.KindFiles, func() { waited++ }); why != nil {
 		t.Fatalf("again: %q", why)
 	}
 	ui.none(t)
@@ -841,7 +854,7 @@ func TestFilesAllowHoldsForTheSession(t *testing.T) {
 		t.Fatalf("said it waited %d times, not 2", waited)
 	}
 	d.Policy().Change(func(f *store.PolicyFile) { f.Policy.PersonFiles = wire.LevelOff })
-	if why := d.Approval(c, wire.KindFiles, func() {}); wire.CodeOf(why) != wire.CodeNotAllowed {
+	if why := d.Approval(c, wire.AudiencePerson, wire.KindFiles, func() {}); wire.CodeOf(why) != wire.CodeNotAllowed {
 		t.Fatalf("off: %q", why)
 	}
 	ui.none(t)
@@ -873,7 +886,7 @@ func TestScreenCardOffersWhatCanBeGranted(t *testing.T) {
 	}
 	c := d.Channel("p1")
 	ui.said <- wire.ChoiceView
-	if why := d.Approval(c, wire.KindScreenControl, func() {}); !errors.Is(why, wire.ErrDeclined) {
+	if why := d.Approval(c, wire.AudiencePerson, wire.KindScreenControl, func() {}); !errors.Is(why, wire.ErrDeclined) {
 		t.Fatalf("View to Control: %q", why)
 	}
 	ui.next(t)
@@ -881,7 +894,7 @@ func TestScreenCardOffersWhatCanBeGranted(t *testing.T) {
 		t.Fatal("View did not keep watching alone")
 	}
 	ui.said <- wire.ChoiceControl
-	if why := d.Approval(c, wire.KindScreenControl, func() {}); why != nil {
+	if why := d.Approval(c, wire.AudiencePerson, wire.KindScreenControl, func() {}); why != nil {
 		t.Fatalf("View and Control: %q", why)
 	}
 	if q := ui.next(t); !slices.Equal(q.Offers, []wire.Choice{wire.ChoiceDeny, wire.ChoiceControl}) || window.Asking(q) != "Maya Lin <maya@example.com> wants to control the screen." {

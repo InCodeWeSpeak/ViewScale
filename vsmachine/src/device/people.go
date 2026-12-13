@@ -49,27 +49,29 @@ func (d *Daemon) onDevice() []wire.PresentOn {
 			at[key] = i
 			out = append(out, wire.PresentOn{Name: c.shown()})
 		}
-		if c.Audience == wire.AudienceAgent {
-			out[i].Agent = true
-		} else {
-			out[i].Person = true
+		for _, s := range c.allSides() {
+			if s.Audience == wire.AudienceAgent {
+				out[i].Agent = true
+			} else {
+				out[i].Person = true
+			}
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
 }
 
-// windowName is a channel's name in the window on the computer: an agent is
-// its person's.
-func windowName(c *Channel) string {
-	if c.Audience == wire.AudienceAgent {
+// windowName is a channel's name in the window on the computer, for audience
+// a: an agent is its person's.
+func windowName(c *Channel, a wire.Audience) string {
+	if a == wire.AudienceAgent {
 		return c.shown() + "'s agent"
 	}
 	return c.shown()
 }
 
 // arrivals writes who joined and who left: an account once however many tabs
-// it holds here, and its agent apart from it. A person joining is
+// it holds here, and its agent apart from it, whichever channel it is on. A person joining is
 // said in the chat as well, so whoever is at this computer and everybody else
 // on it sees who has arrived; an agent is said in the window on the computer
 // alone, since its every ask holds a channel of its own.
@@ -79,10 +81,12 @@ func (d *Daemon) arrivals() {
 	person := map[string]bool{}
 	name := map[string]string{}
 	for _, c := range d.reg.open {
-		key := c.userID + "/" + c.logWho()
-		here[key] = c.logWho()
-		person[key] = c.Audience == wire.AudiencePerson
-		name[key] = windowName(c)
+		for _, s := range c.allSides() {
+			key := c.userID + "/" + s.Who()
+			here[key] = s.Who()
+			person[key] = s.Audience == wire.AudiencePerson
+			name[key] = windowName(c, s.Audience)
+		}
 	}
 	before := d.reg.present
 	d.reg.present = here

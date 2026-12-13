@@ -19,11 +19,11 @@ func TestJumpDeviceChannelReachesNothingHere(t *testing.T) {
 	c := &device.Channel{ChannelID: "c", Allow: lanes.NewAllowance(), Inbox: lanes.NewQueue[device.Inbound](),
 		JumpDevice: &wire.JumpDevice{ID: "mch_r", Protocol: "ssh"}}
 	for _, method := range []string{
-		"screen.control", "screen.read", "screen.use", "screens.list", "screens.update",
+		"screen.control", "screens.list", "screens.update",
 		"files.list", "files.get", "files.put", "files.delete", "chat.create",
 		"elevation.create", "audio.start",
 	} {
-		frame, err := wire.Message(method, map[string]any{})
+		frame, err := wire.Message(wire.AudiencePerson, method, map[string]any{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -36,8 +36,11 @@ func TestJumpDeviceChannelReachesNothingHere(t *testing.T) {
 	if _, ok := c.Inbox.Get(); ok {
 		t.Error("a file's bytes were taken")
 	}
-	for _, method := range []string{"session.open", "session.size", "session.leave", "session.clear", "screen.start", "screen.stop", "screen.ask", "screen.full", "channel.input", "clipboard.read", "clipboard.update", "channel.heartbeat"} {
-		frame, _ := wire.Message(method, map[string]any{})
+	for _, method := range []string{"session.open", "session.size", "session.leave", "session.clear", "screen.start", "screen.stop", "screen.ask", "screen.full", "channel.input", "clipboard.read", "clipboard.update", "channel.heartbeat",
+		// An agent's look at the Jump Device's own page or desktop, asked on the
+		// channel as a page may ask it.
+		"screen.read", "screen.use"} {
+		frame, _ := wire.Message(wire.AudiencePerson, method, map[string]any{})
 		d.Heard(c, frame)
 		if in, ok := c.Inbox.Get(); !ok || in.M.Method != method {
 			t.Errorf("%s was not taken", method)

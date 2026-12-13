@@ -33,9 +33,14 @@ func SessionFrame(b []byte) []byte {
 	return append([]byte{FrameSession}, b...)
 }
 
-// Message is a notification framed to be sealed.
-func Message(method string, params any) ([]byte, error) {
-	body, err := Notify(method, params)
+// Message is a notification framed to be sealed, said for audience a: a
+// client says whether a person or an agent sends it; the Device says none.
+func Message(a Audience, method string, params any) ([]byte, error) {
+	raw, err := json.Marshal(params)
+	if err != nil {
+		return nil, err
+	}
+	body, err := json.Marshal(Envelope{JSONRPC: "2.0", Method: method, Params: raw, Audience: a})
 	if err != nil {
 		return nil, err
 	}
@@ -44,12 +49,12 @@ func Message(method string, params any) ([]byte, error) {
 
 // CallMessage is a call framed to be sealed, numbered so its reply can be
 // matched to it.
-func CallMessage(id int64, method string, params any) ([]byte, error) {
+func CallMessage(a Audience, id int64, method string, params any) ([]byte, error) {
 	raw, err := json.Marshal(params)
 	if err != nil {
 		return nil, err
 	}
-	body, err := json.Marshal(Envelope{JSONRPC: "2.0", ID: json.RawMessage(strconv.FormatInt(id, 10)), Method: method, Params: raw})
+	body, err := json.Marshal(Envelope{JSONRPC: "2.0", ID: json.RawMessage(strconv.FormatInt(id, 10)), Method: method, Params: raw, Audience: a})
 	if err != nil {
 		return nil, err
 	}

@@ -16,6 +16,12 @@ const (
 	AudienceAgent  Audience = "agent"
 )
 
+// Valid is whether a is one of the two audiences.
+func (a Audience) Valid() bool { return a == AudiencePerson || a == AudienceAgent }
+
+// ErrAudience is a call that says neither audience.
+var ErrAudience = MustBe("bad_audience", "audience", "person or agent")
+
 // Level is what one Policy setting says for one audience: off refuses, prompt
 // asks the person at the computer, allow goes ahead with no question.
 type Level string
@@ -276,6 +282,8 @@ type Envelope struct {
 	Params  json.RawMessage `json:"params,omitempty"`
 	Result  any             `json:"result,omitempty"`
 	Error   *RPCError       `json:"error,omitempty"`
+	// Audience is who a client's message is from (ChannelMessage).
+	Audience Audience `json:"audience,omitempty"`
 }
 
 func Notify(method string, params any) ([]byte, error) {
@@ -438,10 +446,13 @@ type AgentAskParams struct {
 	Sealed string `json:"sealed"`
 }
 
-// AgentAsk is what an agent's ask carries, sealed: the method and its params.
+// AgentAsk is what an ask carried by the app server holds, sealed: the
+// method, its params, and the audience it is made for, which the app server
+// writes as agent whatever its caller sent.
 type AgentAsk struct {
-	Method string          `json:"method"`
-	Params json.RawMessage `json:"params,omitempty"`
+	Method   string          `json:"method"`
+	Params   json.RawMessage `json:"params,omitempty"`
+	Audience Audience        `json:"audience"`
 }
 
 // What an agent's asks carry, where it is not what the same message carries on
@@ -739,6 +750,9 @@ type ChannelMessage struct {
 	ID     json.RawMessage `json:"id,omitempty"`
 	Method string          `json:"method"`
 	Params json.RawMessage `json:"params,omitempty"`
+	// Audience is who the message is from, a person or an agent, set by
+	// whoever sealed it; the Policy, the questions asked and the log follow it.
+	Audience Audience `json:"audience"`
 	// When it was read off the channel, in Unix milliseconds.
 	Arrived int64 `json:"-"`
 }

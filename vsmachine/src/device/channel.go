@@ -28,14 +28,18 @@ import (
 )
 
 // Channel is one client's connection to this Device: a person's Connect page,
-// a script with an API key, or an agent's one call. Everything that client
-// does rides it -- the screen, chat, files -- each checked against the Policy when it
-// is used rather than when the channel opened, so a level changed mid-session
-// takes effect on the next use.
+// a script with an API key, or an agent's held channel. Every channel is the
+// same: each call on it says its audience, a person or an agent, and is
+// checked against the Policy for that audience when it is used rather than
+// when the channel opened, so a level changed mid-session takes effect on the
+// next use. What a call starts -- a place at the screen, on the shared
+// session, in the chat, its files -- is kept apart for each audience (Side).
 type Channel struct {
 	Daemon    *Daemon
 	ChannelID string
-	Audience  wire.Audience
+	// OpenedAs is the audience of the call that opened the channel, let in
+	// when it opened; another audience is let in at its first call.
+	OpenedAs wire.Audience
 	// who is on the other end, for a line of chat to be attributed to and for
 	// everybody on this Device to see: the account, its name and address, and
 	// what it came in on.
@@ -46,12 +50,17 @@ type Channel struct {
 	// admitted is that the person at the computer let this channel in; it is
 	// kept for the session, for its audience, once the channel has its place.
 	admitted bool
-	// mu is this channel's own lock, for what it has put aside while the
-	// person at the computer is asked.
+	// mu is this channel's own lock, for its sides and what it has put aside
+	// while the person at the computer is asked.
 	mu sync.Mutex
+	// sides is what each audience let in on this channel holds, and frames is
+	// the side the client's raw frames -- typing into the Shell, a file's
+	// bytes -- belong to: the one whose call last started them.
+	sides  map[wire.Audience]*Side
+	frames atomic.Pointer[Side]
 	// What this channel has put aside while the person at the computer is
-	// asked, by the kind asked about (approvals.go).
-	asking map[wire.Kind][]wire.ChannelMessage
+	// asked, by the audience and kind asked about (approvals.go).
+	asking map[asked][]wire.ChannelMessage
 	// When the client last said anything on it, in Unix seconds. A channel
 	// that has gone quiet for channelIdle is closed.
 	heardAt atomic.Int64
@@ -72,15 +81,45 @@ type Channel struct {
 	// What every queue of this channel holds, in bytes, each way.
 	Allow *lanes.Allowance
 
-	// This channel at the Screen, and its files.
-	seat  *viewing.Seat
-	Files *files.Transfers
-	// The Jump Device this channel is for, nil for this Device, and its place
-	// on the shared session, the Terminal or the Jump Device's.
+	// The Jump Device this channel is for, nil for this Device.
 	JumpDevice *wire.JumpDevice
-	line       *terminal.Line
-	// This channel in the chat.
-	party *chat.Party
+}
+
+// Side is one audience on a channel: its place at the Screen, on the shared
+// session (the Terminal or the Jump Device's), in the chat, and its files.
+// It is the channel as each feature sees it, named in the log as its
+// audience.
+type Side struct {
+	*Channel
+	Audience wire.Audience
+	seat     *viewing.Seat
+	line     *terminal.Line
+	party    *chat.Party
+	Files    *files.Transfers
+}
+
+// asked is what a channel puts messages aside for: one audience, one kind.
+type asked struct {
+	a wire.Audience
+	k wire.Kind
+}
+
+// Side is the side for audience a, nil until it is let in.
+func (c *Channel) Side(a wire.Audience) *Side {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.sides[a]
+}
+
+// allSides is every side let in on the channel.
+func (c *Channel) allSides() []*Side {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]*Side, 0, len(c.sides))
+	for _, s := range c.sides {
+		out = append(out, s)
+	}
+	return out
 }
 
 // OpenChannel opens a client's one channel. It answers with what that client
@@ -128,11 +167,15 @@ func (d *Daemon) OpenChannel(p wire.ChannelOpenParams) (*wire.ChannelOpenOk, err
 	ctx, stop := context.WithCancel(context.Background())
 	c := &Channel{
 		JumpDevice: jumpDevice,
-		Daemon:     d, ChannelID: p.ChannelID, Audience: p.Audience, who: p.Who, email: p.Email, userID: p.UserID, client: p.Client,
+		Daemon:     d, ChannelID: p.ChannelID, OpenedAs: p.Audience, who: p.Who, email: p.Email, userID: p.UserID, client: p.Client,
 		Keys: keys, Ice: p.ICEServers, Ctx: ctx, Stop: stop, Allow: lanes.NewAllowance(),
 		Inbox: lanes.NewQueue[Inbound](),
 	}
-	d.Prepare(c)
+	if !p.Audience.Valid() {
+		stop()
+		return nil, wire.RefusedBy(wire.ErrAudience)
+	}
+	opener := d.Prepare(c, p.Audience)
 	// Let in before it takes anything else: a channel still waiting hears no
 	// chat and holds no place.
 	letOn, err := d.admit(c)
@@ -141,7 +184,7 @@ func (d *Daemon) OpenChannel(p wire.ChannelOpenParams) (*wire.ChannelOpenOk, err
 		return nil, err
 	}
 	defer letOn()
-	d.talk.Join(c.party)
+	d.talk.Join(opener.party)
 	c.touch()
 	var seal func([]byte) ([]byte, error)
 	if keys != nil {
@@ -155,12 +198,12 @@ func (d *Daemon) OpenChannel(p wire.ChannelOpenParams) (*wire.ChannelOpenOk, err
 	if !d.AddChannel(c) {
 		stop()
 		c.Lanes.Close()
-		d.talk.Leave(c.party)
+		d.talk.Leave(opener.party)
 		return nil, wire.RefusedBy(wire.TooMany("too_many_open", "open channels", MaxChannels, MaxChannels))
 	}
 	go d.Work(c)
 	d.peopleChanged()
-	d.elevate.Announce(c.elevateCaller(), c.Say)
+	d.elevate.Announce(opener.elevateCaller(), c.Say)
 
 	if jumpDevice != nil {
 		return &wire.ChannelOpenOk{
@@ -185,28 +228,39 @@ func (d *Daemon) OpenChannel(p wire.ChannelOpenParams) (*wire.ChannelOpenOk, err
 	}, nil
 }
 
-// Prepare gives a channel its place in each feature that keeps something for
-// it: its seat at the Screen, its place on a shared session, its files, and
-// its place in the chat.
-// It starts nothing; every channel opened is prepared.
-func (d *Daemon) Prepare(c *Channel) *Channel {
+// Prepare gives a channel its side for audience a: its place in each feature
+// that keeps something for it -- its seat at the Screen, its place on a
+// shared session, its files, and its place in the chat. It starts nothing.
+// The channel's own paths are made with its first side.
+func (d *Daemon) Prepare(c *Channel, a wire.Audience) *Side {
 	c.Daemon = d
 	sealed := c.Keys != nil
-	c.line = d.terminal.Line(c, c.JumpDevice, c.Audience, sealed)
+	s := &Side{Channel: c, Audience: a}
+	s.line = d.terminal.Line(s, c.JumpDevice, a, sealed)
 	// A Jump Device's Screen is its page, which its place on the session holds.
 	var page viewing.OnPage
 	if c.JumpDevice != nil {
-		page = onPage{c.line}
+		page = onPage{s.line}
 	}
-	c.seat = d.screen.Seat(c, c.Audience, sealed, page)
-	c.Files = files.NewTransfers(c, func() error {
-		if level := d.Standing(c.Audience, wire.KindFiles); level != wire.LevelAllow {
-			return wire.Forbidden(c.Audience, wire.KindFiles, level)
+	s.seat = d.screen.Seat(s, a, sealed, page)
+	s.Files = files.NewTransfers(s, func() error {
+		if level := d.Standing(a, wire.KindFiles); level != wire.LevelAllow {
+			return wire.Forbidden(a, wire.KindFiles, level)
 		}
 		return nil
 	}, d.talk.Landed)
-	// In the chat, but hearing nothing until it is let in (OpenChannel).
-	c.party = d.talk.Party(c, c.Allow, chat.Who{Name: c.who, UserID: c.userID, Log: c.logWho(), Agent: c.Audience == wire.AudienceAgent}, sealed)
+	// In the chat, but hearing nothing until it is let in.
+	s.party = d.talk.Party(s, c.Allow, chat.Who{Name: c.who, UserID: c.userID, Log: s.Who(), Agent: a == wire.AudienceAgent}, sealed)
+	c.mu.Lock()
+	if c.sides == nil {
+		c.sides = map[wire.Audience]*Side{}
+	}
+	c.sides[a] = s
+	c.mu.Unlock()
+	c.frames.CompareAndSwap(nil, s)
+	if c.Paths != nil {
+		return s
+	}
 	c.Paths = &direct.Setups{Sealed: sealed, Ice: c.Ice,
 		Take:    func(n int) bool { return d.takeIn(c, n) },
 		Give:    c.Allow.GiveIn,
@@ -215,7 +269,7 @@ func (d *Daemon) Prepare(c *Channel) *Channel {
 		Dropped: func() { d.DirectDropped(c) },
 		Say:     func(method string, params any) { d.say(c, method, params) },
 		Safely:  func(work func()) { d.Safely(c, work) }}
-	return c
+	return s
 }
 
 // onPage is a channel's place on a Jump Device's page, as the Screen uses it.
@@ -248,24 +302,24 @@ func (p onPage) Page() viewing.Page {
 func (d *Daemon) admit(c *Channel) (func(), error) {
 	none := func() {}
 	if c.JumpDevice != nil {
-		if gate.JumpDevice(c.JumpDevice, c.Audience, wire.KindConnect) != wire.LevelAllow {
-			audit.System("Connection refused: " + c.logWho() + " (not allowed)")
-			return nil, wire.RefusedBy(wire.Forbidden(c.Audience, wire.KindConnect, c.JumpDevice.Policy.Level(c.Audience, wire.KindConnect)))
+		if gate.JumpDevice(c.JumpDevice, c.OpenedAs, wire.KindConnect) != wire.LevelAllow {
+			audit.System("Connection refused: " + c.logWho(c.OpenedAs) + " (not allowed)")
+			return nil, wire.RefusedBy(wire.Forbidden(c.OpenedAs, wire.KindConnect, c.JumpDevice.Policy.Level(c.OpenedAs, wire.KindConnect)))
 		}
 		// This Device's own Jump Server: whether it carries the connection at all,
 		// asked of the person at it on Prompt.
-		if why := d.Approval(c, wire.KindJumpServer, func() {
+		if why := d.Approval(c, c.OpenedAs, wire.KindJumpServer, func() {
 			d.send(wire.Notify("channel.waiting", wire.ChannelWaitingParams{ChannelID: c.ChannelID}))
 		}); why != nil {
-			audit.System("Connection refused: " + c.logWho() + " (" + why.Error() + ")")
+			audit.System("Connection refused: " + c.logWho(c.OpenedAs) + " (" + why.Error() + ")")
 			return nil, wire.RefusedBy(why)
 		}
 		return none, nil
 	}
-	switch d.Standing(c.Audience, wire.KindConnect) {
+	switch d.Standing(c.OpenedAs, wire.KindConnect) {
 	case wire.LevelOff:
-		audit.System("Connection refused: " + c.logWho() + " (not allowed)")
-		return nil, wire.RefusedBy(wire.Forbidden(c.Audience, wire.KindConnect, wire.LevelOff))
+		audit.System("Connection refused: " + c.logWho(c.OpenedAs) + " (not allowed)")
+		return nil, wire.RefusedBy(wire.Forbidden(c.OpenedAs, wire.KindConnect, wire.LevelOff))
 	case wire.LevelAllow:
 		return none, nil
 	}
@@ -273,12 +327,12 @@ func (d *Daemon) admit(c *Channel) (func(), error) {
 	defer d.waiting(c)()
 	// Its viewer is told it waits, and the app server waits for it that long.
 	d.send(wire.Notify("channel.waiting", wire.ChannelWaitingParams{ChannelID: c.ChannelID}))
-	who := c.logWho()
+	who := c.logWho(c.OpenedAs)
 	// The gate's one ask, holding the turn until this channel has its place.
-	said, by, letOn := d.gate.Ask(c.caller(), deadline,
-		func() bool { return d.Standing(c.Audience, wire.KindConnect) != wire.LevelPrompt },
+	said, by, letOn := d.gate.Ask(c.caller(c.OpenedAs), deadline,
+		func() bool { return d.Standing(c.OpenedAs, wire.KindConnect) != wire.LevelPrompt },
 		func() wire.Question {
-			return wire.Question{Kind: wire.KindConnect, Audience: c.Audience, Who: c.named(), Name: c.shown(), Offers: wire.OffersAllow}
+			return wire.Question{Kind: wire.KindConnect, Audience: c.OpenedAs, Who: c.named(), Name: c.shown(), Offers: wire.OffersAllow}
 		})
 	if letOn == nil {
 		if c.Ctx.Err() == nil {
@@ -289,11 +343,11 @@ func (d *Daemon) admit(c *Channel) (func(), error) {
 	if said == wire.ChoiceCovered {
 		// Let in behind the one allowed before it, or the Policy changed while
 		// it waited.
-		if d.Standing(c.Audience, wire.KindConnect) == wire.LevelAllow {
+		if d.Standing(c.OpenedAs, wire.KindConnect) == wire.LevelAllow {
 			return letOn, nil
 		}
 		letOn()
-		return nil, wire.RefusedBy(wire.Forbidden(c.Audience, wire.KindConnect, wire.LevelOff))
+		return nil, wire.RefusedBy(wire.Forbidden(c.OpenedAs, wire.KindConnect, wire.LevelOff))
 	}
 	if said == wire.ChoiceAllow {
 		audit.Line(by, "Connection allowed: "+who)
@@ -304,7 +358,7 @@ func (d *Daemon) admit(c *Channel) (func(), error) {
 	switch {
 	case said == wire.ChoiceDeny:
 		audit.Line(by, "Connection declined: "+who)
-		d.chatLog.Note(wire.ChatMessage{Text: windowName(c) + " was not let in."})
+		d.chatLog.Note(wire.ChatMessage{Text: windowName(c, c.OpenedAs) + " was not let in."})
 		return nil, wire.RefusedBy(wire.ErrDeclined)
 	case said == wire.ChoiceNobody:
 		audit.System("Connection refused: " + who + " (nobody signed in)")
@@ -312,7 +366,7 @@ func (d *Daemon) admit(c *Channel) (func(), error) {
 	case c.Ctx.Err() == nil:
 		// One closed while it waited is nobody's to answer, and says nothing.
 		audit.System("Connection unanswered: " + who)
-		d.chatLog.Note(wire.ChatMessage{Text: windowName(c) + " was not let in: no answer."})
+		d.chatLog.Note(wire.ChatMessage{Text: windowName(c, c.OpenedAs) + " was not let in: no answer."})
 	}
 	return nil, wire.RefusedBy(wire.ErrNoAnswer)
 }
@@ -340,7 +394,9 @@ func (d *Daemon) DirectOf(c *Channel) *direct.Direct { return c.Paths.Path() }
 // fails and says so.
 func (d *Daemon) DirectDropped(c *Channel) {
 	c.drops.Add(1)
-	c.Files.PathDropped()
+	for _, s := range c.allSides() {
+		s.Files.PathDropped()
+	}
 }
 
 // Heard is a frame the client sent, on either path. The loop that read it does
@@ -426,8 +482,8 @@ const (
 
 // On reads what a message carries into P and hands it on. A message whose
 // params do not read is dropped; one with none hands on P empty.
-func On[P any](handle func(*Daemon, *Channel, P)) func(*Daemon, *Channel, wire.ChannelMessage) {
-	return func(d *Daemon, c *Channel, m wire.ChannelMessage) {
+func On[P any](handle func(*Daemon, *Side, P)) func(*Daemon, *Side, wire.ChannelMessage) {
+	return func(d *Daemon, c *Side, m wire.ChannelMessage) {
 		var p P
 		if len(m.Params) == 0 || json.Unmarshal(m.Params, &p) == nil {
 			handle(d, c, p)
@@ -462,15 +518,15 @@ func replying(m wire.ChannelMessage, send func(json.RawMessage, any, error) erro
 
 // Call reads what a call carries into P, and what handle returns is its reply.
 // A call whose params do not read is answered so.
-func Call[P any](handle func(*Daemon, *Channel, P) (any, error)) func(*Daemon, *Channel, wire.ChannelMessage) {
-	return CallLater(func(d *Daemon, c *Channel, p P, reply wire.Reply) { reply(handle(d, c, p)) })
+func Call[P any](handle func(*Daemon, *Side, P) (any, error)) func(*Daemon, *Side, wire.ChannelMessage) {
+	return CallLater(func(d *Daemon, c *Side, p P, reply wire.Reply) { reply(handle(d, c, p)) })
 }
 
 // CallLater is Call for what is answered once something it starts has an
 // answer: handle takes the reply to answer with.
-func CallLater[P any](handle func(*Daemon, *Channel, P, wire.Reply)) func(*Daemon, *Channel, wire.ChannelMessage) {
-	return func(d *Daemon, c *Channel, m wire.ChannelMessage) {
-		reply := d.Replying(c, m)
+func CallLater[P any](handle func(*Daemon, *Side, P, wire.Reply)) func(*Daemon, *Side, wire.ChannelMessage) {
+	return func(d *Daemon, c *Side, m wire.ChannelMessage) {
+		reply := d.Replying(c.Channel, m)
 		var p P
 		if len(m.Params) > 0 && json.Unmarshal(m.Params, &p) != nil {
 			reply(nil, wire.BadParams)
@@ -509,9 +565,9 @@ func (d *Daemon) Work(c *Channel) {
 			switch in.Kind {
 			case wire.FrameFile:
 				// In order, as they arrived: a file is its chunks in the order they came.
-				c.Files.Write(in.Body)
+				c.frames.Load().Files.Write(in.Body)
 			case wire.FrameSession:
-				c.line.Write(in.Body)
+				c.frames.Load().line.Write(in.Body)
 			default:
 				d.channelSaid(c, in.M)
 			}
@@ -552,20 +608,69 @@ var errUnsealed = wire.Failed("unsealed", "Frame decryption", "")
 // setting it needs allows it. One left over from a channel that has closed is
 // dropped. A channel for a Jump Device is held to the Jump Device's own Policy
 // where it is used instead.
+//
+// Its audience is let in first, at the first call it makes on the channel,
+// as the Policy's Connect says for it. A method that is only asked (asks.go)
+// runs aside and answers when it is done, so the question it may wait on
+// holds up nothing else on the channel.
 func (d *Daemon) channelSaid(c *Channel, m wire.ChannelMessage) {
 	method := channelMethod(c, m.Method)
 	if method == nil || c.Ctx.Err() != nil {
 		return
 	}
-	if k := method.needs(m.Params); k != "" && c.JumpDevice == nil && !d.allowedOn(c, m, k) {
+	if !m.Audience.Valid() {
+		d.refuse(c, m, wire.ErrAudience)
 		return
 	}
-	method.channel(d, c, m)
+	s := c.Side(m.Audience)
+	if s == nil {
+		k, why := letIn(c, m.Audience)
+		if why != nil {
+			d.refuse(c, m, why)
+			return
+		}
+		if !d.allowedOn(c, m, k) {
+			return
+		}
+		s = d.joinSide(c, m.Audience)
+	}
+	k := method.needs(m.Params)
+	if k != "" && c.JumpDevice == nil && !d.allowedOn(c, m, k) {
+		return
+	}
+	if method.channel != nil {
+		method.channel(d, s, m)
+		return
+	}
+	// An ask on a Jump Device's channel is held to the Jump Device's own level,
+	// as one the app server carries is.
+	reply := d.Replying(c, m)
+	go d.Safely(c, func() {
+		if k != "" && c.JumpDevice != nil {
+			if err := d.approvalNow(c, m.Audience, k); err != nil {
+				reply(nil, err)
+				return
+			}
+		}
+		reply(method.ask(d, s, m.Params))
+	})
 }
 
-// elevateCaller is the channel as elevating asks about it.
-func (c *Channel) elevateCaller() elevate.Caller {
-	return elevate.Caller{Audience: c.Audience, Who: c.logWho()}
+// joinSide is audience a let in on a channel already open: its side, in the
+// chat, and said to everybody on this Device.
+func (d *Daemon) joinSide(c *Channel, a wire.Audience) *Side {
+	if s := c.Side(a); s != nil {
+		return s
+	}
+	s := d.Prepare(c, a)
+	d.talk.Join(s.party)
+	d.peopleChanged()
+	return s
+}
+
+// elevateCaller is the side as elevating asks about it.
+func (s *Side) elevateCaller() elevate.Caller {
+	return elevate.Caller{Audience: s.Audience, Who: s.Who()}
 }
 
 // named is who this channel is as the person at the computer reads it: the
@@ -595,7 +700,7 @@ func (c *Channel) shown() string {
 // logWho is who this channel is in the log: its account's name as it is now
 // and its address, and its agent marked as the agent. A name can be changed by
 // anyone, so it is never written without the address beside it.
-func (c *Channel) logWho() string {
+func (c *Channel) logWho(a wire.Audience) string {
 	who := c.email
 	switch {
 	case who == "":
@@ -606,7 +711,7 @@ func (c *Channel) logWho() string {
 	if who == "" {
 		who = "Somebody"
 	}
-	if c.client == "agent" {
+	if a == wire.AudienceAgent {
 		who += " (agent)"
 	}
 	return who
@@ -616,7 +721,11 @@ func (c *Channel) logWho() string {
 
 func (c *Channel) ID() string { return c.ChannelID }
 
-func (c *Channel) Who() string { return c.logWho() }
+// Who is the side as the log names it. Its id is the channel's with its
+// audience, so a shared session tells one audience's place from the other's.
+func (s *Side) Who() string { return s.logWho(s.Audience) }
+
+func (s *Side) ID() string { return s.ChannelID + "/" + string(s.Audience) }
 
 func (c *Channel) Say(method string, params any) { c.Lanes.Say(method, params) }
 
@@ -638,5 +747,5 @@ func (c *Channel) Done() <-chan struct{} { return c.Ctx.Done() }
 
 func (c *Channel) Drops() int32 { return c.drops.Load() }
 
-// Seat is the channel at the Screen.
-func (c *Channel) Seat() *viewing.Seat { return c.seat }
+// Seat is the side at the Screen.
+func (s *Side) Seat() *viewing.Seat { return s.seat }

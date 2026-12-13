@@ -25,10 +25,10 @@ func TestInjectorClosedWithControlAndChannel(t *testing.T) {
 		}
 	}
 	a, b := &countingInjector{}, &countingInjector{}
-	d.Channel("a").Seat().Hold(a)
-	d.Channel("b").Seat().Hold(b)
+	d.Channel("a").Side(wire.AudienceAgent).Seat().Hold(a)
+	d.Channel("b").Side(wire.AudienceAgent).Seat().Hold(b)
 
-	d.Viewing().Withdraw(d.Channel("a").Seat())
+	d.Viewing().Withdraw(d.Channel("a").Side(wire.AudienceAgent).Seat())
 	if a.closed.Load() != 1 {
 		t.Fatalf("withdrawn: closed %d times", a.closed.Load())
 	}

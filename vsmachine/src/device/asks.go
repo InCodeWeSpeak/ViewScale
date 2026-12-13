@@ -10,21 +10,23 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsmachine/src/wire"
 )
 
-// ---- an agent's asks ----
+// ---- asks carried by the app server ----
 //
-// An agent holds no socket and no key. Its channel is opened when it connects
-// to this Device and stays open while its hold lasts; each tool call is one
-// ask on that channel, carried by the app server as one request and answered as
-// one, so the app server hands each answer back to the call that asked and has
-// nothing else to sort. Every ask is checked against what the Policy lets
-// agents do as it stands when the ask arrives, and one the Policy says to ask
-// about waits in the call for the person at the computer to answer.
+// An agent through the app server holds no socket and no key. Its channel is
+// opened when it connects to this Device and stays open while its hold lasts;
+// each tool call is one ask on that channel, carried by the app server as one
+// request and answered as one, so the app server hands each answer back to
+// the call that asked and has nothing else to sort. An ask is sealed with the
+// channel's keys like anything else on a channel, and says its audience as
+// any call does: the app server, which seals it, writes agent. Every ask is
+// checked against what the Policy lets that audience do as it stands when the
+// ask arrives, and one the Policy says to ask about waits in the call for the
+// person at the computer to answer. A page may make the same asks on its own
+// channel (channelSaid).
 
 func (d *Daemon) AgentAsk(params wire.AgentAskParams) (any, error) {
 	c := d.Channel(params.ChannelID)
-	// Only an agent's held channel is asked on this way: a person's asks
-	// travel on the channel itself.
-	if c == nil || c.Audience != wire.AudienceAgent || c.Keys == nil {
+	if c == nil || c.Keys == nil {
 		return nil, wire.RefusedBy(wire.NotFound(wire.CodeNoSuchChannel, "Channel"))
 	}
 	// The ask is sealed with the channel's keys, as a person's frames are,
@@ -55,29 +57,46 @@ func (d *Daemon) AgentAsk(params wire.AgentAskParams) (any, error) {
 
 var errUnsealedAsk = wire.RefusedBy(wire.MustBe("unsealed_ask", "sealed", "an ask sealed with the channel's keys"))
 
-// agentAsk is one ask, opened.
+// agentAsk is one ask, opened. Its audience is let in at its first ask on the
+// channel, as a call on a channel is.
 func (d *Daemon) agentAsk(c *Channel, p wire.AgentAsk) (any, error) {
 	method := methods()[p.Method]
 	if method.ask == nil {
 		return nil, wire.RefusedBy(wire.Unknown("no_such_ask", "method", p.Method))
 	}
+	if !p.Audience.Valid() {
+		return nil, wire.RefusedBy(wire.ErrAudience)
+	}
 	// A Jump Device's channel asks only what a Jump Device has.
 	if c.JumpDevice != nil && !method.jumpDevice {
 		return nil, wire.RefusedBy(wire.FeatureUnavailable("on_jump_device", p.Method, "channel is to a Jump Device"))
 	}
+	s := c.Side(p.Audience)
+	if s == nil {
+		k, why := letIn(c, p.Audience)
+		if why != nil {
+			return nil, wire.RefusedBy(why)
+		}
+		if why := d.Approval(c, p.Audience, k, func() {
+			d.send(wire.Notify("ask.waiting", wire.AskWaitingParams{ChannelID: c.ChannelID, Kind: k}))
+		}); why != nil {
+			return nil, wire.RefusedBy(why)
+		}
+		s = d.joinSide(c, p.Audience)
+	}
 	if k := method.needs(p.Params); k != "" {
-		if err := d.approvalNow(c, k); err != nil {
+		if err := d.approvalNow(c, p.Audience, k); err != nil {
 			return nil, err
 		}
 	}
-	return method.ask(d, c, p.Params)
+	return method.ask(d, s, p.Params)
 }
 
 // lookJumpDevice is an agent's one picture of a Web Jump Device's page or an
 // RDP Jump Device's desktop, taken after driving it when there are actions,
 // given settleMS to show: the last picture it drew, the one whoever joins
 // next is sent.
-func (d *Daemon) lookJumpDevice(c *Channel, actions json.RawMessage, settleMS int) (any, error) {
+func (d *Daemon) lookJumpDevice(c *Side, actions json.RawMessage, settleMS int) (any, error) {
 	h, page, err := c.line.Desktop()
 	if err != nil {
 		return nil, err
@@ -110,7 +129,7 @@ func (d *Daemon) lookJumpDevice(c *Channel, actions json.RawMessage, settleMS in
 // jumpDeviceClipboard is an agent's clipboard on a Web Jump Device's page or
 // an RDP Jump Device's desktop, as a person's is: text pasted by typing it, or
 // with none, what is selected on the page or the last text the host copied.
-func (d *Daemon) jumpDeviceClipboard(c *Channel, text *string) (any, error) {
+func (d *Daemon) jumpDeviceClipboard(c *Side, text *string) (any, error) {
 	_, page, err := c.line.Desktop()
 	if err != nil {
 		return nil, err
@@ -134,12 +153,12 @@ const (
 )
 
 // askMethod is what one of an agent's asks does, and what it answers.
-type askMethod func(d *Daemon, c *Channel, params json.RawMessage) (any, error)
+type askMethod func(d *Daemon, c *Side, params json.RawMessage) (any, error)
 
 // onAsk reads what an ask carries into P and hands it on. An ask whose params
 // do not read is refused; one with none hands on P empty.
-func onAsk[P any](handle func(*Daemon, *Channel, P) (any, error)) askMethod {
-	return func(d *Daemon, c *Channel, params json.RawMessage) (any, error) {
+func onAsk[P any](handle func(*Daemon, *Side, P) (any, error)) askMethod {
+	return func(d *Daemon, c *Side, params json.RawMessage) (any, error) {
 		var p P
 		if len(params) > 0 && json.Unmarshal(params, &p) != nil {
 			return nil, wire.Refused("unreadable_ask", wire.TextBadParams)

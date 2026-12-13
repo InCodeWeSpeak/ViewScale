@@ -59,8 +59,13 @@ type Channel struct {
 // Call makes a call on the channel and answers its number, which its reply
 // carries as Incoming.ID.
 func (c *Channel) Call(method string, params any) (int64, error) {
+	return c.CallAs(c.Lanes.As, method, params)
+}
+
+// CallAs is Call said for audience a, as a page's agent says it.
+func (c *Channel) CallAs(a wire.Audience, method string, params any) (int64, error) {
 	id := c.calls.Add(1)
-	return id, c.Lanes.Call(id, method, params)
+	return id, c.Lanes.CallAs(a, id, method, params)
 }
 
 // Refusal is the app server's answer to a channel it would not open: the status and
@@ -171,6 +176,8 @@ func OpenChannel(ctx context.Context, address string, header http.Header, allow 
 	c.Lanes = lanes.NewLanes(c.Keys.SealToDeviceBytes,
 		func(sealed []byte, bulk bool) error { return conn.WriteMessage(ws.OpBinary, sealed) },
 		c.Direct, allow)
+	// A browser's page speaks for the person at it.
+	c.Lanes.As = wire.AudiencePerson
 	return c, nil
 }
 

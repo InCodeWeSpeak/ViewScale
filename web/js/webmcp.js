@@ -1,11 +1,13 @@
 // WebMCP: what an agent working in this browser may do on these pages, said in
 // the page's own terms rather than worked out from its buttons.
 //
-// Each tool is an action a person takes here, done through the same function
-// the button calls, as the person signed in: the role, the Policy and the
-// Device's own switches decide exactly as they do for a click, and nothing
-// here reaches past what the page itself can do. The tools that change a
-// computer are marked consequential, so a browser asks before running them.
+// On the console each tool is what a person does there, as the person signed
+// in. On the Connect page each tool that reaches the Device is the ask an
+// agent makes through the app server (MCP), sent on the page's own sealed
+// channel and said as an agent's: the Device holds it to the Policy's agent
+// levels, asks for it as for an agent, and logs it as the agent, and the app
+// server never reads it. The tools that change a computer are marked
+// consequential, so a browser asks before running them.
 //
 // The draft puts the API on document.modelContext; earlier builds had it on
 // navigator. A browser with neither gets nothing from this file.
@@ -26,13 +28,6 @@
   };
   const read={readOnlyHint:true};
   const acts={consequentialHint:true};
-  // Whatever the Device answers arrives on the channel after the ask, so a
-  // tool that reads it back waits for it, up to a limit.
-  const until=(ok,ms=10000)=>new Promise(done=>{
-    const t0=Date.now();
-    const tick=()=>ok()||Date.now()-t0>ms?done(ok()):setTimeout(tick,100);
-    tick();
-  });
 
   // ---- the console: its Devices and its pages ----
   if(typeof SECTIONS!=='undefined'){
@@ -93,76 +88,44 @@
         return {open:panel};
       },read,['panel']);
 
-    tool('read_chat','What has been said in this Device\'s chat since the page opened, oldest first.',
-      {},
-      ()=>CHAT_LINES.map(m=>({at:m.at,side:m.side,who:chatWho(m,(DEVICE||{}).name),text:m.text})),read);
+    // What an agent does on this Device goes on the page's own sealed channel
+    // as the asks an agent makes through the app server, said as an agent's:
+    // the Device holds them to the Policy's agent levels, asks the person at
+    // the computer as it asks for an agent, and logs them as the agent.
+    const ask=(method,params)=>{
+      const why=ready();if(why)throw new Error(why);
+      return linkCall(method,params||{},'agent');
+    };
+    const text=v=>String(v??'');
 
-    tool('say','Say something in the chat to whoever is at this computer.',
-      {text:{type:'string'}},
-      async({text})=>{
-        const why=ready();if(why)throw new Error(why);
-        if(!String(text||'').trim())throw new Error('text is required.');
-        // A refusal is the Device's reply, and the tool's error.
-        await linkCall('chat.create',{text:String(text)});
-        return {said:true};
-      },{},['text']);
-
-    tool('type_terminal','Type into the Shell of this computer: the one shell everybody on it shares, shown in the Shell. enter presses Return after the text, true unless false. Answers at once; read_terminal shows what it did.',
-      {text:{type:'string'},enter:{type:'boolean'}},
-      async({text,enter})=>{
-        const why=ready();if(why)throw new Error(why);
-        if(DEVICE&&!DEVICE.protocol&&MODE!=='terminal')setMode('terminal');
-        if(!await until(()=>SESSION.on,10000))throw new Error(SESSION.note||'Shell did not open within 10 seconds.');
-        linkPut(false,FRAME_SESSION,enc.encode(String(text||'')+(enter===false?'':String.fromCharCode(13))));
-        return {typed:true};
-      },acts,['text']);
-
-    tool('read_terminal','What the Shell shows now, as text. Read again for more.',
-      {},
-      ()=>({text:sessionText().slice(-20000)}),read);
-
-    tool('list_files','What is in a folder on this computer, as the Files panel lists it. An empty path is the top.',
-      {path:{type:'string'}},
-      async({path})=>{
-        const why=ready();if(why)throw new Error(why);
-        if(CONNECT_OVERLAY!=='files')connectPanel('files');
-        filesGo(String(path||''));
-        await until(()=>!FILES_BUSY);
-        return {at:FILES_AT,entries:FILES_LIST,note:FILES_NOTE||undefined};
-      },read);
-
-    tool('watch_screen','Start or pause the picture of this computer\'s screen on the page.',
-      {on:{type:'boolean'}},
-      ({on})=>{
-        const live=['live','connecting'].includes(screenState());
-        if(Boolean(on)!==live)screenToggle();
-        return {screen:screenState()};
-      },read,['on']);
-
-    tool('type_text','Type text on this computer, as if at its keyboard. Needs the screen on and Control taken.',
-      {text:{type:'string'}},
-      ({text})=>{
-        if(!toolsReady())throw new Error('Screen must be on with Control taken.');
-        typeOut(String(text||''));
-        return {typed:String(text||'').length};
-      },acts,['text']);
-
-    tool('press_keys','Press a key combination on this computer. Needs the screen on and Control taken.',
-      {keys:{type:'string',enum:HOTKEYS.map(([k])=>k)}},
-      ({keys})=>{
-        if(!toolsReady())throw new Error('Screen must be on with Control taken.');
-        sendHotkey(keys);
-        return {pressed:keys};
-      },acts,['keys']);
-
-    tool('elevate','Raise this temporary session to administrator: the computer asks whoever is at it, on its secure desktop.',
-      {},
-      ()=>{
-        const why=ready();if(why)throw new Error(why);
-        ELEVATE_HOW='prompt';
-        elevateDevice();
-        return {asked:true};
-      },acts);
+    tool('chat_list','chat.list: what has been said in the chat since the last chat_list.',
+      {},()=>ask('chat.list'),read);
+    tool('chat_create','chat.create: a line in the chat, to whoever is at this computer and everybody on it.',
+      {text:{type:'string'}},({text:t})=>ask('chat.create',{text:text(t)}),{},['text']);
+    tool('terminal_run','terminal.run: command into the Device\'s one shared shell, then its output and exit_code once it ends. Waits up to 20 seconds; still running, answers running true with the output so far, and terminal_read and terminal_type take over.',
+      {command:{type:'string'}},({command})=>ask('terminal.run',{command:text(command)}),acts,['command']);
+    tool('terminal_type','terminal.type: text, then key, into the Device\'s one shared shell. Answers at once; terminal_read shows the result. key: ctrl+a to ctrl+z, esc, tab, enter, backspace, delete, up, down, left, right, home, end, pageup, pagedown.',
+      {text:{type:'string'},key:{type:'string'},enter:{type:'boolean'}},
+      ({text:t,key,enter})=>ask('terminal.type',{text:text(t),key:text(key),enter:enter??!key}),acts);
+    tool('terminal_read','terminal.read: the Shell\'s screen as text.',
+      {},()=>ask('terminal.read'),read);
+    tool('screen_read','screen.read: the whole screen at its own size, image/jpeg in base64.',
+      {},()=>ask('screen.read'),read);
+    tool('screen_use','screen.use: pointer and keyboard events in order, then the whole screen, image/jpeg in base64.',
+      {actions:{type:'array',items:{type:'object'}},settle_ms:{type:'number'}},
+      ({actions,settle_ms})=>ask('screen.use',{actions:actions||[],settle_ms:Math.min(Math.max(Number(settle_ms??400)||0,0),5000)}),acts,['actions']);
+    tool('screens_list','screens.list: the Device\'s screens and the one shown.',
+      {},()=>ask('screens.list'),read);
+    tool('screens_update','screens.update: the screen shown, for everybody watching.',
+      {chosen:{type:'string'}},({chosen})=>ask('screens.update',{chosen:text(chosen)}),acts,['chosen']);
+    tool('clipboard_read','clipboard.read: the Device\'s clipboard text.',
+      {},()=>ask('clipboard.read'),acts);
+    tool('clipboard_update','clipboard.update: text onto the Device\'s clipboard.',
+      {text:{type:'string'}},({text:t})=>ask('clipboard.update',{text:text(t)}),acts,['text']);
+    tool('elevation_create','elevation.create: a temporary session raised to administrator; the computer asks whoever is at it, on its secure desktop.',
+      {},()=>ask('elevation.create',{mode:'prompt'}),acts);
+    tool('elevation_delete','elevation.delete: the raised session ended.',
+      {},()=>ask('elevation.delete'),acts);
 
     tool('end_session','End this Device\'s session, or remove an installed Device: it is deleted and takes itself off the computer. The person at this page is asked first.',
       {},
