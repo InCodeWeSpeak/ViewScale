@@ -34,7 +34,7 @@ func daemonChecks(t *table, acc *account) {
 	names := []string{
 		"a daemon joins with a permanent code",
 		"it comes online holding the Policy it joined with",
-		"a person's channel opens and answers a ping",
+		"a person's channel opens, answers a ping and hears its own chat line",
 		"Connect off in its Policy refuses the next channel",
 		"an agent's channel opens sealed and a sealed ask is answered",
 		"a page's call said as an agent is held to the agent levels",
@@ -66,8 +66,19 @@ func daemonChecks(t *table, acc *account) {
 
 	t.check(group, names[2], func() error {
 		return acc.person.openDevice(d.id, func(c *channel) error {
-			_, err := c.request("channel.ping", map[string]any{}, 10*time.Second)
-			return err
+			if _, err := c.request("channel.ping", map[string]any{}, 10*time.Second); err != nil {
+				return err
+			}
+			line := "smoke chat " + lower(6)
+			// Said, not called: the line can come back ahead of a reply, which
+			// request would read past.
+			if err := c.send("chat.create", map[string]any{"text": line}); err != nil {
+				return fmt.Errorf("chat.create: %v", err)
+			}
+			return c.until("chat.said with the line", 10*time.Second, func(f frame) (bool, error) {
+				m, _ := f.params["message"].(map[string]any)
+				return f.method == "chat.said" && m != nil && m["text"] == line, nil
+			})
 		})
 	})
 

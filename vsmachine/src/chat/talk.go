@@ -76,7 +76,7 @@ func (t *Talk) out(p *Party) {
 	}
 	for _, m := range t.log.Drain(p.queue) {
 		m := m
-		p.client.SayNow("said", wire.ChatSaidParams{Message: &m})
+		p.client.SayNow("chat.said", wire.ChatSaidParams{Message: &m})
 	}
 }
 
