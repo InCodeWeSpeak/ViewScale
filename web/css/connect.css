@@ -94,7 +94,7 @@
 .accscreen{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;
   position:relative;background:#000}
 .accempty{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;
-  padding:var(--s5);background:var(--bg)}
+  padding:var(--s5);background:#000}
 .accempty .empty{max-width:32rem}
 .screenwrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;
   overflow:hidden;background:#000}

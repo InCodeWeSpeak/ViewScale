@@ -1588,7 +1588,7 @@ function faces(){
     aria-label="People" title="${esc(others.map(r=>r.who).join(', '))}">${others.slice(0,shown).map(face).join('')}${
     more>0?`<span class="face more">+${more}</span>`:''}</button>`;
 }
-const faceLetters=who=>String(who).replace(/<.*>/,'').split(/[\s@.]+/).filter(Boolean).map(x=>x[0]).join('').slice(0,2).toUpperCase()||'?';
+const faceLetters=who=>initials(who)||'?';
 function peopleBody(){
   const rows=peopleRows();
   return rows.length?`<div class="rows">${rows.map(r=>fact(esc(r.who)+(r.mine?' <span class="m">(you)</span>':''),esc(r.on))).join('')}</div>`:stateLine('empty');
@@ -1633,7 +1633,7 @@ function invitesBlock(){
 async function inviteRemove(id){
   try{await api(`${invitesPath()}/${encodeURIComponent(id)}`,{method:'DELETE'})}
   catch(e){return fail(e)}
-  INVITES=null;render();
+  INVITES=null;invitesRead();
 }
 
 // The Invite dialog, as it stands: Member or Guest, the member found and

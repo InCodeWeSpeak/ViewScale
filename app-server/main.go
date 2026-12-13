@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -123,8 +124,12 @@ func run(ctx context.Context, log *slog.Logger) error {
 		}
 		log.Info("local certificate", "file", filepath.Join(dir, "cert.pem"))
 	}
+	ln, err := net.Listen("tcp", srv.Addr)
+	if err != nil {
+		return err
+	}
 	failed := make(chan error, 1)
-	go func() { failed <- srv.ListenAndServeTLS(certFile, keyFile) }()
+	go func() { failed <- srv.ServeTLS(common.RedirectHTTP{Listener: ln}, certFile, keyFile) }()
 	log.Info("app server listening", "port", cfg.Port)
 
 	select {

@@ -76,7 +76,28 @@ func ActiveX11() (display, xauth string, err error) {
 	if !HasX11() {
 		return "", "", errors.New("the seat is on Wayland, and a Wayland sign-in screen is reached by nothing outside it")
 	}
+	if xorgAtNextBoot() {
+		return "", "", errors.New("reboot required: the computer is set up for Xorg, which it switches to at its next boot")
+	}
 	return "", "", errors.New("the computer is on Wayland, which console sharing cannot reach; install for the whole computer to switch it to Xorg, then reboot")
+}
+
+// xorgAtNextBoot is whether GDM is set to Xorg, as an install for the whole
+// computer sets it, while the seat is still on Wayland: the switch waits for a
+// reboot.
+func xorgAtNextBoot() bool {
+	for _, p := range []string{"/etc/gdm3/daemon.conf", "/etc/gdm3/custom.conf", "/etc/gdm/custom.conf"} {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			if strings.ReplaceAll(strings.TrimSpace(line), " ", "") == "WaylandEnable=false" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // seatsXorg is whether a process calling itself Xorg on the active virtual

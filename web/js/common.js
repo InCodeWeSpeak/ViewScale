@@ -200,13 +200,20 @@ async function readAll(path,key,query={}){
   }
 }
 
-// A person's name as one line, first then last; blank where they gave none.
 // What keeps a password manager's fill menu off a field that only carries
 // keys -- a terminal's or a screen's hidden input -- where it would sit in a
 // corner of the page offering logins.
 const NOT_A_LOGIN='data-bwignore="true" data-1p-ignore="true" data-lpignore="true" data-form-type="other"';
 const notALogin=el=>{if(el)for(const a of NOT_A_LOGIN.split(' ')){const [k,v]=a.split('=');el.setAttribute(k,v.replace(/"/g,''))}};
+// A person's name as one line, first then last; blank where they gave none.
 const personName=u=>[u&&u.first_name,u&&u.last_name].filter(Boolean).join(' ');
+// A person's initials: first and last name's first letters, or only the
+// first where there is one word. An email address is one word: k@gmail.com
+// is K. Anything in angle brackets, an address after a name, is left out.
+const initials=who=>{
+  const w=String(who||'').replace(/<.*>/,'').trim().split(/\s+/).filter(Boolean);
+  return w.length?(w[0][0]+(w.length>1?w[w.length-1][0]:'')).toUpperCase():'';
+};
 
 // The account signed in, as /api/me answers it: its member row, its 2FA and
 // which Session this browser is on, and what the console needs to draw

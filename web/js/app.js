@@ -473,8 +473,6 @@ const friendly=t=>t?stamp(t):'-';
 // The list holds one page; a Device opened on its own is kept beside it.
 const N=id=>devices.find(n=>n.id===id)||DEVICE_ONE[id]||undefined;
 const U=id=>users[id]||{name:'System',email:''};
-const initials=name=>(name||'').split(' ').filter(Boolean)
-  .map(x=>x[0]).join('').slice(0,2).toUpperCase();
 // A Device's status, Online while any connection is (asDevice).
 const statusB=n=>b(n.status==='online'?'Online':'Offline',n.status==='online'?'ok':'');
 // A Device's connections as chips on one line: the first two, then a count
@@ -636,7 +634,9 @@ function goTo(route){
   if(docOf(view)!==docOf(VIEW)){location.assign(addressOf(route));return}
   const to=addressOf(route);
   if(to===hereNow())return;
-  history.pushState(null,'',to);
+  // The entry remembers where it was left from, so closing a dialog can go
+  // back to that entry rather than add one after it.
+  history.pushState({from:hereNow()},'',to);
   routeChanged();
 }
 // Somewhere this person may not be, such as a page above their role: the
@@ -885,7 +885,18 @@ function closed(){
   // is read again when it opens next, rather than shown as
   // it was last time.
   emptyCaches();
-  goTo(keepingNarrowing(VIEW));
+  leaveTo(keepingNarrowing(VIEW));
+}
+// Closing a dialog takes its entry out of the way, so Back from the list goes
+// to the page before it rather than opening the dialog again. Opened from the
+// list: the address is the list's at once, and the browser steps back onto the
+// list's own entry. Opened at its own address: that entry becomes the list.
+function leaveTo(route){
+  const to=addressOf(route),from=(history.state||{}).from;
+  if(to===hereNow())return;
+  history.replaceState(null,'',to);
+  routeChanged();
+  if(from===to)history.back();
 }
 function setTab(i){harvest();TAB=i;DIALOG_PAGE=1;render()}
 

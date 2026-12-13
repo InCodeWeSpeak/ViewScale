@@ -149,12 +149,12 @@ async function addPermanentCode(){
   try{
     await api('/join-codes',{method:'POST',
       body:{kind:'permanent',segment_id:c.segment||undefined,policy_id:c.policy||undefined}});
-    PERMANENT=null;invalidate('codes');close_();
+    PERMANENT=null;closed();await refresh();
   }catch(e){fail(e)}
 }
 function revokeCode(code){
   ask({title:'Revoke This Code?',body:'Devices that joined with it stay.',ok:'Revoke',danger:true,go:async()=>{
-    try{await api(`/join-codes/${encodeURIComponent(code)}`,{method:'DELETE'});invalidate('codes');close_()}
+    try{await api(`/join-codes/${encodeURIComponent(code)}`,{method:'DELETE'});closed();await refresh()}
     catch(e){fail(e)}
   }});
 }

@@ -222,6 +222,9 @@ type script struct {
 	written   func(code string) string
 	appServer string
 	at        func(url string) string
+	// asks is the script's question for a code, and askAgain the same question
+	// where the code in the link was not one.
+	asks, askAgain string
 }
 
 var scripts = map[string]script{
@@ -230,12 +233,16 @@ var scripts = map[string]script{
 		written:   func(code string) string { return "else { '" + code + "' }" },
 		appServer: "else { 'https://app.view-scale.com' }",
 		at:        func(url string) string { return "else { '" + url + "' }" },
+		asks:      "Read-Host 'Join code (123-456, or 123-456-789)'",
+		askAgain:  "Read-Host 'Code was incorrect. Enter a new one (123-456, or 123-456-789)'",
 	},
 	"/join.sh": {
 		reads:     "${VSMACHINE_CODE:-${1:-}}",
 		written:   func(code string) string { return "${VSMACHINE_CODE:-${1:-" + code + "}}" },
 		appServer: "${VSMACHINE_APP_SERVER:-https://app.view-scale.com}",
 		at:        func(url string) string { return "${VSMACHINE_APP_SERVER:-" + url + "}" },
+		asks:      "printf 'Join code: '",
+		askAgain:  "printf 'Code was incorrect. Enter a new one: '",
 	},
 }
 
@@ -257,8 +264,12 @@ func (j *Joinscript) script(w http.ResponseWriter, r *http.Request) error {
 	text := strings.Replace(string(body), s.appServer, s.at(common.Reached(r)), 1)
 	// Written in as its digits, never looked up: a script that answered
 	// differently for a live code was a way to test codes without limit.
-	if asked, ok := common.JoinCode(r.URL.Query().Get("code")); ok {
-		text = strings.Replace(text, s.reads, s.written(strconv.FormatInt(asked, 10)), 1)
+	if typed := r.URL.Query().Get("code"); typed != "" {
+		if asked, ok := common.JoinCode(typed); ok {
+			text = strings.Replace(text, s.reads, s.written(strconv.FormatInt(asked, 10)), 1)
+		} else {
+			text = strings.Replace(text, s.asks, s.askAgain, 1)
+		}
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
