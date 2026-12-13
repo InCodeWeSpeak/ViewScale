@@ -38,6 +38,11 @@ type Limits struct {
 	// tells nothing. Nine-digit codes, nine hundred million of them, are left
 	// to the per-address limit.
 	JoinMiss *Limit
+	// Hashing is every password hashed or checked, from anywhere, counted as
+	// one. Each takes 64 MiB while it runs, so a hundred at once end the app
+	// server; counted by address or account, enough of either still reach
+	// that.
+	Hashing *Limit
 }
 
 // Defaults are the limits an app server runs with.
@@ -50,6 +55,7 @@ func Defaults() *Limits {
 		JoinIP:     NewLimit(30, time.Minute),
 		RegisterIP: NewLimit(10, time.Minute),
 		JoinMiss:   NewLimit(300, time.Minute),
+		Hashing:    NewLimit(20, time.Minute),
 	}
 }
 

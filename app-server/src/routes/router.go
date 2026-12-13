@@ -312,6 +312,13 @@ type ServerAnswer struct {
 	code     int
 }
 
+// answerTime is how long an answer may take to go, a daemon build included,
+// counted from when it starts rather than from the request, since a route may
+// wait minutes on a Device first. A caller who stops reading otherwise holds
+// its connection for good. A socket is not held to it: taking the connection
+// over clears the deadline.
+const answerTime = 5 * time.Minute
+
 func (a *ServerAnswer) WriteHeader(code int) {
 	if a.code != 0 {
 		return
@@ -324,6 +331,7 @@ func (a *ServerAnswer) WriteHeader(code int) {
 	}
 	a.code = code
 	if code != http.StatusSwitchingProtocols {
+		_ = http.NewResponseController(a.ResponseWriter).SetWriteDeadline(time.Now().Add(answerTime))
 		h := a.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		ancestors := "'none'"
@@ -386,7 +394,7 @@ func (s *Server) routes() {
 	auth.Register(s.Handle)
 	(&Connections{DB: s.db, Hub: s.hub, SignIn: auth.newSession}).Register(s.Handle)
 	(&Settings{DB: s.db, Cfg: s.cfg, Hub: s.hub, Mail: s.mail}).Register(s.Handle)
-	(&Members{DB: s.db, Cfg: s.cfg, Hub: s.hub}).Register(s.Handle)
+	(&Members{DB: s.db, Cfg: s.cfg, Hub: s.hub, Limits: s.limits}).Register(s.Handle)
 	(&Records{DB: s.db}).Register(s.Handle)
 	(&Policies{DB: s.db, Hub: s.hub}).Register(s.Handle)
 	(&Instructions{DB: s.db}).Register(s.Handle)

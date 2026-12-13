@@ -113,6 +113,9 @@ func (a *Auth) withPassword(w http.ResponseWriter, r *http.Request) error {
 	if err := a.Limits.CodeEmail.Take(address); err != nil {
 		return err
 	}
+	if err := a.Limits.Hashing.Take(""); err != nil {
+		return err
+	}
 	if err := common.SweepSignIn(ctx, a.DB); err != nil {
 		return err
 	}

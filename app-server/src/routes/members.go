@@ -20,9 +20,10 @@ import (
 
 // Members is the members.
 type Members struct {
-	DB  *sql.DB
-	Cfg common.Config
-	Hub *common.Hub
+	DB     *sql.DB
+	Cfg    common.Config
+	Hub    *common.Hub
+	Limits *common.Limits
 }
 
 // Register adds the routes. me stands for the caller's own id wherever a
@@ -207,6 +208,9 @@ func (m *Members) add(w http.ResponseWriter, r *http.Request) error {
 	}
 	var hash string
 	if password != "" {
+		if err := m.Limits.Hashing.Take(""); err != nil {
+			return err
+		}
 		if hash, err = common.HashPassword(password); err != nil {
 			return err
 		}
@@ -723,6 +727,10 @@ func (m *Members) changePassword(r *http.Request, s *common.Session, b common.Bo
 	if err != nil {
 		return err
 	}
+	// One count covers the check and the hash after it.
+	if err := m.Limits.Hashing.Take(""); err != nil {
+		return err
+	}
 	if stored != "" {
 		current, err := b.OptText("current_password", common.PasswordLongest)
 		if err != nil {
@@ -776,6 +784,9 @@ func (m *Members) setPassword(w http.ResponseWriter, r *http.Request, b common.B
 	}
 	next, err := b.MustText("password", common.PasswordLongest)
 	if err != nil {
+		return err
+	}
+	if err := m.Limits.Hashing.Take(""); err != nil {
 		return err
 	}
 	hash, err := common.HashPassword(next)

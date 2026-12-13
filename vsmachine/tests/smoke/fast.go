@@ -551,6 +551,16 @@ func apiChecks(t *table, acc *account) {
 		return acc.person.refused(400, "Unknown field: nmae.", "PATCH", fmt.Sprintf("/api/policies/%v", policies[0]["id"]), map[string]any{"nmae": "smoke"})
 	})
 
+	needs("a list with too many filters is refused (400), not a 500", func() error {
+		// A thousand conditions once passed the database's limit and
+		// answered 500.
+		alternatives := make([]string, 101)
+		for i := range alternatives {
+			alternatives[i] = fmt.Sprintf("name=smoke-%d", i)
+		}
+		return acc.person.refused(400, "Request query exceeds 100 filters.", "GET", "/api/segments?any="+strings.Join(alternatives, ","), nil)
+	})
+
 	needs("a password change ends the member's API keys and agent tokens, and a key makes no key", func() error {
 		if acc.role != "owner" && acc.role != "admin" {
 			return skip("adding a member needs an Admin")

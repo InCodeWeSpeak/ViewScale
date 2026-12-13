@@ -405,6 +405,10 @@ func ListAnswer(ctx context.Context, w http.ResponseWriter, r *http.Request, db 
 	return JSON(w, http.StatusOK, out)
 }
 
+// FiltersMost is the most filters one list request may carry, any= and
+// column=value together.
+const FiltersMost = 100
+
 // ListRead is the answer ListAnswer sends, for a route that adds to its rows:
 // the rows under o.Name, with total, page and size. user_id=me narrows to the
 // viewer's own.
@@ -422,8 +426,14 @@ func ListRead(ctx context.Context, r *http.Request, db *sql.DB, o ListOf) (map[s
 		args = append(args, s.Args...)
 	}
 	q := r.URL.Query()
-	// filter is one parameter as a condition on the rows.
+	// filter is one parameter as a condition on the rows. Past FiltersMost
+	// the conditions are refused: each is a level of the statement, and the
+	// database stops at a thousand.
+	filters := 0
 	filter := func(key, value string) (string, []any, error) {
+		if filters++; filters > FiltersMost {
+			return "", nil, Exceeds("Request query", fmt.Sprintf("%d filters", FiltersMost))
+		}
 		if key == "user_id" && value == "me" {
 			value = o.Viewer.UserID
 		}
