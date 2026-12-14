@@ -14,28 +14,40 @@ import (
 // takes effect at the next boot.
 var switched bool
 
-// AskConsole is the question an install asks at a terminal on a desktop when
-// it was not told: whether to set the computer up for console access. It is
-// asked here, not by the join script, because the script may be running
-// under sudo, where only a process that takes the terminal can read it.
-// asked is false where nothing was asked.
+// AskInstall is the first question an install asks at a terminal: whether
+// to allow remote access to this computer at all. Nothing asked, as from a
+// script or a service, is a yes: the command itself was the ask.
+func AskInstall() bool {
+	if !window.Interactive() {
+		return true
+	}
+	a := answer("Allow remote access to this computer? [Y/n] ")
+	return a != "n" && a != "no"
+}
+
+// AskConsole is the second question an install asks at a terminal on a
+// desktop when it was not told: whether to set the computer up for console
+// access, where that still needs a switch to Xorg and a reboot. Where no
+// switch is needed it is set up without asking. It is asked here, not by the
+// join script, because the script may be running under sudo, where only a
+// process that takes the terminal can read it. asked is false where nothing
+// was asked.
 func AskConsole() (yes, asked bool) {
-	if !window.Interactive() || !host.HasDesktop() || !host.HasX11() {
+	if !window.Interactive() || !host.HasDesktop() || !xorgSwitchNeeded() {
 		return true, false
 	}
-	a := answer("Allow remote access to this computer (switches to Xorg, needs a reboot)? [Y/n] ")
+	a := answer("Allow console access? It switches to Xorg and reboots this computer. [Y/n] ")
 	return a != "n" && a != "no", true
 }
 
-// OfferReboot asks, after an install that set up console access, whether to
-// reboot now to finish.
+// OfferReboot reboots, after an install that set up console access at the
+// person's yes, to finish it.
 func OfferReboot() {
 	if !switched || !window.Interactive() {
 		return
 	}
-	if a := answer("Reboot now to finish? [y/N] "); a == "y" || a == "yes" {
-		exec.Command("systemctl", "reboot").Run()
-	}
+	fmt.Println("Rebooting to finish.")
+	exec.Command("systemctl", "reboot").Run()
 }
 
 func answer(question string) string {

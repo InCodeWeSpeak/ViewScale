@@ -43,13 +43,6 @@ function sessionLine(){
     default:return '';
   }
 }
-// The play button leaves the session and joins it again. Leaving signs nobody
-// out.
-const sessionToggleShown=()=>SESSION.on||SESSION.asked||!SESSION.signIn;
-function sessionToggle(){
-  if(SESSION.on||SESSION.asked){SESSION.stopped=true;sessionLeave();return}
-  SESSION.stopped=false;SESSION.note='';sessionConnect();render();
-}
 
 // sessionMount puts the kept element in the slot render() drew, and joins the
 // session once there is a channel to join it on.
@@ -189,10 +182,10 @@ function sessionSaid(method,q){
   }
   // Ended under everybody -- cleared, somebody typed exit, the far end
   // closed. An SSH login needs signing in to again, so the sign-in shows,
-  // saying why; the Shell waits for the play button rather than start another.
+  // saying why; a Device's Shell starts another on its own.
   if(method==='session.closed'){
-    if(DEVICE&&DEVICE.protocol==='ssh'){SESSION.signIn=true;SESSION.stopped=false}
-    else SESSION.stopped=true;
+    if(DEVICE&&DEVICE.protocol==='ssh')SESSION.signIn=true;
+    SESSION.stopped=false;
     sessionShut(String(q.reason||'Disconnected'));
   }
 }

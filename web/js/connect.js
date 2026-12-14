@@ -440,7 +440,7 @@ function rail(n,pol){
   return `<nav class="accrail" aria-label="Panels">
     ${item('chat','chat',CHAT_UNREAD)}
     ${pol.files!=='off'?item('files','folder'):greyed('files','folder')}
-    ${item('tools','keys')}
+    ${sessionShown(n)?greyed('tools','keys'):item('tools','keys')}
     ${SCREENS.length>1?item('screens','screen',0,true):''}
     ${pipShown()?pipButton('railbtn extra'):''}
     <span class="railgap"></span>
@@ -765,6 +765,7 @@ function page(n){
       ${onPage(n.protocol)&&online&&!wall?urlBar(n):''}
       ${!wall&&modes.length>1?`<div class="seg accmodes" role="group" aria-label="View">${modes.map(([m,,label])=>
         `<button type="button" class="${modeOf(n)===m?'on':''}" aria-pressed="${modeOf(n)===m}" onclick="setMode('${m}')">${label}</button>`).join('')}</div>`:''}
+      ${online&&!wall?viewControls(n,pol):''}
       ${clearable(n,slot,online,wall)?`<button class="btn icon" type="button" onclick="sessionClear()" aria-label="Clear session" title="Clear session">${I.clear}</button>`:''}
       ${wall?'':`<button type="button" class="btn icon${CONNECT_OVERLAY==='details'?' p':''}" aria-pressed="${CONNECT_OVERLAY==='details'}"
         onclick="connectPanel('details')" aria-label="Details" title="Details">${I.info}</button>`}
@@ -1784,45 +1785,37 @@ const HOTKEYS=[
   ['printscreen','Print Screen'],
 ];
 
-// What the picture itself does, at the top of Tools: Control, Sound and Pause.
-// Control starts on wherever the Policy gives it; off, the screen is watched
-// without a click reaching it. The Shell's own is Leave or Join.
+// What the picture itself does, icons in the top bar: Control, Sound and
+// Pause. Control starts on wherever the Policy gives it; off, the screen is
+// watched without a click reaching it.
 function viewControls(n,pol){
-  if(sessionShown(n)){
-    const on=SESSION.on||SESSION.asked;
-    return SESSION.signIn&&!on?'':`<div class="row">${btn(on?'Leave':'Join','','sessionToggle()')}</div>`;
-  }
-  if(pol.view==='off'||!SCREEN_ON&&!SCREEN_PAUSED)return '';
-  const state=screenState();
-  return `<div class="row">
-    ${pol.control!=='off'?`<button id="ctrlbtn" type="button" class="btn ${CONTROL?'p':''}" aria-pressed="${CONTROL}"
-      onclick="toggleControl();render()">${I.pointer}<span>Control</span></button>`:''}
-    ${!n.protocol?`<button id="soundbtn" type="button" class="btn ${SOUND_ON?'p':''}" aria-pressed="${SOUND_ON}"
-      title="${esc(SOUND_NOTE||'Sound')}" onclick="soundToggle()">${SOUND_ON?I.sound:I.muted}<span>Sound</span></button>`:''}
-    <button id="playbtn" type="button" class="btn" onclick="screenToggle()">${state==='live'||state==='connecting'?I.pause:I.play}<span>${state==='live'||state==='connecting'?'Pause':'Play'}</span></button>
-  </div>`;
+  if(sessionShown(n)||pol.view==='off'||!SCREEN_ON&&!SCREEN_PAUSED)return '';
+  const going=['live','connecting'].includes(screenState());
+  return `${pol.control!=='off'?`<button id="ctrlbtn" type="button" class="btn icon ${CONTROL?'p':''}" aria-pressed="${CONTROL}"
+      onclick="toggleControl();render()" aria-label="Control" title="Control">${I.pointer}</button>`:''}
+    ${!n.protocol?`<button id="soundbtn" type="button" class="btn icon ${SOUND_ON?'p':''}" aria-pressed="${SOUND_ON}"
+      aria-label="Sound" title="${esc(SOUND_NOTE||'Sound')}" onclick="soundToggle()">${SOUND_ON?I.sound:I.muted}</button>`:''}
+    <button id="playbtn" type="button" class="btn icon" onclick="screenToggle()" aria-label="${going?'Pause':'Play'}" title="${going?'Pause':'Play'}">${going?I.pause:I.play}</button>`;
 }
 
 function toolsPanel(n,pol){
-  const top=viewControls(n,pol);
-  if(sessionShown(n))return top||stateLine('empty');
   if(pol.view==='off'){
     return offLink(pol,'does not allow watching this screen.');
   }
   if(pol.control==='off'){
-    return top+`<div class="empty"><b>Watching Only</b>
+    return `<div class="empty"><b>Watching Only</b>
       ${policyRef(pol)} allows this
       screen to be watched, not used. Keys and text are refused.</div>`;
   }
   // The keys come first: a desktop's, which a page has no use for.
-  return top+(DEVICE&&onPage(DEVICE.protocol)?'':`<h3>Keys</h3>
+  return (DEVICE&&onPage(DEVICE.protocol)?'':`<h3>Keys</h3>
     <div class="keys">${HOTKEYS.map(([key,label])=>
       `<button class="btn" type="button" onclick="${call('sendHotkey',key)}">${esc(label)}</button>`).join('')}</div>`)
     +field('Type',
       `<textarea id="toolstext" rows="4" spellcheck="false"></textarea>`)
     +`<div class="row">
-      ${btn('Type It','p','sendTyped()')}
-      ${btn('Copy From It','','copyFromScreen()')}
+      ${btn('Type','p','sendTyped()')}
+      ${btn('Copy from Device','','copyFromScreen()')}
     </div>
 `;
 }
@@ -1909,8 +1902,11 @@ function sendTyped(){
 // Ctrl+V on the screen.
 let COPY_ASK=null;
 // Asks the Device what it has copied.
+// Copy from Device puts what the Device copied in the Type box.
+let COPY_TO_BOX=false;
 function copyFromScreen(){
   if(!linkOpen())return;
+  COPY_TO_BOX=true;
   clipboardCall({});
 }
 // The clipboard asked about or written, its reply handled with the rest of
@@ -2699,7 +2695,9 @@ function paintPlay(){
   if(!b)return;
   const state=screenState();
   const going=state==='live'||state==='connecting';
-  b.innerHTML=(going?I.pause:I.play)+`<span>${going?'Pause':'Play'}</span>`;
+  b.innerHTML=going?I.pause:I.play;
+  b.title=going?'Pause':'Play';
+  b.setAttribute('aria-label',b.title);
 }
 
 function screenState(){
@@ -2966,7 +2964,9 @@ function screenSaid(method,q){
       if(q.reason)PASTING=false;
       // A clipboard that came back empty or refused is a toast: nothing about
       // it stops the session.
+      const toBox=COPY_TO_BOX;COPY_TO_BOX=false;
       if(q.reason)toast(q.reason);
+      else if(toBox){const box=document.getElementById('toolstext');if(box)box.value=q.text||''}
       else if(q.text)tookClipboard(q.text);
       return;
     case 'channel.input.refused':

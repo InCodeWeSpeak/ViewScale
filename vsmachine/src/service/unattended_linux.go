@@ -39,7 +39,7 @@ func configureConsole() {
 	if !host.HasX11() {
 		return
 	}
-	onXorg := false
+	onXorg, needed := false, xorgSwitchNeeded()
 	if conf := gdmConf(); conf != "" {
 		if changed.setKey(conf, "daemon", "WaylandEnable", "false") == nil {
 			onXorg = true
@@ -55,8 +55,12 @@ func configureConsole() {
 		// It also does not lock its screen on idle. A locked screen blocks the
 		// desktop, and an auto-logged-in user with no password could never unlock it.
 		changed.disableScreenLock()
-		switched = true
-		fmt.Println("Console access set up (Xorg). Reboot to apply.")
+		switched = needed
+		if needed {
+			fmt.Println("Console access set up (Xorg). Reboot to apply.")
+		} else {
+			fmt.Println("Console access set up (Xorg).")
+		}
 	} else {
 		fmt.Println("No GDM found; console access needs an Xorg login.")
 	}
@@ -215,6 +219,30 @@ var gdmConfs = []string{"/etc/gdm3/daemon.conf", "/etc/gdm3/custom.conf", "/etc/
 // not installed. The path is compiled into GDM, so it is read from the binary:
 // the folder alone does not say which file, and Ubuntu ships both, with only
 // custom.conf read. Failing that, the first folder that exists.
+// xorgSwitchNeeded is whether console access still waits on a switch to Xorg:
+// GDM is not yet set to keep off Wayland, or the seat is on Wayland now. An
+// install run again on a computer already switched and rebooted needs none.
+func xorgSwitchNeeded() bool {
+	if !host.HasX11() {
+		return false
+	}
+	if session := host.LoginctlValue("show-seat", "seat0", "ActiveSession"); session != "" &&
+		host.LoginctlValue("show-session", session, "Type") == "wayland" {
+		return true
+	}
+	conf := gdmConf()
+	if conf == "" {
+		return false
+	}
+	data, _ := os.ReadFile(conf)
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.ReplaceAll(strings.TrimSpace(line), " ", "") == "WaylandEnable=false" {
+			return false
+		}
+	}
+	return true
+}
+
 func gdmConf() string {
 	for _, bin := range []string{"/usr/sbin/gdm3", "/usr/sbin/gdm", "/usr/bin/gdm"} {
 		data, err := os.ReadFile(bin)

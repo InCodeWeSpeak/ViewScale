@@ -284,7 +284,7 @@ func presentName(p wire.PresentOn) string {
 // connected.
 func peopleLabel(people []wire.PresentOn) string {
 	if len(people) == 0 {
-		return "Nobody connected"
+		return "Waiting…"
 	}
 	return strconv.Itoa(len(people)) + " connected ▾"
 }

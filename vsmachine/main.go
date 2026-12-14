@@ -223,6 +223,9 @@ func installMode(appServer, code string, console, consoleGiven bool, adopt strin
 	if err := service.MayInstall(); err != nil {
 		stop(err.Error())
 	}
+	if !service.AskInstall() {
+		stop("Install cancelled.")
+	}
 	if !consoleGiven {
 		if yes, asked := service.AskConsole(); asked {
 			console = yes
