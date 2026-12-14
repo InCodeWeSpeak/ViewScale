@@ -765,11 +765,15 @@ function page(n){
       ${onPage(n.protocol)&&online&&!wall?urlBar(n):''}
       ${!wall&&modes.length>1?`<div class="seg accmodes" role="group" aria-label="View">${modes.map(([m,,label])=>
         `<button type="button" class="${modeOf(n)===m?'on':''}" aria-pressed="${modeOf(n)===m}" onclick="setMode('${m}')">${label}</button>`).join('')}</div>`:''}
+      <button type="button" class="btn icon ghost acctoolsbtn" aria-label="More" title="More"
+        onclick="this.nextElementSibling.classList.toggle('open')">${I.more}</button>
+      <div class="acctools" onclick="if(event.target!==this)this.classList.remove('open')">
       ${online&&!wall?viewControls(n,pol):''}
       ${clearable(n,slot,online,wall)?`<button class="btn icon" type="button" onclick="sessionClear()" aria-label="Clear session" title="Clear session">${I.clear}</button>`:''}
       ${wall?'':`<button type="button" class="btn icon${CONNECT_OVERLAY==='details'?' p':''}" aria-pressed="${CONNECT_OVERLAY==='details'}"
         onclick="connectPanel('details')" aria-label="Details" title="Details">${I.info}</button>`}
       ${mayInvite()?`<button type="button" class="btn icon" onclick="inviteOpen()" aria-label="Invite" title="Invite">${I.invite}</button>`:''}
+      </div>
     </header>
     <div class="accmain">
       ${wall?'':rail(n,pol)}
@@ -942,7 +946,7 @@ function chatBody(n){
     ${CHAT_NOTE?`<p class="hint warn">${esc(CHAT_NOTE)}</p>`:''}
     ${linkOpen()
       ?`<div class="chatsend">
-          <textarea id="chatbox" rows="2" placeholder="Say something to whoever is there"
+          <textarea id="chatbox" rows="2" placeholder="Message"
             oninput="chatDraft(this)" onkeydown="chatKey(event)">${esc(CHAT_DRAFT)}</textarea>
           ${btn('Send','p','chatSend()')}
         </div>`
@@ -3613,6 +3617,11 @@ function paintControl(){
 // picture -- a turned phone, a resized window, a keyboard sliding up -- moves
 // it.
 window.addEventListener('resize',paintCursor);
+// The top bar's menu on a phone closes at a press anywhere outside it.
+document.addEventListener('pointerdown',e=>{
+  const open=document.querySelector('.acctools.open');
+  if(open&&!open.contains(e.target)&&!e.target.closest('.acctoolsbtn'))open.classList.remove('open');
+});
 
 // The channel's heartbeat, to the Device only: a still screen sends nothing,
 // and the Device closes a channel its client has said nothing on for ten
