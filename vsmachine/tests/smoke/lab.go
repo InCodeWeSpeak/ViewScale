@@ -145,7 +145,35 @@ func (v *vm) powershell(script string) (string, error) {
 	for _, u := range utf16.Encode([]rune(script)) {
 		le = append(le, byte(u), byte(u>>8))
 	}
-	return v.ssh("powershell -NoProfile -NonInteractive -EncodedCommand " + base64.StdEncoding.EncodeToString(le))
+	encoded := base64.StdEncoding.EncodeToString(le)
+	// Windows' command line stops at 8191 characters: a longer script is
+	// copied over as a file, which deletes itself once it has started.
+	if len(encoded) < 7000 {
+		return v.ssh("powershell -NoProfile -NonInteractive -EncodedCommand " + encoded)
+	}
+	return v.powershellFile(script)
+}
+
+// powershellFile runs script from a file copied to the VM.
+func (v *vm) powershellFile(script string) (string, error) {
+	local, err := os.CreateTemp("", "smoke-*.ps1")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(local.Name())
+	// A byte-order mark, so PowerShell reads the file as UTF-8.
+	local.WriteString("\ufeffRemove-Item -LiteralPath $PSCommandPath\r\n" + script)
+	local.Close()
+	remote := `C:\Windows\Temp\` + filepath.Base(local.Name())
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	cp := exec.CommandContext(ctx, "scp", "-q", "-i", home(sshKey), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
+		"-o", "ConnectTimeout=15", "-o", "LogLevel=ERROR", "-o", "StrictHostKeyChecking=accept-new",
+		local.Name(), v.SSHUser+"@"+v.Address+":"+strings.ReplaceAll(remote, `\`, "/"))
+	if out, err := cp.CombinedOutput(); err != nil {
+		return "", fmt.Errorf("scp %s: %v: %s", v.Name, err, tail(string(out), 300))
+	}
+	return v.ssh("powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + remote)
 }
 
 // shell runs a line in the VM's own shell: PowerShell on Windows, sh elsewhere.
@@ -170,7 +198,9 @@ func (v *vm) service(id string) (string, error) {
 	if v.windows() {
 		out, err = v.powershell(`(Get-Service '` + pattern + `' -ErrorAction SilentlyContinue | Select-Object -First 1).Name`)
 	} else {
-		out, err = v.ssh(`systemctl list-units --all --plain --no-legend '` + pattern + `' | awk '{print $1}' | head -n1`)
+		// The unit's suffix too: systemd 257 matches a pattern against the
+		// whole unit name.
+		out, err = v.ssh(`systemctl list-units --all --plain --no-legend '` + pattern + `.service' | awk '{print $1}' | head -n1`)
 	}
 	if err != nil {
 		return "", err

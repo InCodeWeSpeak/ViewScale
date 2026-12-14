@@ -187,7 +187,7 @@ func (x *target) lifecycleChanges() {
 		"a permanent install joins as a service",
 		"an install made over SSH still shows the seat's console",
 		"a reboot keeps it",
-		"uninstall leaves only audit.log",
+		"uninstall leaves only its logs: audit.log and crash.log",
 	}
 	if x.v.windows() {
 		names[1] = "an install made over SSH shows the console"
@@ -281,7 +281,9 @@ func (x *target) lifecycleChanges() {
 			state, err = x.serviceState(beside)
 			if err == nil && state == "" {
 				program, data, err = x.leftOf(beside)
-				if err == nil && !program && len(data) == 1 && data[0] == "audit.log" {
+				// The logs stay: audit.log, and crash.log, which every start
+				// writes a line to.
+				if err == nil && !program && onlyLogs(data) {
 					break
 				}
 			}
@@ -393,4 +395,19 @@ func changed(a, b *image.RGBA) float64 {
 		return 0
 	}
 	return float64(n) / float64(total)
+}
+
+// onlyLogs is whether a data folder holds audit.log and nothing but logs.
+func onlyLogs(files []string) bool {
+	audit := false
+	for _, f := range files {
+		switch f {
+		case "audit.log":
+			audit = true
+		case "crash.log":
+		default:
+			return false
+		}
+	}
+	return audit
 }

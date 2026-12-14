@@ -561,8 +561,10 @@ function installSet(key,value){
   INSTALL[key]=value;
   render();
 }
-// Typed into as it is, with no render, so the field keeps its caret.
-function installName(value){if(INSTALL)INSTALL.name=value}
+// Typed into as it is, with no render, so the field keeps its caret. Not
+// named installName: the field has that id, and inside the form a handler's
+// installName is the field, not this function.
+function installTyped(value){if(INSTALL)INSTALL.name=value}
 function installClose(){INSTALL=null;render()}
 // Done, the dialog closes: the page itself says the Device is installed. A
 // failure is the Error dialog, over this one.
@@ -588,7 +590,7 @@ function installModal(a){
     <form onsubmit="event.preventDefault();installGo()">
     <div class="mhead"><h2>Install</h2>${closeX('installClose()')}</div>
     <div class="mbody">${!ready?'<div class="wait">Loading…</div>':''}
-      ${ready?field('Name',`<input id="installName" maxlength="120" value="${esc(a.name)}" oninput="installName(this.value)" ${a.busy?'disabled':''}>`):''}
+      ${ready?field('Name',`<input id="installName" maxlength="120" value="${esc(a.name)}" oninput="installTyped(this.value)" ${a.busy?'disabled':''}>`):''}
       ${ready&&a.personal?`<label class="check"><input type="checkbox" id="installPersonal" ${a.personalOn?'checked':''} ${a.busy?'disabled':''}
           onchange="installSet('personalOn',this.checked)"><span>Personal</span></label>`:''}
       ${ready&&!a.personalOn?field('Segment',`<select id="installSegment" onchange="installSet('segment',this.value)" ${a.busy?'disabled':''}>${

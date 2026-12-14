@@ -56,12 +56,16 @@ go -C vsmachine run ./tests/smoke
 ```
 
 A FAIL blocks "done" until it is fixed, or Kevin says otherwise. The full tier
-(`-tier full -app-server https://10.0.7.105:8080`: the lab VMs, over ssh, and
-their Devices on the local app server, which they reach on this machine's lab
-network address) runs only when Kevin says so.
+(`-tier full -app-server https://172.16.181.1:8080`: the lab VMs, over ssh,
+and their Devices on the local app server, which they reach on this machine's
+address on VMware's NAT network) runs only when Kevin says so.
 
-The lab is three test VMs, listed in `~/.config/viewscale-lab.json` and
-reached with `~/.ssh/lab-vm-02`: `vs-debian-gui` (Debian, GNOME on Xorg),
+The lab is three test VMs in VMware Workstation on this machine, in
+`/srv/Virtual Machines`, on its NAT network (vmnet8, 172.16.181.0/24, fixed
+addresses by MAC), listed in `~/.config/viewscale-lab.json` and reached with
+`~/.ssh/lab-vm-02`. `vmrun -T ws start|stop <vmx> nogui|soft` powers them. They
+are kept shut down, to save this machine's RAM: start them for a full tier or a
+review that needs them, and shut them down again when it is done: `vs-debian-gui` (Debian, GNOME),
 `vs-debian-cli` (Debian, headless) and `vs-windows-srv` (Windows Server 2025,
 RDP). Each is joined to the local app server. They are test machines: tests
 and reviews may install on them, stop and break their daemons and use their

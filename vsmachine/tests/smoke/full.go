@@ -52,6 +52,7 @@ func (x *target) run() {
 	x.whichScreen()
 	x.screen()
 	x.clipboard()
+	x.sound()
 	x.elevation()
 	x.terminalAndFiles()
 	x.policy()

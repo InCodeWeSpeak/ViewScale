@@ -83,9 +83,14 @@ func ActiveX11() (display, xauth string, err error) {
 }
 
 // xorgAtNextBoot is whether GDM is set to Xorg, as an install for the whole
-// computer sets it, while the seat is still on Wayland: the switch waits for a
-// reboot.
+// computer sets it, while the seat's active session is still on Wayland: the
+// switch waits for a reboot. A seat between sessions, as at a sign-out, is
+// not that.
 func xorgAtNextBoot() bool {
+	session := LoginctlValue("show-seat", "seat0", "ActiveSession")
+	if session == "" || LoginctlValue("show-session", session, "Type") != "wayland" {
+		return false
+	}
 	for _, p := range []string{"/etc/gdm3/daemon.conf", "/etc/gdm3/custom.conf", "/etc/gdm/custom.conf"} {
 		data, err := os.ReadFile(p)
 		if err != nil {

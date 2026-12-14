@@ -307,7 +307,9 @@ func (x *target) consoleStates() {
 			if x.v.windows() {
 				_, err = x.v.inSession(x.v.SSHUser, `rundll32.exe user32.dll,LockWorkStation`, 30*time.Second)
 			} else {
-				_, err = x.v.ssh(`s=$(loginctl show-seat seat0 -p ActiveSession --value); sudo -n loginctl lock-session "$s"`)
+				// As Super+L locks it: GNOME Shell's own Lock. GNOME 48 can
+				// leave logind's lock-session unanswered.
+				_, err = x.asSeat("gdbus call --session -d org.gnome.ScreenSaver -o /org/gnome/ScreenSaver -m org.gnome.ScreenSaver.Lock")
 			}
 			if err != nil {
 				return err

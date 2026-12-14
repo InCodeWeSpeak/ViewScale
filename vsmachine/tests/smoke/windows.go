@@ -286,7 +286,7 @@ func (x *target) windowsScreens() {
 		for deadline := time.Now().Add(2 * time.Minute); ; time.Sleep(3 * time.Second) {
 			state, err := x.serviceState(ts.id)
 			program, data, err2 := x.leftOf(ts.id)
-			if err == nil && err2 == nil && state == "" && !program && (len(data) == 0 || len(data) == 1 && data[0] == "audit.log") {
+			if err == nil && err2 == nil && state == "" && !program && (len(data) == 0 || onlyLogs(data)) {
 				ts.id = ""
 				return nil
 			}
