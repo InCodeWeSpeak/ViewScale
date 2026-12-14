@@ -279,12 +279,12 @@ func ActiveSeatUser() (uid, name string) {
 	return uid, name
 }
 
-// SeatPerson is whether a session on the seat, run as uid, is a person's:
-// never root's, and never the greeter's, which logind tells by its class
-// whatever the display manager names its account (gdm, Debian-gdm, GDM 50's
-// gdm-greeter, lightdm).
+// SeatPerson is whether a session on the seat, run as uid, is a person's --
+// root's desktop included -- and never the greeter's, which logind tells by
+// its class whatever the display manager names its account (gdm, Debian-gdm,
+// GDM 50's gdm-greeter, lightdm).
 func SeatPerson(session, uid string) bool {
-	if uid == "" || uid == "0" {
+	if uid == "" {
 		return false
 	}
 	return LoginctlValue("show-session", session, "Class") == "user"
