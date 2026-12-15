@@ -65,12 +65,11 @@ const DOCS=[
 <p>On the Connect page, each connection is a button at the foot of the rail. <b>+</b> adds one. Double-click one, or press and hold on a phone, to rename, change or delete it.</p>
 <p class="perm">Power Users and above can add Jump Devices and add, change or delete connections.</p>
 <h3 id="docs-devices-ending">Ending a Device</h3>
-<p>Ending a Device removes it from ViewScale. For example, when a laptop is retired or a support session is over.</p>
+<p>Ending a Device removes it from ViewScale. For example, when a laptop is retired or a support session is over. The Device's activity remains on the <b>Audit</b>.</p>
 <div class="tw"><table><thead><tr><th>Button</th><th>What Happens</th></tr></thead><tbody>
   <tr><td>End</td><td>Ends a temporary session and deletes it.</td></tr>
   <tr><td>Remove</td><td>Uninstalls the software and deletes the Device. Its audit log stays on the computer. Removing a Jump Server deletes its Jump Devices.</td></tr>
-</tbody></table></div>
-<p>The Device's activity stays on the <b>Audit</b> either way.</p>`],
+</tbody></table></div>`],
   ['connect-page','Devices','Connect Page','',`
 <p>The Connect page is where you use a Device: its screen, shell, files and chat. Press <b>Connect</b> on a Device to open it. The <a href="#docs/policy"><b>Policy</b></a> decides what you can use. Everything here is encrypted end to end. This page can be shown in another site's frame, such as a help desk ticket.</p>
 <h3 id="docs-connect-page-screen">Screen</h3>
