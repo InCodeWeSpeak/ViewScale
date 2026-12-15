@@ -49,7 +49,7 @@ const DOCS=[
 <p class="perm">Every role (except Limited) can edit Notes for People. Power Users and above can edit Notes for Agents.</p>
 <h3 id="docs-devices-info">Device Info</h3>
 <div class="tw"><table><thead><tr><th>Field</th><th>What It Shows</th></tr></thead><tbody>
-  <tr><td>Status</td><td>Online or offline. A daemon goes offline at once on a clean disconnect, or after 3 minutes when its connection drops without closing; Web, SSH and RDP when their port stops answering, checked every minute.</td></tr>
+  <tr><td>Status</td><td>Online or offline. A daemon shows offline immediately on a clean disconnect (server shutdown), or after 3 minutes when its connection drops without closing (eg. server crash or abrupt network outage); Web, SSH and RDP when their port stops answering, checked every minute.</td></tr>
   <tr><td>Accessed</td><td>The last time anyone connected, agents and API keys included.</td></tr>
   <tr><td>Mode</td><td><b>Session</b> or <b>Installed</b>.</td></tr>
   <tr><td>Account</td><td>The account the software runs as.</td></tr>
