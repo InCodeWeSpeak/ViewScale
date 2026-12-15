@@ -221,7 +221,8 @@ const DOCS=[
 <p>The API lets your own scripts and tools do anything the console does. For example, listing offline Devices every morning. Make a key on the <b>API Keys</b> tab of your <b>Profile</b>. It is shown only once.</p>
 <pre><code>curl -H "Authorization: Bearer &lt;key&gt;" \\
 https://&lt;your host&gt;/api/devices</code></pre>
-<p>A key acts as you, with your role. <b>Revoke</b> stops a key. Changing your password stops all of them.</p>`],
+<p>A key acts as you, with your role. <b>Revoke</b> stops a key.</p>
+<p class="notes"><b>Note:</b> changing your password revokes all your API keys.</p>`],
   ['about','Reference','About','',`
 <p>Remote access for people and AI agents, under Policies you set.</p>
 <div class="rows">
