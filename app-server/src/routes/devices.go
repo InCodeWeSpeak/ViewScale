@@ -194,8 +194,8 @@ func (m *Devices) change(w http.ResponseWriter, r *http.Request) error {
 			p.Put("agent_notes", appended(had, said))
 		}
 	}
-	// A Device's Policy is a Power User's to set, and only to one they are
-	// given. Either is cleared by an empty one.
+	// A Device's Policy is a Power User's to set, from one of their Allowed
+	// Policies to another. Either is cleared by an empty one.
 	if b.Has("policy_id") {
 		if err := c.Need(common.Power); err != nil {
 			return err
@@ -211,6 +211,10 @@ func (m *Devices) change(w http.ResponseWriter, r *http.Request) error {
 		}
 		if v != nil && f == "policy_id" {
 			if err := c.MayAssign(ctx, m.DB, *v); err != nil {
+				return err
+			}
+			had, _ := row.String("policy_id")
+			if err := c.MayChange(ctx, m.DB, had, *v); err != nil {
 				return err
 			}
 		}
@@ -403,9 +407,9 @@ func (m *Devices) install(w http.ResponseWriter, r *http.Request) error {
 			return common.Required("segment_id")
 		}
 	}
-	// Another Policy is held to the rule a code is: any one from an
-	// Operator up, below that one they are shown. Naming the session's own
-	// changes nothing.
+	// Another Policy is held to the rule a Device is: the session's own and
+	// the one named both among the installer's Allowed Policies. Naming the
+	// session's own changes nothing.
 	to.PolicyID, _ = row.String("policy_id")
 	if named, err := b.OptText("policy_id", 64); err != nil {
 		return err
@@ -414,7 +418,7 @@ func (m *Devices) install(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		if err := c.MayName(ctx, m.DB, *policy); err != nil {
+		if err := c.MayChange(ctx, m.DB, to.PolicyID, *policy); err != nil {
 			return err
 		}
 		to.PolicyID = *policy

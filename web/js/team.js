@@ -66,7 +66,7 @@ S.members=()=>{
 // when the dialog opens, and can be typed over.
 let NEW_MEMBER=null;
 const newMember=()=>NEW_MEMBER||(NEW_MEMBER={id:'new',email:'',firstName:'',lastName:'',name:'',role:'operator',
-  newSegments:1,from:null,until:null,disabled:false,password:randomPassword()});
+  newSegments:1,newPolicies:1,from:null,until:null,disabled:false,password:randomPassword()});
 function closeNewMember(){NEW_MEMBER=null;dropDraft();close_()}
 
 F.members=id=>{
@@ -77,6 +77,7 @@ F.members=id=>{
   // What is ticked is the draft where there is one; nothing is sent until Save.
   const ticked=(field,key,rows)=>new Set(drafted(field,memberSet(rows,key,id)).split(',').filter(Boolean));
   const mine=ticked('memSegments','segment_id',SEGMENT_MEMBERSHIPS);
+  const myPolicies=ticked('memPolicies','policy_id',POLICY_MEMBERSHIPS);
   // The role as drafted, so a role changed on Details is the one the other
   // tabs speak to.
   const self=m.id===ME();
@@ -89,14 +90,14 @@ F.members=id=>{
   // Sign-in, an Admin's: a new password and Reset 2FA.
   const security=can.admin()&&!adding;
   const setsPassword=security&&passwordSettable(m);
-  const at=Math.min(TAB,security?3:2);
+  const at=Math.min(TAB,security?4:3);
   // The Owner's role and membership are not changed, but what they were given
   // they change themselves.
   const edits=can.admin()&&(!owner||self);
   if(at===2&&!adding)memberDevices(id);
   // The box above a list, in a panel of its own: whether what is made later is given too.
-  const later=(field,label)=>`<label class="check"><input type="checkbox" id="${field}"
-      ${drafted(field,m.newSegments)?'checked':''}><span>${label}</span></label>`;
+  const later=(field,label,on)=>`<label class="check"><input type="checkbox" id="${field}"
+      ${drafted(field,on)?'checked':''}><span>${label}</span></label>`;
   // Access is one line: from, then until, either one left empty for no limit.
   // Read only, it is text, as every other fact in the dialog is, rather
   // than two greyed fields.
@@ -125,23 +126,31 @@ F.members=id=>{
       FRAMED_ROLES.includes(r)?access():'',
       fact('Last Login',stamp(m.lastLogin)),
       fact('Status',memberState(m))),
-    panel(later('memNewSegments','Automatically Assign New Segments'))+
+    panel(later('memNewSegments','Automatically Assign New Segments',m.newSegments))+
     panel(SEGMENTS.map(grp=>`<label class="check">
             <input type="checkbox" name="memSegment" value="${grp.id}" ${mine.has(grp.id)?'checked':''}
                    onchange="tickMember('memSegments','memSegment')">
             <span>${esc(grp.name)}</span></label>`).join('')
           ||'<div class="r"><span class="m">No Segments.</span></div>'),
     devicesTab(m),
+    // The Policies they may put on a Device, at Install and on a code. Not
+    // reach: that is Segments and Devices.
+    panel(later('memNewPolicies','Automatically Assign New Policies',m.newPolicies))+
+    panel(POLICIES.map(p=>`<label class="check">
+            <input type="checkbox" name="memPolicy" value="${p.id}" ${myPolicies.has(p.id)?'checked':''}
+                   onchange="tickMember('memPolicies','memPolicy')">
+            <span>${esc(p.name)}</span></label>`).join('')
+          ||'<div class="r"><span class="m">No Policies.</span></div>'),
     security?securityTab(m):''
   ][at];
-  if(adding)return modal({title:'Add Member',tabs:['Details','Segments','Devices'],body,
+  if(adding)return modal({title:'Add Member',tabs:['Details','Allowed Segments','Allowed Devices','Allowed Policies'],body,
     save:'Add',onsave:'addMember()',close:'closeNewMember()'});
-  return modal({title:esc(m.name),tabs:['Details','Segments','Devices',...(security?['Sign-in']:[])],
-    body,readOnly:!edits&&at!==3,
+  return modal({title:esc(m.name),tabs:['Details','Allowed Segments','Allowed Devices','Allowed Policies',...(security?['Sign-in']:[])],
+    body,readOnly:!edits&&at!==4,
     // Every tab but Sign-in is a draft, sent together by Save. Sign-in's
     // acts at once: Set Password is its footer's button, Reset 2FA its row's.
-    save:at===3?(setsPassword?'Set Password':null):edits?'Save':null,
-    onsave:at===3?call('setMemberPassword',m.id):call('saveMember',m.id),
+    save:at===4?(setsPassword?'Set Password':null):edits?'Save':null,
+    onsave:at===4?call('setMemberPassword',m.id):call('saveMember',m.id),
     danger:owner||self?'':`<div class="row">
       ${btn(m.disabled?'Enable':'Disable','',call('setDisabled',m.id,!m.disabled))}
       ${m.disabled?btn('Delete','d',call('removeMember',m.id)):''}</div>`});
@@ -245,6 +254,7 @@ async function addMember(){
     // The app server starts a Limited member on nothing made later; the boxes
     // say what this one is to have either way.
     DRAFT.new_segments=!!(got('new_segments')??m.newSegments);
+    DRAFT.new_policies=!!(got('new_policies')??m.newPolicies);
     await sendMemberDraft(made.user_id,role);
     NEW_MEMBER=null;
     dropDraft();
@@ -292,6 +302,8 @@ async function saveMember(id,confirmed){
       body:{first_name:DRAFT.first_name??m.firstName??'',last_name:DRAFT.last_name??m.lastName??''}});
     if(DRAFT.role!==undefined&&!transfer)await api(`/members/${id}`,{method:'PATCH',body:{role:DRAFT.role}});
     await sendMemberDraft(id,role);
+    // Your own Allowed Policies decide the pickers on every page.
+    if(id===ME())ME_USER=await readMe();
     if(transfer){
       await api(`/members/${id}`,{method:'PATCH',body:{role:'owner'}});
       ME_USER=await readMe();
@@ -307,9 +319,9 @@ async function saveMember(id,confirmed){
 // away against what the member had.
 async function sendMemberDraft(id,role){
   const sets=[['segments','segment_id',SEGMENT_MEMBERSHIPS],
-    ['devices','device_id',null]];
+    ['devices','device_id',null],['policies','policy_id',POLICY_MEMBERSHIPS]];
   const later={};
-  for(const k of ['new_segments'])if(DRAFT[k]!==undefined)later[k]=DRAFT[k];
+  for(const k of ['new_segments','new_policies'])if(DRAFT[k]!==undefined)later[k]=DRAFT[k];
   // Typed in this browser's zone, sent in UTC; a field cleared is no bound.
   const frame={};
   if(FRAMED_ROLES.includes(role))for(const k of ['active_from','active_until'])

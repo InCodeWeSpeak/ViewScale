@@ -159,10 +159,14 @@ func (m *Devices) addJumpDevice(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if named != nil {
-		if err := c.MayAssign(ctx, m.DB, *named); err != nil {
+		policy = *named
+	}
+	// The Policy it gets, named or its Jump Server's, is one the caller may
+	// put on a Device.
+	if pid, _ := policy.(string); pid != "" {
+		if err := c.MayAssign(ctx, m.DB, pid); err != nil {
 			return err
 		}
-		policy = *named
 	}
 	now := common.Now()
 	err = data.DeviceJumpDeviceCreate(ctx, m.DB, data.DeviceJumpDeviceNew{

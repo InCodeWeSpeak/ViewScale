@@ -14,12 +14,13 @@ import (
 // membersCols are a member as the list answers one: their account, the id
 // under the name user_id, and the ids of what they were given.
 const membersCols = "users.id AS user_id,users.email,users.first_name,users.last_name,users.role,users.added_by_id,users.created_at,users.last_login_at," +
-	"users.disabled_at,users.active_from,users.active_until,users.new_segments," +
+	"users.disabled_at,users.active_from,users.active_until,users.new_segments,users.new_policies," +
 	"(SELECT json_group_array(segment_memberships.segment_id) FROM segment_memberships WHERE segment_memberships.user_id=users.id) AS segment_ids," +
-	"(SELECT json_group_array(device_memberships.device_id) FROM device_memberships WHERE device_memberships.user_id=users.id) AS device_ids"
+	"(SELECT json_group_array(device_memberships.device_id) FROM device_memberships WHERE device_memberships.user_id=users.id) AS device_ids," +
+	"(SELECT json_group_array(policy_memberships.policy_id) FROM policy_memberships WHERE policy_memberships.user_id=users.id) AS policy_ids"
 
 // MembersGrants are a member row's lists of ids.
-var MembersGrants = []string{"segment_ids", "device_ids"}
+var MembersGrants = []string{"segment_ids", "device_ids", "policy_ids"}
 
 // MembersList is the members, for who, narrowed by scope.
 func MembersList(who common.Viewer, scope []common.Expr) common.ListOf {
@@ -36,8 +37,8 @@ func MembersInvitable(deviceID string, who common.Viewer) common.ListOf {
 		Sort:  "email", Viewer: who, Unresolved: []string{"user_id"}}
 }
 
-// Grant is a table that gives a member one kind of record: Segments or
-// Devices.
+// Grant is a table that gives a member one kind of record: Segments,
+// Devices or Policies.
 type Grant struct{ Table, Col, Records string }
 
 var (
@@ -45,6 +46,8 @@ var (
 	GrantSegments = Grant{"segment_memberships", "segment_id", "segments"}
 	// GrantDevices are the Devices assigned to each member.
 	GrantDevices = Grant{"device_memberships", "device_id", "devices"}
+	// GrantPolicies are the Policies each member may put on a Device.
+	GrantPolicies = Grant{"policy_memberships", "policy_id", "policies"}
 )
 
 // GrantGiven is the members given id, as a condition on users.
@@ -86,7 +89,7 @@ type MembersNew struct {
 	PasswordHash string
 	Role         common.Role
 	AddedBy      string
-	// Given is new_segments.
+	// Given is new_segments and new_policies.
 	Given int
 }
 
@@ -94,8 +97,8 @@ type MembersNew struct {
 // is where they take new ones, in one write.
 func MembersAdd(ctx context.Context, db *sql.DB, m MembersNew) error {
 	return common.InTx(ctx, db, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO users (id,email,first_name,last_name,password_hash,created_at,role,added_by_id,new_segments)
-			VALUES (?,?,?,?,NULLIF(?,''),?,?,?,?)`, m.UserID, m.Address, m.FirstName, m.LastName, m.PasswordHash, common.Now(), m.Role, m.AddedBy, m.Given); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO users (id,email,first_name,last_name,password_hash,created_at,role,added_by_id,new_segments,new_policies)
+			VALUES (?,?,?,?,NULLIF(?,''),?,?,?,?,?)`, m.UserID, m.Address, m.FirstName, m.LastName, m.PasswordHash, common.Now(), m.Role, m.AddedBy, m.Given, m.Given); err != nil {
 			return common.Unique(err, "Member")
 		}
 		return GiveMember(ctx, tx, m.UserID)
@@ -110,13 +113,26 @@ func MembersResetTwoFactor(ctx context.Context, db *sql.DB, userID string) error
 	return err
 }
 
-// GiveMember gives a member added every Segment there is, where they take
-// new ones.
+// GiveMember gives a member added every Segment and every Policy there is,
+// where they take new ones.
 func GiveMember(ctx context.Context, q common.Querier, userID string) error {
-	_, err := q.ExecContext(ctx, `INSERT OR IGNORE INTO segment_memberships (user_id,segment_id,created_at)
+	if _, err := q.ExecContext(ctx, `INSERT OR IGNORE INTO segment_memberships (user_id,segment_id,created_at)
 		SELECT users.id, segments.id, unixepoch()
 		FROM users JOIN segments
-		WHERE users.id=? AND users.new_segments=1`, userID)
+		WHERE users.id=? AND users.new_segments=1`, userID); err != nil {
+		return err
+	}
+	_, err := q.ExecContext(ctx, `INSERT OR IGNORE INTO policy_memberships (user_id,policy_id,created_at)
+		SELECT users.id, policies.id, unixepoch()
+		FROM users JOIN policies
+		WHERE users.id=? AND users.new_policies=1`, userID)
+	return err
+}
+
+// givePolicy gives a Policy made to every member who takes new ones.
+func givePolicy(ctx context.Context, q common.Querier, policyID string) error {
+	_, err := q.ExecContext(ctx, `INSERT OR IGNORE INTO policy_memberships (user_id,policy_id,created_at)
+		SELECT id, ?, unixepoch() FROM users WHERE new_policies=1`, policyID)
 	return err
 }
 

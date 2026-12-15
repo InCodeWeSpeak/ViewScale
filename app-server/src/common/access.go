@@ -509,8 +509,8 @@ func (c *Caller) SeenPolicies() *Expr {
 	return &e
 }
 
-// MayAssign is whether c may set a Policy on a Device: a Power User's, any
-// one.
+// MayAssign is whether c may set a Policy on a Device: a Power User's, and
+// only one of their Allowed Policies.
 func (c *Caller) MayAssign(ctx context.Context, db Querier, policyID string) error {
 	if err := c.Need(Power); err != nil {
 		return err
@@ -518,20 +518,36 @@ func (c *Caller) MayAssign(ctx context.Context, db Querier, policyID string) err
 	return c.MayName(ctx, db, policyID)
 }
 
-// MayName is whether c may name a Policy on the code a Device joins with, or
-// at Install: any one from an Operator up; a Limited member, one they are
-// shown, the Policy of a Device they reach. One they are not shown is not
-// there to them.
-func (c *Caller) MayName(ctx context.Context, db Querier, policyID string) error {
-	seen := c.SeenPolicies()
-	if seen == nil {
-		return nil
+// MayChange is whether c may move a Device, or a session at Install, from
+// one Policy to another: both have to be among their Allowed Policies, so
+// nobody takes a Device off a Policy they could not have put it on.
+func (c *Caller) MayChange(ctx context.Context, db Querier, from, to string) error {
+	if from != "" && from != to {
+		if err := c.MayName(ctx, db, from); err != nil {
+			return err
+		}
 	}
-	shown, err := Exists(ctx, db, "SELECT 1 FROM policies WHERE id=? AND id IN ("+seen.SQL+")", append([]any{policyID}, seen.Args...)...)
-	if err != nil || shown {
+	return c.MayName(ctx, db, to)
+}
+
+// MayName is whether c may name a Policy on the code a Device joins with, at
+// Install or on a Device: one of their Allowed Policies, whatever their role.
+// One they are not shown is not there to them.
+func (c *Caller) MayName(ctx context.Context, db Querier, policyID string) error {
+	if seen := c.SeenPolicies(); seen != nil {
+		shown, err := Exists(ctx, db, "SELECT 1 FROM policies WHERE id=? AND id IN ("+seen.SQL+")", append([]any{policyID}, seen.Args...)...)
+		if err != nil {
+			return err
+		}
+		if !shown {
+			return NotFound("Policy")
+		}
+	}
+	allowed, err := Exists(ctx, db, "SELECT 1 FROM policy_memberships WHERE user_id=? AND policy_id=?", c.UserID, policyID)
+	if err != nil || allowed {
 		return err
 	}
-	return NotFound("Policy")
+	return NotGiven("policy_id", "policy_ids")
 }
 
 // Reached is the Device c reaches by id, as its routes answer it, or 404.

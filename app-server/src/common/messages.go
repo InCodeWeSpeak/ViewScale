@@ -119,6 +119,12 @@ func PolicyForbids(field, level string) error {
 	return Fail(http.StatusForbidden, "Not allowed by Policy: "+field+" is "+level+".")
 }
 
+// NotGiven is a record the caller was not given: "<field> is not in your
+// <list>."
+func NotGiven(field, list string) error {
+	return Fail(http.StatusForbidden, field+" is not in your "+list+".")
+}
+
 // Requires is a precondition not met: "<subject> requires <condition>."
 func Requires(subject, condition string) error {
 	return Fail(http.StatusConflict, subject+" requires "+condition+".")

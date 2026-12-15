@@ -543,12 +543,12 @@ async function installAsk(){
   render();
   try{
     // The Segments this member is let into, as moving a Device asks; the
-    // Policies they may name: every one they are shown, as on a code.
+    // Policies they may name: their Allowed Policies, as on a code.
     const [segs,pols]=await Promise.all([readAll(`/segments`,'segments'),readAll(`/policies`,'policies')]);
     if(!INSTALL)return;
     INSTALL.segments=segs.segments.map(g=>({id:g.id,name:g.name}));
     INSTALL.personal=!!(ME_USER&&ME_USER.personal_devices);
-    INSTALL.policies=pols.policies.map(p=>({id:p.id,name:p.name}));
+    INSTALL.policies=pols.policies.filter(p=>allowedPolicy(p.id)).map(p=>({id:p.id,name:p.name}));
     // It starts where the session is: the Segment and the Policy its code
     // named.
     INSTALL.segment=(INSTALL.segments.find(g=>g.id===DEVICE.segment)||INSTALL.segments[0]||{}).id||'';
@@ -583,9 +583,10 @@ async function installGo(){
 function installModal(a){
   const ready=!!a.segments;
   // The session's own Policy stays a choice, given or not: keeping it
-  // changes nothing.
+  // changes nothing. Moving off it needs it among the Allowed Policies, so
+  // on one that is not, there is no choice to show.
   const own=DEVICE.policy||'';
-  const policies=a.policies&&a.policies.length?[...new Map([[own,{id:own,name:DEVICE.policyName}],...a.policies.map(p=>[p.id,p])]).values()].filter(p=>p.id):[];
+  const policies=a.policies&&a.policies.length&&(!own||allowedPolicy(own))?[...new Map([[own,{id:own,name:DEVICE.policyName}],...a.policies.map(p=>[p.id,p])]).values()].filter(p=>p.id):[];
   return `<dialog class="ask" oncancel="event.preventDefault();installClose()">
     <form onsubmit="event.preventDefault();installGo()">
     <div class="mhead"><h2>Install</h2>${closeX('installClose()')}</div>

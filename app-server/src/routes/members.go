@@ -55,6 +55,7 @@ type grant struct {
 var grants = []grant{
 	{data.GrantSegments, "segments", "segment_id", "Segment"},
 	{data.GrantDevices, "devices", "device_id", "Device"},
+	{data.GrantPolicies, "policies", "policy_id", "Policy"},
 }
 
 // ownFields are what a person changes on their own account and nobody
@@ -91,9 +92,9 @@ var roles = []common.Role{common.Limited, common.Operator, common.Power, common.
 // Owner run the app server and are never shut out of it on a date.
 var framedRoles = []common.Role{common.Limited, common.Operator, common.Power}
 
-// newFields are whether a member is given every Segment made from now on
-// (data.GiveMember).
-var newFields = []string{"new_segments"}
+// newFields are whether a member is given every Segment, and every Policy,
+// made from now on (data.GiveMember).
+var newFields = []string{"new_segments", "new_policies"}
 
 var membersEmail = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 
@@ -283,7 +284,9 @@ func (m *Members) member(w http.ResponseWriter, r *http.Request) error {
 	if role == common.Owner && !onlyNew {
 		return common.CannotChange("the owner", "except by transfer")
 	}
-	if r.Method == http.MethodPatch && userID == c.UserID {
+	// An Admin's own new_segments and new_policies are theirs to set, as
+	// their own Segments and Policies are; nothing else of their own is.
+	if r.Method == http.MethodPatch && userID == c.UserID && !onlyNew {
 		return common.CannotChange("your own membership", "here")
 	}
 	// Nobody may reach past their own rank.
@@ -311,7 +314,7 @@ func (m *Members) change(w http.ResponseWriter, r *http.Request, c *common.Calle
 		}
 	}
 	if n != 1 {
-		return common.ExactlyOne("role", "disabled", "active_from and active_until", "new_segments")
+		return common.ExactlyOne("role", "disabled", "active_from and active_until", "new_segments or new_policies")
 	}
 	var err error
 	switch {

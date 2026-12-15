@@ -786,7 +786,7 @@ func policyScopes(a Args) []string {
 // deviceFields are what devices_update hands PATCH /api/devices/:id.
 var deviceFields = []arg{
 	s("name", "name."),
-	s("policy_id", "policy_id."),
+	s("policy_id", "policy_id; Power User and up, from one of your policy_ids to another."),
 	s("segment_id", "segment_id. Not for a personal Device."),
 	s("group_id", "group_id; empty clears it."),
 	s("person_notes", "person_notes, replaced."),
@@ -1124,7 +1124,7 @@ var toolOrder = []*tool{
 	{
 		name:  "devices_install_create",
 		desc:  "POST /api/devices/:id/install: a session installed, on segment_id, policy_id and name, each left out keeping the session's own, or personal true in place of segment_id.",
-		args:  []arg{deviceArg, s("segment_id", "segment_id."), s("policy_id", "policy_id; below Admin, one you are given."), s("name", "name."), b("personal", "true: your own Device, in no Segment.")},
+		args:  []arg{deviceArg, s("segment_id", "segment_id."), s("policy_id", "policy_id; one of your policy_ids, as the session's own must be."), s("name", "name."), b("personal", "true: your own Device, in no Segment.")},
 		scope: "settings:manage",
 		run: func(t *turn, a Args, m *common.Row) (any, error) {
 			id, _ := m.String("id")
@@ -1143,16 +1143,16 @@ var toolOrder = []*tool{
 	withScopes(createOf("policies_create", "/policies", "POST /api/policies. Levels left out take the column defaults.", "", policyFields...), policyScopes),
 	withScopes(updateOf("policies_update", "/policies", "PATCH /api/policies/:id. screen_control never above screen_view.", "", policyFields...), policyScopes),
 	deleteOf("policies_delete", "/policies", "DELETE /api/policies/:id. Refused while a Device or join code names it.", "settings:manage"),
-	listOf("members_list", "/members", "GET /api/members: an Operator and up every member, below that your own row. Each row carries segment_ids and device_ids.", "settings:manage",
+	listOf("members_list", "/members", "GET /api/members: an Operator and up every member, below that your own row. Each row carries segment_ids, device_ids and policy_ids.", "settings:manage",
 		s("user_id", "One member; me for yours."), s("role", "role."), s("segment_id", "Given this Segment."),
-		s("device_id", "Given this Device."), s("disabled_at", "Empty: not disabled.")),
+		s("device_id", "Given this Device."), s("policy_id", "Given this Policy."), s("disabled_at", "Empty: not disabled.")),
 	createOf("members_create", "/members", "POST /api/members. Nothing is sent to them.", "settings:manage",
 		s("email", "email."), s("role", "admin, power, operator or limited. Default operator."),
 		s("password", "password. Only with sign_in.password.enabled, where it is required."),
 		s("first_name", "first_name."), s("last_name", "last_name.")),
 	{
 		name: "members_update",
-		desc: "PATCH /api/members/:id, one call a field, and segment_ids and device_ids as whole sets through POST and DELETE /api/members/:id/<kind>/:id. role owner is not taken over MCP.",
+		desc: "PATCH /api/members/:id, one call a field, and segment_ids, device_ids and policy_ids as whole sets through POST and DELETE /api/members/:id/<kind>/:id. role owner is not taken over MCP.",
 		args: []arg{
 			idArg,
 			s("first_name", "first_name; with last_name, both sent, either left out blank. Admin and up, your own included."),
@@ -1162,8 +1162,10 @@ var toolOrder = []*tool{
 			n("active_from", "Unix seconds, UTC; null clears it. Below Admin only."),
 			n("active_until", "Unix seconds, UTC; null clears it. Below Admin only."),
 			b("new_segments", "Given every Segment made from now on."),
+			b("new_policies", "Given every Policy made from now on."),
 			{"segment_ids", "string[]", "The whole set; empty is none.", false},
 			{"device_ids", "string[]", "The whole set; empty is none.", false},
+			{"policy_ids", "string[]", "The whole set; empty is none. The Policies they may put on a Device; not reach.", false},
 		},
 		scope: "settings:manage",
 		run:   membersUpdate,
@@ -1206,7 +1208,7 @@ var toolOrder = []*tool{
 	listOf("join_codes_list", "/join-codes", "GET /api/join-codes.", "settings:manage", s("kind", "temporary or permanent.")),
 	createOf("join_codes_create", "/join-codes", "POST /api/join-codes. permanent is Power User and up.", "settings:manage",
 		s("kind", "temporary or permanent. Default temporary."), s("label", "label."),
-		s("segment_id", "segment_id."), s("policy_id", "policy_id; below Admin, one you are given.")),
+		s("segment_id", "segment_id."), s("policy_id", "policy_id; one of your policy_ids.")),
 	{
 		name:  "join_codes_delete",
 		desc:  "DELETE /api/join-codes/:code.",
@@ -1458,7 +1460,7 @@ func membersUpdate(t *turn, a Args, _ *common.Row) (any, error) {
 	if a["role"] == string(common.Owner) {
 		return nil, common.CannotChange("role to owner", "over MCP")
 	}
-	sets := []string{"segment_ids", "device_ids"}
+	sets := []string{"segment_ids", "device_ids", "policy_ids"}
 	patch := mcpOnly(a, []string{"role", "disabled"})
 	// Unix seconds, taken as text as well, and null clears an end.
 	frame := Args{}
@@ -1468,10 +1470,10 @@ func membersUpdate(t *turn, a Args, _ *common.Row) (any, error) {
 		}
 		frame[k] = v
 	}
-	later := mcpOnly(a, []string{"new_segments"})
+	later := mcpOnly(a, []string{"new_segments", "new_policies"})
 	named := mcpOnly(a, []string{"first_name", "last_name"})
 	if !has(a, sets) && len(patch) == 0 && len(frame) == 0 && len(later) == 0 && len(named) == 0 {
-		return nil, common.ExactlyOne("first_name", "last_name", "role", "disabled", "active_from", "active_until", "new_segments", "segment_ids", "device_ids")
+		return nil, common.ExactlyOne("first_name", "last_name", "role", "disabled", "active_from", "active_until", "new_segments", "new_policies", "segment_ids", "device_ids", "policy_ids")
 	}
 	// The name first, then the role, so a refusal there leaves the rest as it
 	// was; then the time frame, which the role decides whether there can be.
@@ -1492,7 +1494,7 @@ func membersUpdate(t *turn, a Args, _ *common.Row) (any, error) {
 			return nil, common.NotFound("Member")
 		}
 		for _, s := range []struct{ field, kind string }{
-			{"segment_ids", "segments"}, {"device_ids", "devices"},
+			{"segment_ids", "segments"}, {"device_ids", "devices"}, {"policy_ids", "policies"},
 		} {
 			if a.Has(s.field) {
 				if err := t.setOf(idsOf(rows[0][s.field]), a[s.field], func(x string) string { return path + "/" + s.kind + "/" + seg(x) }); err != nil {

@@ -252,9 +252,9 @@ F.devices=id=>{
     section('General',
         pickRow('Name',`<input id="ndName" value="${esc(drafted('ndName',n.name))}">`),
         // The one assigned, and whether the Device has taken it yet. Changing
-        // it is a power user's, to one they are given; the one it has stays a
-        // choice either way.
-        assignablePolicies().length
+        // it is a power user's, from one of their Allowed Policies to another:
+        // a Device on one they are not allowed shows it, unchangeable.
+        assignablePolicies().length&&(!policy||allowedPolicy(policy))
           ?pickRow('Policy',`<span class="row">${n.compliant?'':b('Stale','warn')}<select id="ndPolicy">${policy?'':'<option value="" selected>No Policy</option>'}${pickOptions([...new Set([policy,...assignablePolicies().map(x=>x.id)])]
             .filter(Boolean),policy,POLICY_IDS)}</select></span>`)
           :fact('Policy',`<span class="row">${n.compliant?'':b('Stale','warn')}${esc(n.policyName)}</span>`),

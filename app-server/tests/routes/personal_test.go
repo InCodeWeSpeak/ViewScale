@@ -121,9 +121,10 @@ func TestAPersonalDeviceIsReachedByItsOwnerAlone(t *testing.T) {
 	}
 }
 
-// A code's Policy is any one, named by whoever may issue the code, an
-// Operator included. A Device joins on the code's Policy, keeps it when it
-// moves between Segments, and keeps a session's own when Install names none.
+// A code's Policy is one of its issuer's Allowed Policies, an Operator's
+// included: a Policy made outside the app is nobody's until it is given. A
+// Device joins on the code's Policy, keeps it when it moves between Segments,
+// and keeps a session's own when Install names none.
 func TestACodeNamesAPolicy(t *testing.T) {
 	w := newWorld(t)
 	now := time.Now().Unix()
@@ -137,6 +138,10 @@ func TestACodeNamesAPolicy(t *testing.T) {
 	w.db.QueryRow("SELECT policy_id FROM devices WHERE id=?", session).Scan(&policy)
 	if policy != w.policy() {
 		t.Fatalf("the session is on %q", policy)
+	}
+	w.want(403, "policy_id is not in your policy_ids.", w.member, "POST", w.path("/join-codes"), map[string]any{"segment_id": w.segment(), "policy_id": "pol_lab"})
+	for _, u := range []string{w.owner, w.member} {
+		w.want(201, "", w.owner, "POST", w.path("/members/"+u+"/policies/pol_lab"), nil)
 	}
 	w.want(201, "", w.member, "POST", w.path("/join-codes"), map[string]any{"segment_id": w.segment(), "policy_id": "pol_lab"})
 	w.want(404, "Policy not found.", w.member, "POST", w.path("/join-codes"), map[string]any{"segment_id": w.segment(), "policy_id": "pol_none"})
@@ -155,4 +160,34 @@ func TestACodeNamesAPolicy(t *testing.T) {
 	if _, segment := w.ownerOf(lab); policy != "pol_lab" || segment != "seg_lab" {
 		t.Fatalf("moved, the Device is on %q in %q", policy, segment)
 	}
+}
+
+// Allowed Policies are what a member may put on a Device, never what they
+// reach. A Policy made is given to everyone who takes new ones. Changing a
+// Device's Policy needs both the one it has and the new one: a Power User
+// still reaches a Device on a Policy taken from them, and cannot move it off.
+func TestAllowedPolicies(t *testing.T) {
+	w := newWorld(t)
+	w.want(204, "", w.owner, "PATCH", w.path("/members/"+w.member), map[string]any{"role": "power"})
+	wide := w.want(201, "", w.owner, "POST", w.path("/policies"), map[string]any{"name": "Wide"})["id"].(string)
+	for _, u := range []string{w.owner, w.member} {
+		var given int
+		w.db.QueryRow("SELECT COUNT(*) FROM policy_memberships WHERE user_id=? AND policy_id=?", u, wide).Scan(&given)
+		if given != 1 {
+			t.Fatalf("%s was not given the Policy made", u)
+		}
+	}
+	code := w.want(201, "", w.owner, "POST", w.path("/join-codes"), map[string]any{"kind": "permanent", "segment_id": w.segment(), "policy_id": wide})
+	box := w.joinWith(code["code"], true, "box")
+
+	w.want(204, "", w.owner, "DELETE", w.path("/members/"+w.member+"/policies/"+wide), nil)
+	if rows := w.want(200, "", w.member, "GET", w.path("/devices?id="+box), nil)["devices"].([]any); len(rows) != 1 {
+		t.Fatal("a Policy taken away took the Device's reach with it")
+	}
+	w.want(403, "policy_id is not in your policy_ids.", w.member, "PATCH", w.path("/devices/"+box), map[string]any{"policy_id": w.policy()})
+
+	w.want(201, "", w.owner, "POST", w.path("/members/"+w.member+"/policies/"+wide), nil)
+	w.want(204, "", w.member, "PATCH", w.path("/devices/"+box), map[string]any{"policy_id": w.policy()})
+	w.want(204, "", w.owner, "DELETE", w.path("/members/"+w.member+"/policies/"+wide), nil)
+	w.want(403, "policy_id is not in your policy_ids.", w.member, "PATCH", w.path("/devices/"+box), map[string]any{"policy_id": wide})
 }

@@ -332,7 +332,7 @@ func TestMembers(t *testing.T) {
 	}
 
 	w.want(403, "Cannot change the owner except by transfer.", o, "PATCH", w.path("/members/"+o), map[string]any{"role": "admin"})
-	w.want(400, "Send exactly one of role, disabled, active_from and active_until or new_segments.", o, "PATCH", w.path("/members/"+newID), map[string]any{"role": "admin", "disabled": true})
+	w.want(400, "Send exactly one of role, disabled, active_from and active_until or new_segments or new_policies.", o, "PATCH", w.path("/members/"+newID), map[string]any{"role": "admin", "disabled": true})
 	w.want(204, "", o, "PATCH", w.path("/members/"+m), map[string]any{"role": "admin"})
 	w.want(403, "Cannot change your own membership here.", m, "PATCH", w.path("/members/"+m), map[string]any{"disabled": true})
 	w.want(403, "Cannot change your own membership here.", m, "PATCH", w.path("/members/me"), map[string]any{"role": "power"})
