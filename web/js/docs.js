@@ -23,8 +23,9 @@ const DOCS=[
 </ul>
 <p>The Device's <a href="#docs/policy"><b>Policy</b></a> decides what can be done on it.</p>`],
   ['devices','Devices','Devices','devices',`
-<p>The <b>Devices</b> page lists Devices one <b>Segment</b> at a time. Click a row to open its dialog. <b>Add</b> makes a temporary code for the Segment you are on. <b>Action Devices</b> (the yellow table above the list) shows only when there is a temporary session or an invite.</p>
+<p>Devices are the computers and equipment you connect to, like a staff laptop, an office server or a network switch. The <b>Devices</b> page lists them one <b>Segment</b> at a time. Click a row to open its dialog. <b>Add</b> makes a temporary code for the Segment you are on. <b>Action Devices</b> (the yellow table above the list) shows only when there is a temporary session or an invite.</p>
 <h3 id="docs-devices-settings">Settings</h3>
+<p>Settings apply to every Device. For example, you can let staff install their own laptops, or clean up Devices nobody has turned on in months.</p>
 <div class="tw"><table><thead><tr><th>Setting</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Personal Devices</td><td>Lets members install their own Devices without them showing in the general Device list. <b>Max Per Member</b> limits how many; 0 is no limit.</td></tr>
   <tr><td>Delete After Days Offline</td><td>Deletes installed Devices offline longer than this. 0 never deletes. Sessions and Jump Devices are kept.</td></tr>
@@ -36,19 +37,19 @@ const DOCS=[
 <p>Policies decide what can be done on the Device, with separate rules for people and agents, such as screen view or shell access. Red means the Device has not picked up the latest change: it is offline, or <b>Policy Updates</b> is off at the computer.</p>
 <p class="perm">Power Users and above can change a Device's Policy, if both its current and new Policy are in their <b>Allowed Policies</b>.</p>
 <h3 id="docs-devices-group">Group</h3>
-<p>A label for finding Devices. It changes no access.</p>
+<p>Groups are labels that help you find Devices. For example, a Group for each office or each department. They change no access.</p>
 <p class="perm">Every role (except Limited) can change a Device's Group.</p>
 <h3 id="docs-devices-personal">Personal</h3>
-<p>Personal Devices are Devices that only you and people you invite can access.</p>
+<p>Personal Devices are Devices that only you and people you invite can access. For example, your own home computer.</p>
 <p class="notes"><b>Note:</b> Personal Devices are deleted when their owner leaves the team.</p>
 <h3 id="docs-devices-instructions">Instructions</h3>
-<p>Rules people and agents must agree to before using the Device. See <a href="#docs/instructions">Instructions</a>.</p>
+<p>Instructions are rules people and agents must agree to before using the Device. For example, "Do not restart this server during business hours." See <a href="#docs/instructions">Instructions</a>.</p>
 <p class="perm">Power Users and above can write a Device's Instructions.</p>
 <h3 id="docs-devices-notes">Notes</h3>
-<p><b>Notes for People</b> are never shown to agents. <b>Notes for Agents</b> are given to agents when they connect, and agents add to them.</p>
+<p>Notes hold what is useful to know about a Device, like who uses it or what it runs. <b>Notes for People</b> are never shown to agents. <b>Notes for Agents</b> are given to agents when they connect, and agents add to them.</p>
 <p class="perm">Every role (except Limited) can edit Notes for People. Power Users and above can edit Notes for Agents.</p>
 <h3 id="docs-devices-info">Device Info</h3>
-<p>The <b>Details</b> tab shows the Device's Name, Segment, Policy and Group, then a section for each connection.</p>
+<p>Device Info is what a Device reports about itself, like its operating system and addresses. The <b>Details</b> tab shows the Device's Name, Segment, Policy and Group, then a section for each connection.</p>
 <div class="tw"><table><thead><tr><th>Field</th><th>What It Shows</th></tr></thead><tbody>
   <tr><td>Status</td><td>Online or offline. A daemon goes offline when it disconnects; Web, SSH and RDP when their port stops answering, checked every minute.</td></tr>
   <tr><td>Accessed</td><td>The last time anyone connected, agents and API keys included.</td></tr>
@@ -58,7 +59,7 @@ const DOCS=[
   <tr><td>Version</td><td>The ViewScale Machine software version.</td></tr>
 </tbody></table></div>
 <h3 id="docs-devices-jump">Connections and Jump Devices</h3>
-<p>A Device is reached through its connections: the daemon, and any number of HTTP, HTTPS, SSH and RDP connections. Each of those goes through an installed Device on the same network, its <b>Jump Server</b>. A Device is online while any connection is. One Policy covers all of a Device's connections; give an iLO its own Device if it needs a stricter one.</p>
+<p>Connections are the ways a Device is reached. For example, a server might have the ViewScale Machine software and an SSH connection to its iLO. A Device is reached through the daemon, and any number of HTTP, HTTPS, SSH and RDP connections. Each of those goes through an installed Device on the same network, its <b>Jump Server</b>. A Device is online while any connection is. One Policy covers all of a Device's connections; give an iLO its own Device if it needs a stricter one.</p>
 <p>A Jump Device is a Device with no daemon: a router, switch, NAS or server. Web and RDP open as its Screen, held to <b>Screen Control</b>. SSH opens as its Shell, held to <b>Commands</b>. A Web page or RDP desktop stays signed in and shared until <b>Clear session</b>.</p>
 <p>RDP asks for a username (<code>user</code>, <code>DOMAIN\\user</code> or <code>user@domain</code>) and password. The password is used once and never stored. NTLM only; certificates are not checked.</p>
 <p>Agents sign in to SSH and RDP with <code>sign_in_create</code>. Their password passes through the app server, used once and never stored.</p>
@@ -66,20 +67,22 @@ const DOCS=[
 <p>On the Connect page, each connection is a button at the foot of the rail. <b>+</b> adds one. Double-click one, or press and hold on a phone, to rename, change or delete it.</p>
 <p class="perm">Power Users and above can add Jump Devices and add, change or delete connections.</p>
 <h3 id="docs-devices-ending">Ending a Device</h3>
+<p>Ending a Device removes it from ViewScale. For example, when a laptop is retired or a support session is over.</p>
 <div class="tw"><table><thead><tr><th>Button</th><th>What Happens</th></tr></thead><tbody>
   <tr><td>End</td><td>Ends a temporary session and deletes it.</td></tr>
   <tr><td>Remove</td><td>Uninstalls the software and deletes the Device. Its audit log stays on the computer. Removing a Jump Server deletes its Jump Devices.</td></tr>
 </tbody></table></div>
 <p>The Device's activity stays on the <b>Audit</b> either way.</p>`],
   ['connect-page','Devices','Connect Page','',`
-<p>Press <b>Connect</b> on a Device to open it. The <a href="#docs/policy"><b>Policy</b></a> decides what you can use. Everything here is encrypted end to end. This page can be shown in another site's frame, such as a help desk ticket.</p>
+<p>The Connect page is where you use a Device: its screen, shell, files and chat. Press <b>Connect</b> on a Device to open it. The <a href="#docs/policy"><b>Policy</b></a> decides what you can use. Everything here is encrypted end to end. This page can be shown in another site's frame, such as a help desk ticket.</p>
 <h3 id="docs-connect-page-screen">Screen</h3>
-<p>The screen starts on open, with control where the Policy allows. <b>Control</b>, <b>Sound</b> and <b>Pause</b> are in the top bar. Turn <b>Control</b> off to only watch. If the Policy asks first, press <b>Control</b> to ask.</p>
+<p>The Screen shows the Device's desktop live, so you can watch or take control. The screen starts on open, with control where the Policy allows. <b>Control</b>, <b>Sound</b> and <b>Pause</b> are in the top bar. Turn <b>Control</b> off to only watch. If the Policy asks first, press <b>Control</b> to ask.</p>
 <p>No picture? The screen says why. See <a href="#docs/troubleshooting">Troubleshooting</a>.</p>
 <p>A hidden tab pauses the screen, and disconnects after 10 minutes unless <b>Sound</b> is on.</p>
 <h3 id="docs-connect-page-shell">Shell</h3>
-<p>Press <b>Shell</b> to swap the screen for a command line: PowerShell on Windows, bash on Linux. One shell is shared by everyone connected, agents included. It stays signed in until someone types <code>exit</code>. On a Jump Device, <b>Clear session</b> signs it out for everyone.</p>
+<p>The Shell runs commands on the Device without its desktop. For example, restarting a service or checking disk space. Press <b>Shell</b> to swap the screen for a command line: PowerShell on Windows, bash on Linux. One shell is shared by everyone connected, agents included. It stays signed in until someone types <code>exit</code>. On a Jump Device, <b>Clear session</b> signs it out for everyone.</p>
 <h3 id="docs-connect-page-rail">Panels</h3>
+<p>Panels are the tools beside the screen, opened from the rail.</p>
 <div class="tw"><table><thead><tr><th>Panel</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Chat</td><td>Message the person at the computer.</td></tr>
   <tr><td>Files</td><td>Browse, upload and download files. Drag files in to upload.</td></tr>
@@ -91,26 +94,25 @@ const DOCS=[
 <p>The top bar shows who else is connected, <b>Details</b> with live metrics, <b>Invite</b> and <b>Clear session</b>. On a phone these are under <b>More</b>.</p>
 <p class="perm">Every role (except Limited) can install a session. Changing its Policy needs both the session's and the new Policy in your <b>Allowed Policies</b>.</p>
 <h3 id="docs-connect-page-inviting">Inviting</h3>
-<p>Press <b>Invite</b> to bring in a member, or copy a <b>Guest</b> link for someone without an account. A guest link works in one browser only. Invites last while you stay connected; leave for more than a minute and they end.</p>
+<p>Inviting brings someone else onto a Device you are using. For example, a coworker who can fix the problem, or a vendor with no account. Press <b>Invite</b> to bring in a member, or copy a <b>Guest</b> link for someone without an account. A guest link works in one browser only. Invites last while you stay connected; leave for more than a minute and they end.</p>
 <p>A guest follows the Policy's rules for people and can open only this Device.</p>
 <p class="perm">Anyone connected can invite a member, Limited included. Power Users and above can make guest links. Owners and Admins can remove any invite.</p>`],
   ['join-codes','Other Pages','Join Codes','',`
-<p>A computer enters a join code to join. Each code sets the Segment and Policy its Devices get.</p>
-<h3 id="docs-join-codes-kinds">Kinds of Code</h3>
+<p>Join codes add computers to ViewScale. For example, a six-digit code read over the phone, or a nine-digit code for every new laptop. Each code sets the Segment and Policy its Devices get.</p>
 <div class="tw"><table><thead><tr><th>Kind</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Temporary</td><td>Six digits. One temporary session, used within 15 minutes.</td></tr>
   <tr><td>Permanent</td><td>Nine digits. Installs any number of Devices. Never expires; <b>Revoke</b> stops it.</td></tr>
 </tbody></table></div>
 <p class="perm">Every role (except Limited) can make temporary codes. Power Users and above can make permanent codes. A code's Policy must be in your <b>Allowed Policies</b>.</p>`],
   ['groups','Other Pages','Groups','groups',`
-<p>A label for finding Devices. It changes no access. Set a Device's Group on its <b>Details</b> tab.</p>
+<p>Groups are labels that help you find Devices. For example, a Group for each office or each department. They change no access. Set a Device's Group on its <b>Details</b> tab.</p>
 <p class="perm">Every role (except Limited) can make, change and delete Groups. Power Users and above can write a Group's Instructions.</p>`],
   ['segments','Other Pages','Segments','segments',`
-<p>A Segment decides who reaches a Device. Every Device is in one. Members reach the Devices in their <b>Allowed Segments</b>.</p>
+<p>Segments separate Devices into groups that members are given access to. For example, an IT team might have a Level 1 Segment for most staff and a Level 2 Segment for more trusted staff. Every Device is in one. Members reach the Devices in their <b>Allowed Segments</b>.</p>
 <p>Moving a Device keeps its Policy. A Segment with Devices in it cannot be deleted.</p>
 <p class="perm">Only Owners and Admins can make, change or delete Segments.</p>`],
   ['policy','Other Pages','Policy','policy',`
-<p>A Policy decides what can be done on a Device, with separate rules for people and agents. Changes reach Devices at once.</p>
+<p>Policies decide what can be done on a Device, with separate rules for people and agents, such as screen view or shell access. For example, a Policy for servers that lets agents run commands, and one for staff laptops that asks the person first. Changes reach Devices at once.</p>
 <h3 id="docs-policy-settings">Settings</h3>
 <p><b>Off</b> refuses, <b>Prompt</b> asks the person at the computer, <b>Allow</b> just works.</p>
 <div class="tw"><table><thead><tr><th>Setting</th><th>What It Covers</th></tr></thead><tbody>
@@ -124,10 +126,10 @@ const DOCS=[
 </tbody></table></div>
 <p class="notes">* Elevate's <b>Prompt</b> is a Windows UAC prompt. <b>Allow</b> also takes an administrator's name and password.</p>
 <h3 id="docs-policy-prompt">Prompt</h3>
-<p>The person at the computer has one minute to answer. An Allow lasts until everyone has left. People and agents are asked separately. <b>Stop allowing</b> on the Device's window takes every Allow back.</p>
+<p>Prompt asks the person at the computer before anything happens. The person at the computer has one minute to answer. An Allow lasts until everyone has left. People and agents are asked separately. <b>Stop allowing</b> on the Device's window takes every Allow back.</p>
 <p class="perm">Only Owners and Admins can make and change Policies.</p>`],
   ['team','Other Pages','Team','members',`
-<p>The <b>Team</b> page lists members and their roles. <b>Add</b> creates one; nothing is emailed, so share the password yourself.</p>
+<p>The Team is everyone who can sign in to ViewScale. Each member has a role and their own Allowed Segments, Devices and Policies. The <b>Team</b> page lists members and their roles. <b>Add</b> creates one; nothing is emailed, so share the password yourself.</p>
 <div class="tw"><table><thead><tr><th>Tab</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Allowed Segments</td><td>The Segments whose Devices they reach.</td></tr>
   <tr><td>Allowed Devices</td><td>Single Devices they reach.</td></tr>
@@ -140,13 +142,14 @@ const DOCS=[
 <p>The <b>Sign-in</b> tab sets a new password, which signs them out everywhere, and <b>Reset</b> clears their 2FA.</p>
 <p class="perm">Only Owners and Admins can add and change members, their own Allowed lists included.</p>
 <h3 id="docs-team-signin">Sign-In Settings</h3>
-<p>The <b>Settings</b> tab of <b>Team</b> turns on <b>Password</b>, <b>Single Sign-On</b> and <b>Identity-Aware Proxy</b>. At least one stays on. Turning one off signs out everyone who used it.</p>
+<p>Sign-in settings decide how members sign in. For example, a password with 2FA, or your company's Google or Microsoft account. The <b>Settings</b> tab of <b>Team</b> turns on <b>Password</b>, <b>Single Sign-On</b> and <b>Identity-Aware Proxy</b>. At least one stays on. Turning one off signs out everyone who used it.</p>
 <p><b>Password</b> can require 2FA: an authenticator app or an email code. Email codes need SMTP settings; <b>Send Test</b> checks them.</p>
 <p><b>Single Sign-On</b> takes the provider's Issuer, Client ID and Client Secret. Register the <b>Redirect URI</b> shown with the provider.</p>
 <p><b>Identity-Aware Proxy</b> trusts a proxy such as Cloudflare Access or Google IAP. Pick the <b>Provider</b>, then add its <b>Audience</b>. Members must already exist.</p>
 <p>Locked out? Run <code>app-server sql</code> with <code>DELETE FROM users</code> and restart. The owner is made again from <code>OWNER_EMAIL</code> and <code>OWNER_PASSWORD</code>.</p>
 <p class="perm">Only the Owner can change sign-in settings. Admins can read them.</p>
 <h3 id="docs-team-roles">Roles</h3>
+<p>Roles decide what a member can manage. For example, an Operator can connect and make temporary codes, while an Admin manages the whole team.</p>
 <div class="tw"><table class="grid">
   <thead><tr><th></th><th>Owner</th><th>Admin</th><th>Power User</th><th>Operator</th><th>Limited</th></tr></thead>
   <tbody>
@@ -164,23 +167,23 @@ const DOCS=[
 </table></div>
 <p>To transfer ownership, set a member's <b>Role</b> to <b>Owner</b>.</p>`],
   ['connections','Other Pages','Connections','sessions',`
-<p>The <b>Connections</b> tab of <b>Team</b> lists everyone signed in: people, agents and API keys. <b>Revoke</b> signs one out at once.</p>
+<p>Connections are everyone signed in right now. For example, a member on their laptop, or an agent using an API key. The <b>Connections</b> tab of <b>Team</b> lists everyone signed in: people, agents and API keys. <b>Revoke</b> signs one out at once.</p>
 <p>Your own connections are on your <b>Profile</b>, with <b>Sign Out Everywhere</b>.</p>
 <p class="perm">Only Owners and Admins can see this tab. Admins cannot revoke the Owner.</p>`],
   ['audit','Other Pages','Audit','audit',`
-<p>Every request: who, when and on which Device. <b>Export</b> downloads it. A Device's own is on its <b>Audit</b> tab. <b>Retention Days</b> on <b>Settings</b> sets how long it is kept; 0 keeps everything.</p>
+<p>The Audit is a record of every request: who, when and on which Device. For example, who opened a Device's shell last Tuesday. <b>Export</b> downloads it. A Device's own is on its <b>Audit</b> tab. <b>Retention Days</b> on <b>Settings</b> sets how long it is kept; 0 keeps everything.</p>
 <p class="perm">Only Owners and Admins can see this page. Other roles see a Device's Audit tab, without IP addresses.</p>`],
   ['agents','Other Pages','Agents','agents',`
-<p>The <b>Agents</b> page shows how to connect an AI app, like Claude or ChatGPT. Use <b>MCP</b> for AI apps, or <b>WebMCP</b> for an agent working in your browser.</p>
+<p>Agents are AI apps that use your Devices for you. For example, asking Claude to check why a server is slow. The <b>Agents</b> page shows how to connect an AI app, like Claude or ChatGPT. Use <b>MCP</b> for AI apps, or <b>WebMCP</b> for an agent working in your browser.</p>
 <p>An agent signs in as you and reaches what you reach. The <b>Agents</b> tab of a Policy sets what it can do. It must read the Device's <a href="#docs/instructions">Instructions for Agents</a> before connecting.</p>
 <p>MCP is encrypted only in transit; WebMCP is end to end. See <a href="#docs/security">Security Model</a>.</p>
 <p class="perm">Agents can never change sign-in settings or transfer ownership.</p>`],
   ['instructions','Reference','Instructions','',`
-<p>Write instructions for the whole organization, or for a Segment, Policy, Group or Device. Each has a version for <b>People</b> and one for <b>Agents</b>.</p>
+<p>Instructions are rules people and agents must agree to before using a Device. For example, "Ask before restarting anything." Write them for the whole organization, or for a Segment, Policy, Group or Device. Each has a version for <b>People</b> and one for <b>Agents</b>.</p>
 <p>People must accept theirs before a Device opens; the browser remembers it. Agents must read theirs before connecting, and again after an hour or when they change.</p>
 <p class="perm">Power Users and above can write Instructions for Groups and Devices. Only Owners and Admins can write them for the organization, Segments and Policies.</p>`],
   ['security','Reference','Security Model','',`
-<p>Devices only connect out. Nothing listens on a Device, and Devices never connect to each other.</p>
+<p>The Security Model is how ViewScale keeps your Devices and their traffic private. Devices only connect out. Nothing listens on a Device, and Devices never connect to each other.</p>
 <div class="tw"><table><thead><tr><th>Traffic</th><th>Encrypted End to End</th></tr></thead><tbody>
   <tr><td>Screen, keys, clipboard, chat, files</td><td>Yes</td></tr>
   <tr><td>The Shell</td><td>Yes</td></tr>
@@ -190,6 +193,7 @@ const DOCS=[
 </tbody></table></div>
 <div class="callout warn"><b>Warning</b>Your AI provider sees what its agent does. For full privacy, run your own model.</div>`],
   ['platforms','Reference','Platforms','',`
+<p>Platforms are the operating systems ViewScale runs on, and what works on each.</p>
 <div class="tw"><table class="grid">
   <thead><tr><th></th><th>Screen</th><th>Input</th><th>Clipboard</th><th>Sign-In Screen</th></tr></thead>
   <tbody>
@@ -205,6 +209,7 @@ const DOCS=[
 <p>Run the join command without <code>sudo</code>. A temporary session runs as that account. To install it later, run the command as root. Permanent codes ask for root themselves.</p>
 <p>Linux has no Elevate.</p>`],
   ['troubleshooting','Reference','Troubleshooting','',`
+<p>Troubleshooting lists what the Connect page says when something is wrong, and how to fix it.</p>
 <div class="tw"><table><thead><tr><th>Status</th><th>What It Means</th><th>What to Do</th></tr></thead><tbody>
   <tr><td>Offline.</td><td>The Device is not connected.</td><td>Turn it on and connect it to the internet.</td></tr>
   <tr><td>Approval unavailable: no user is signed in.</td><td>Nobody is signed in to approve.</td><td>Sign in at the computer.</td></tr>
@@ -217,7 +222,7 @@ const DOCS=[
   <tr><td>Install requires root.</td><td>The Linux session is not root.</td><td>End it and rerun the join command as root.</td></tr>
 </tbody></table></div>`],
   ['api','Reference','API','',`
-<p>Everything in the console works through the API. Make a key on the <b>API Keys</b> tab of your <b>Profile</b>; it is shown once.</p>
+<p>The API lets your own scripts and tools do anything the console does. For example, listing offline Devices every morning. Make a key on the <b>API Keys</b> tab of your <b>Profile</b>; it is shown once.</p>
 <pre><code>curl -H "Authorization: Bearer &lt;key&gt;" \\
 https://&lt;your host&gt;/api/devices</code></pre>
 <p>A key acts as you, with your role. <b>Revoke</b> stops it; changing your password stops them all.</p>`],
