@@ -154,6 +154,15 @@ func (r *List) Hashes() map[string]string {
 	return out
 }
 
+// Pin is the host-key.json of Jump Device id: in its own folder, or for a
+// temporary session in the temp folder, as its browser's is.
+func (r *List) Pin(id string) string {
+	if r.dir == "" {
+		return filepath.Join(os.TempDir(), "vsdaemon-jump-devices", id, HostKeyFile)
+	}
+	return filepath.Join(r.dir, id, HostKeyFile)
+}
+
 // Browser is the folder a Web Jump Device's browser keeps its profile in while
 // it runs: in its own folder, or for a temporary session, which keeps nothing
 // of its own, in the temp folder.

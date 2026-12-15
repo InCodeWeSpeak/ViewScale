@@ -59,6 +59,7 @@ const DOCS=[
 <h3 id="docs-devices-jump">Connections and Jump Devices</h3>
 <p>Connections are the ways a Device is reached. For example, a server might have the ViewScale Daemon and an SSH connection to its iLO. A Device is reached through the ViewScale Daemon, and any number of HTTP, HTTPS, SSH and RDP connections. Each of those goes through an installed Device on the same network, its <b>Jump Server</b>. A Device is online while any connection is. One Policy covers all of a Device's connections; give an iLO its own Device if it needs a stricter one.</p>
 <p>A Jump Device is a Device without the ViewScale Daemon: a router, switch, NAS or server. Web and RDP open as its Screen, held to <b>Screen Control</b>. SSH opens as its Shell, held to <b>Commands</b>. A Web page or RDP desktop stays signed in and shared until <b>Clear session</b>.</p>
+<p>SSH and RDP ask to trust the host key on the first connection, and again whenever it changes. Anyone who can connect can trust it. The Jump Server keeps it.</p>
 <p>RDP asks for a username (<code>user</code>, <code>DOMAIN\\user</code> or <code>user@domain</code>) and password. The password is used once and never stored. NTLM only; certificates are not checked.</p>
 <p>Agents sign in to SSH and RDP with <code>sign_in_create</code>. Their password passes through the app server, used once and never stored.</p>
 <p>A Device is a Jump Server only while its Policy's <b>Jump Server</b> is <b>Allow</b>.</p>

@@ -3,6 +3,7 @@ package jumpdevice
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"image"
 	"image/draw"
 	"image/jpeg"
@@ -98,10 +99,26 @@ func openRDP(t Target, out func([]byte), closed func(error)) (Session, error) {
 		s.copied = text
 		s.mu.Unlock()
 	}, func() string { return "" })
+	// The certificate is checked before any sign-in is sent; a Login that
+	// never reached TLS showed none, and is refused for it.
+	var keyRefused error
+	var checked atomic.Bool
+	s.client.OnCertificate(func(state tls.ConnectionState) error {
+		checked.Store(true)
+		keyRefused = checkHostKey("RDP", t, rdpHostKey(state))
+		return keyRefused
+	})
 	domain, user := SplitUser(t.User)
 	if err := s.client.Login(domain, user, t.Password); err != nil {
 		s.Close()
+		if keyRefused != nil {
+			return nil, keyRefused
+		}
 		return nil, rdpRefusal(err)
+	}
+	if !checked.Load() {
+		s.Close()
+		return nil, wire.PeerRefused(wire.CodeFailed, "RDP", "no TLS certificate")
 	}
 	if s.ended.Load() {
 		return nil, wire.ErrDisconnected

@@ -145,6 +145,21 @@ func NoResponse(code Code, peer string) *CodedError {
 	return Coded(code, peer+" did not respond.")
 }
 
+// HostKey is a Jump Device's host showing a key that is not the trusted
+// one: "<peer> host key not trusted: <received>." when none is trusted yet,
+// "<peer> host key changed: <received>." when another is. Data carries both,
+// for the dialog that asks.
+func HostKey(peer, received, saved string) *CodedError {
+	if saved == "" {
+		e := Coded(CodeHostKeyNew, peer+" host key not trusted: "+received+".")
+		e.Data = map[string]string{"received": received}
+		return e
+	}
+	e := Coded(CodeHostKeyChanged, peer+" host key changed: "+received+".")
+	e.Data = map[string]string{"received": received, "saved": saved}
+	return e
+}
+
 // ---- Kept specific: messages no template says as well.
 
 var (

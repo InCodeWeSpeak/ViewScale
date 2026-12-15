@@ -864,9 +864,10 @@ var toolOrder = []*tool{
 	// key to seal it with. Used once and kept nowhere, as a person's is.
 	{
 		name: "sign_in_create",
-		desc: "sign_in.create: signs in to an SSH or RDP Jump Device nobody is signed in to. The login is then shared, as a person's is, until session.clear. user, then password or key. Not stored; it passes the app server unsealed.",
+		desc: "sign_in.create: signs in to an SSH or RDP Jump Device nobody is signed in to. The login is then shared, as a person's is, until session.clear. user, then password or key. Not stored; it passes the app server unsealed. A host key not trusted yet, or changed, is refused naming it; host_key trusts it and is kept.",
 		args: []arg{deviceArg, must("user", "user, DOMAIN\\user or user@domain."),
-			s("password", "password."), s("key", "SSH private key, PEM. SSH only.")},
+			s("password", "password."), s("key", "SSH private key, PEM. SSH only."),
+			s("host_key", "host key to trust, as a host_key refusal said it.")},
 		scope: "devices:run",
 		held:  true,
 		run: func(t *turn, a Args, m *common.Row) (any, error) {
@@ -885,7 +886,7 @@ var toolOrder = []*tool{
 			if password == "" && key == "" {
 				return nil, common.Required("password or key")
 			}
-			return t.ask(m, "sign_in.create", map[string]any{"user": user, "password": password, "key": key})
+			return t.ask(m, "sign_in.create", map[string]any{"user": user, "password": password, "key": key, "host_key": mcpText(a["host_key"])})
 		},
 	},
 	{

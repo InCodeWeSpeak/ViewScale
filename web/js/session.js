@@ -119,10 +119,20 @@ function sessionConnect(){
     if(el.id!=='rtUser')el.value='';
     return v;
   };
+  sessionOpen({user:take('rtUser'),password:take('rtPass'),key:take('rtKey')});
+}
+// A refusal for the host's key sends the same sign-in again once the person trusts the key.
+function sessionOpen(said){
   SESSION.asked=true;
   sessionNote('');
-  linkCall('session.open',{user:take('rtUser'),password:take('rtPass'),key:take('rtKey'),cols:120,rows:32})
-    .then(()=>sessionSaid('session.open'),e=>sessionSaid('session.refused',{reason:e.message,code:e.reason}));
+  linkCall('session.open',{...said,cols:120,rows:32})
+    .then(()=>sessionSaid('session.open'),e=>{
+      if(hostKeyRefused(e)){
+        SESSION.asked=false;
+        return hostKeyAsk(e,key=>sessionOpen({...said,host_key:key}),()=>{SESSION.signIn=true;sessionShut('')});
+      }
+      sessionSaid('session.refused',{reason:e.message,code:e.reason});
+    });
 }
 
 // Clear session ends the session for everybody on it and wipes what it kept:

@@ -37,6 +37,8 @@ type Terminal struct {
 type JumpDevices interface {
 	// Browser is where a Web Jump Device's browser keeps what it signs in with.
 	Browser(id string) string
+	// Pin is where an SSH or RDP Jump Device's trusted host key is kept.
+	Pin(id string) string
 }
 
 func New(jumpDevices JumpDevices, chat *chat.Log) *Terminal {
@@ -150,7 +152,7 @@ func (l *Line) OpenPage(p wire.ScreenStartParams, done func(error)) {
 		done(wire.RefusedBy(wire.FeatureUnavailable("not_page", "Screen", "not a Web or RDP Jump Device")))
 		return
 	}
-	l.join(wire.SessionOpenParams{User: p.User, Password: p.Password, Cols: p.Width, Rows: p.Height}, wire.FramePicture, done)
+	l.join(wire.SessionOpenParams{User: p.User, Password: p.Password, HostKey: p.HostKey, Cols: p.Width, Rows: p.Height}, wire.FramePicture, done)
 }
 
 // join joins the channel to its session, starting it when none runs, and
@@ -193,7 +195,8 @@ func (l *Line) join(p wire.SessionOpenParams, kind byte, done func(error)) {
 			return
 		}
 		target := jumpdevice.Target{Protocol: r.Protocol, Address: r.Address, Port: r.Port, Path: r.Path,
-			User: p.User, Password: p.Password, Key: p.Key, Cols: p.Cols, Rows: p.Rows, Browser: l.t.jumpDevices.Browser(r.ID)}
+			User: p.User, Password: p.Password, Key: p.Key, Cols: p.Cols, Rows: p.Rows, Browser: l.t.jumpDevices.Browser(r.ID),
+			Pin: l.t.jumpDevices.Pin(r.ID), HostKey: p.HostKey}
 		start = func(out func([]byte), gone func(error)) (Session, error) {
 			return jumpdevice.Open(target, out, gone)
 		}
@@ -531,7 +534,7 @@ func (t *Terminal) SignIn(who string, r *wire.JumpDevice, audience wire.Audience
 		return nil, wire.RefusedBy(wire.InState("signed_in", "Jump Device", "signed in"))
 	}
 	target := jumpdevice.Target{Protocol: r.Protocol, Address: r.Address, Port: r.Port, Path: r.Path,
-		User: p.User, Password: p.Password, Key: p.Key}
+		User: p.User, Password: p.Password, Key: p.Key, Pin: t.jumpDevices.Pin(r.ID), HostKey: p.HostKey}
 	err := h.Ensure(func(out func([]byte), gone func(error)) (Session, error) {
 		return jumpdevice.Open(target, out, gone)
 	})

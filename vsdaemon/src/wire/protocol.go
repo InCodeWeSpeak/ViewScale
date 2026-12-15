@@ -125,6 +125,10 @@ type SessionOpenParams struct {
 	User     string `json:"user"`
 	Password string `json:"password"`
 	Key      string `json:"key"`
+	// HostKey is the SSH host key or RDP certificate the person trusted,
+	// as a host_key refusal said it: kept for next time when it is the
+	// host's.
+	HostKey string `json:"host_key,omitempty"`
 	Cols     int    `json:"cols"`
 	Rows     int    `json:"rows"`
 }
@@ -156,6 +160,7 @@ type JumpDeviceSignInParams struct {
 	User     string `json:"user"`
 	Password string `json:"password,omitempty"`
 	Key      string `json:"key,omitempty"`
+	HostKey  string `json:"host_key,omitempty"`
 }
 
 // terminal.run: a command typed into the shared shell, answered with what it
@@ -204,6 +209,8 @@ type RPCError struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
 	Reason  Code   `json:"reason,omitempty"`
+	// Data is the CodedError's, for the code that reads it.
+	Data map[string]string `json:"data,omitempty"`
 }
 
 func (e *RPCError) Error() string { return e.Message }
@@ -221,7 +228,14 @@ func Refused(reason Code, text string) *RPCError {
 
 // RefusedBy is err refused, its code its reason: CodeFailed for an error
 // with none, which nothing tells apart from another.
-func RefusedBy(err error) *RPCError { return Refused(reasonOf(err), err.Error()) }
+func RefusedBy(err error) *RPCError {
+	r := Refused(reasonOf(err), err.Error())
+	var c *CodedError
+	if errors.As(err, &c) {
+		r.Data = c.Data
+	}
+	return r
+}
 
 // Unavailable carries a reason that may pass, so asking again later can work.
 func Unavailable(reason Code, text string) *RPCError {
@@ -550,6 +564,8 @@ type ScreenStartParams struct {
 	// kept nowhere.
 	User     string `json:"user,omitempty"`
 	Password string `json:"password,omitempty"`
+	// HostKey is the RDP certificate the person trusted, as SessionOpenParams'.
+	HostKey string `json:"host_key,omitempty"`
 }
 
 // screen.start answered: the picture's size and pace, and whether this client

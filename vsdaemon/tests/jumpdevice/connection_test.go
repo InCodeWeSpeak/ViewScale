@@ -4,7 +4,11 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
+	"errors"
 	"net"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -106,9 +110,25 @@ func serveSSH(conn net.Conn, config *ssh.ServerConfig) {
 	}
 }
 
+// trusted is target with its host's key trusted: the key a first Open was
+// refused for, kept in a folder of the test's own.
+func trusted(t *testing.T, target jumpdevice.Target) jumpdevice.Target {
+	t.Helper()
+	if target.Pin == "" {
+		target.Pin = filepath.Join(t.TempDir(), jumpdevice.HostKeyFile)
+	}
+	_, err := jumpdevice.Open(target, func([]byte) {}, func(error) {})
+	var c *wire.CodedError
+	if !errors.As(err, &c) || c.Code != wire.CodeHostKeyNew || c.Data["received"] == "" {
+		t.Fatalf("a host key nobody trusted answered %v", err)
+	}
+	target.HostKey = c.Data["received"]
+	return target
+}
+
 func TestSSHSignsInAndCarries(t *testing.T) {
 	port := sshServer(t, "right")
-	target := jumpdevice.Target{Protocol: "ssh", Address: "127.0.0.1", Port: port, User: "u", Password: "wrong"}
+	target := trusted(t, jumpdevice.Target{Protocol: "ssh", Address: "127.0.0.1", Port: port, User: "u", Password: "wrong"})
 	if _, err := jumpdevice.Open(target, func([]byte) {}, func(error) {}); err == nil || err.Error() != "SSH refused: authentication failed." {
 		t.Fatalf("a wrong password answered %v", err)
 	}
@@ -124,16 +144,37 @@ func TestSSHSignsInAndCarries(t *testing.T) {
 	s.Resize(120, 40)
 }
 
-// Any host key is taken: the same Jump Device behind another key signs in as
-// the first did.
-func TestSSHTakesAnyHostKey(t *testing.T) {
+// A host key is taken only once somebody trusted it, and kept: the next
+// sign-in needs no trust. Another key at the same address and port is
+// refused, naming both; one kept for another port is no key at all.
+func TestSSHPinsHostKey(t *testing.T) {
+	target := trusted(t, jumpdevice.Target{Protocol: "ssh", Address: "127.0.0.1", Port: sshServer(t, "p"), User: "u", Password: "p"})
+	first := target.HostKey
 	for range 2 {
-		target := jumpdevice.Target{Protocol: "ssh", Address: "127.0.0.1", Port: sshServer(t, "p"), User: "u", Password: "p"}
 		s, err := jumpdevice.Open(target, func([]byte) {}, func(error) {})
 		if err != nil {
-			t.Fatalf("a host key was refused: %v", err)
+			t.Fatalf("a trusted host key was refused: %v", err)
 		}
 		s.Close()
+		target.HostKey = ""
+	}
+	// Another host behind the same address and port: the kept key is moved
+	// to its port, as a host whose key changed would be.
+	other := sshServer(t, "p")
+	var kept map[string]any
+	raw, _ := os.ReadFile(target.Pin)
+	json.Unmarshal(raw, &kept)
+	kept["port"] = other
+	raw, _ = json.Marshal(kept)
+	os.WriteFile(target.Pin, raw, 0o600)
+	target.Port = other
+	_, err := jumpdevice.Open(target, func([]byte) {}, func(error) {})
+	var c *wire.CodedError
+	if !errors.As(err, &c) || c.Code != wire.CodeHostKeyChanged || c.Data["saved"] != first || c.Data["received"] == first {
+		t.Fatalf("a changed host key answered %v", err)
+	}
+	if !strings.HasPrefix(err.Error(), "SSH host key changed: ssh-ed25519 SHA256:") {
+		t.Fatalf("a changed host key said %q", err)
 	}
 }
 
@@ -156,7 +197,7 @@ func TestAnswers(t *testing.T) {
 // the host turns down says so, and anything else after the port answered says
 // what SSH said.
 func TestSSHSaysWhatFailed(t *testing.T) {
-	target := jumpdevice.Target{Protocol: "ssh", Address: "127.0.0.1", Port: sshServer(t, "p"), User: "u", Password: "wrong"}
+	target := trusted(t, jumpdevice.Target{Protocol: "ssh", Address: "127.0.0.1", Port: sshServer(t, "p"), User: "u", Password: "wrong"})
 	if _, err := jumpdevice.Open(target, func([]byte) {}, func(error) {}); wire.CodeOf(err) != "sign_in_refused" || err.Error() != "SSH refused: authentication failed." {
 		t.Fatalf("a wrong password answered %v", err)
 	}

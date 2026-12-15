@@ -1,6 +1,7 @@
 package grdp
 
 import (
+	"crypto/tls"
 	"fmt"
 	"image"
 	"log/slog"
@@ -67,6 +68,7 @@ func (s *stubChannel) Sender(f core.ChannelSender) { s.sender = f }
 func (s *stubChannel) Process(data []byte)         {}
 
 type RdpClient struct {
+	verify          func(tls.ConnectionState) error
 	hostPort        string // ip:port
 	width           int
 	height          int
@@ -397,6 +399,10 @@ func mouseButtonFlag(button int) uint16 {
 	}
 }
 
+// OnCertificate is handed the host's TLS connection once its handshake is
+// done, before any sign-in is sent; an error from it ends the Login.
+func (g *RdpClient) OnCertificate(f func(tls.ConnectionState) error) { g.verify = f }
+
 func (g *RdpClient) Login(domain string, user string, password string) error {
 	slog.Debug("Login", "Host", g.hostPort, "domain", domain, "user", user)
 
@@ -417,7 +423,9 @@ func (g *RdpClient) doLogin(routingToken []byte) error {
 	}
 
 	host, _, _ := net.SplitHostPort(g.hostPort)
-	g.tpkt = tpkt.New(core.NewSocketLayer(conn, host), nla.NewNTLMv2(g.domain, g.user, g.password))
+	socket := core.NewSocketLayer(conn, host)
+	socket.Verify = g.verify
+	g.tpkt = tpkt.New(socket, nla.NewNTLMv2(g.domain, g.user, g.password))
 	g.x224 = x224.New(g.tpkt)
 	g.mcs = t125.NewMCSClient(g.x224, g.kbdLayout, g.keyboardType, g.keyboardSubType)
 	g.sec = sec.NewClient(g.mcs)

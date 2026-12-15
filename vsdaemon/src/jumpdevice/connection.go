@@ -39,6 +39,10 @@ type Target struct {
 	// Browser is the folder the page's browser keeps its sign-ins in, from one
 	// opening to the next.
 	Browser string
+	// Pin is the host-key.json an SSH or RDP host's key is checked against,
+	// and HostKey the key the person trusted this time, if any.
+	Pin     string
+	HostKey string
 }
 
 // Session is one open connection.
@@ -120,11 +124,15 @@ func openSSH(t Target, out func([]byte), closed func(error)) (Session, error) {
 				return answers, nil
 			}))
 	}
-	// Any host key is taken, as a Web page's certificate and an RDP host's
-	// are: a Jump Device is reached on its own network, by its address.
+	// The host key is checked before any sign-in is sent. Its refusal is kept
+	// apart, as SSH wraps what the callback says in words of its own.
+	var keyRefused error
 	config := &ssh.ClientConfig{
 		User: t.User, Auth: auth, Timeout: dialWait,
-		HostKeyCallback: ssh.InsecureIgnoreHostKey(),
+		HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
+			keyRefused = checkHostKey("SSH", t, sshHostKey(key))
+			return keyRefused
+		},
 	}
 	// Only a port that does not answer is the Target not responding: once it
 	// has, what SSH said is what failed.
@@ -137,6 +145,9 @@ func openSSH(t Target, out func([]byte), closed func(error)) (Session, error) {
 	c, chans, reqs, err := ssh.NewClientConn(conn, addr, config)
 	if err != nil {
 		conn.Close()
+		if keyRefused != nil {
+			return nil, keyRefused
+		}
 		return nil, sshRefusal(err)
 	}
 	conn.SetDeadline(time.Time{})

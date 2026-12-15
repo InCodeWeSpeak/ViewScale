@@ -25,6 +25,10 @@ const readBufSize = 65536
 const tcpRecvBufSize = 512 * 1024
 
 type SocketLayer struct {
+	// Verify is handed the TLS connection once its handshake is done; an error
+	// from it fails the handshake. ViewScale: a Jump Device's pinned
+	// certificate.
+	Verify     func(tls.ConnectionState) error
 	conn       net.Conn
 	tlsConn    *tls.Conn
 	reader     *bufio.Reader // buffers reads regardless of TLS state
@@ -79,6 +83,7 @@ func (s *SocketLayer) StartTLS() error {
 		MinVersion:         tls.VersionTLS12,
 		MaxVersion:         tls.VersionTLS12,
 		//		MaxVersion:               tls.VersionTLS13,
+		VerifyConnection: s.Verify,
 	}
 	tlsConn := tls.Client(s.conn, config)
 	if err := tlsConn.Handshake(); err != nil {

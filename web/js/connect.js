@@ -379,7 +379,7 @@ const pageShown=()=>Boolean(DEVICE)&&shownOnScreen(DEVICE);
 // An RDP desktop's sign-in (rdpBuild): the kept form, whether it is shown,
 // whether it waits on the person, and whether the next start carries it. The
 // form stays up until a sign-in starts the desktop; a failure is a toast.
-const RDP={host:null,form:false,ask:false,go:false};
+const RDP={host:null,form:false,ask:false,go:false,sent:null,retry:null};
 function setMode(m){
   if(m===MODE||(DEVICE&&DEVICE.protocol))return;
   MODE=m;
@@ -827,6 +827,7 @@ function render(){
   if(INSTALL&&!ASK)app.insertAdjacentHTML('beforeend',installModal(INSTALL));
   if(INVITING&&!ASK)app.insertAdjacentHTML('beforeend',inviteModal(INVITING));
   if(CONN_EDIT&&!ASK)app.insertAdjacentHTML('beforeend',connModal(CONN_EDIT));
+  if(HOST_KEY&&!ASK)app.insertAdjacentHTML('beforeend',hostKeyModal(HOST_KEY));
   app.querySelectorAll('dialog').forEach(d=>{if(!d.open)d.showModal()});
   copyable(app);
   placeSuggests();
@@ -2240,7 +2241,7 @@ function linkCall(method,params,audience){
 // A reply's error: its words are for the person, and its code says whether
 // asking again later can work (passing) or not.
 class CallError extends Error{
-  constructor(e){super(String(e&&e.message||''));this.code=Number(e&&e.code)||0;this.reason=String(e&&e.reason||'')}
+  constructor(e){super(String(e&&e.message||''));this.code=Number(e&&e.code)||0;this.reason=String(e&&e.reason||'');this.data=e&&e.data||{}}
   get passing(){return this.code===-32001}
 }
 
@@ -2675,13 +2676,44 @@ function rdpAsk(why){
   render();
 }
 // The sign-in the next start carries, once, after Connect.
+// A sign-in refused for its certificate is kept until the person answers,
+// and goes again, once, with the certificate they trusted.
 function rdpSignIn(){
+  if(RDP.retry){const again=RDP.retry;RDP.retry=null;RDP.go=false;return again}
   if(!RDP.go||!RDP.host)return {};
   RDP.go=false;
   const pass=RDP.host.querySelector('#rdpPass');
   const said={user:RDP.host.querySelector('#rdpUser').value,password:pass.value};
   pass.value='';
+  RDP.sent=said;
   return said;
+}
+
+// ---- the host key ----
+// An SSH or RDP Jump Device's host showed a key nobody trusted yet, or
+// another than the one trusted: the sign-in waits on the person. Trust sends
+// it again with that key, which the Device then keeps; Cancel drops it.
+let HOST_KEY=null;
+const hostKeyRefused=e=>e&&(e.reason==='host_key_new'||e.reason==='host_key_changed');
+function hostKeyAsk(e,trust,cancel){
+  HOST_KEY={received:String(e.data.received||''),saved:String(e.data.saved||''),trust,cancel};
+  render();
+}
+function hostKeyAnswer(trusted){
+  const k=HOST_KEY;HOST_KEY=null;
+  if(!k)return;
+  if(trusted)k.trust(k.received);else k.cancel();
+  render();
+}
+function hostKeyModal(k){
+  const shown=v=>`<div class="code">${esc(v)}</div>`;
+  return `<dialog class="ask" oncancel="event.preventDefault();hostKeyAnswer(false)">
+    <form onsubmit="event.preventDefault();hostKeyAnswer(true)">
+    <div class="mhead"><h2>${k.saved?'Host key changed.':'Host key'}</h2>${closeX('hostKeyAnswer(false)')}</div>
+    <div class="mbody">${k.saved?field('Saved',shown(k.saved)):''}${field('Received',shown(k.received))}</div>
+    <div class="mfoot"><div class="right">${btn('Cancel','','hostKeyAnswer(false)')}
+      <button class="btn p${k.saved?' d':''}" type="submit">Trust</button></div></div>
+  </form></dialog>`;
 }
 
 // The person at the computer is being asked to allow the screen, or Control on
@@ -2749,6 +2781,11 @@ function screenAgain(){
     e=>{
       // Nobody is signed in to the RDP desktop yet: ask who to sign in as. A
       // sign-in that fails is said on the form, which stays.
+      if(DEVICE&&DEVICE.protocol==='rdp'&&hostKeyRefused(e)){
+        const sent=RDP.sent;RDP.sent=null;
+        screenOff(false);
+        return hostKeyAsk(e,key=>{RDP.retry={...sent,host_key:key};rdpConnect()},()=>rdpAsk(''));
+      }
       if(DEVICE&&DEVICE.protocol==='rdp'&&(e.reason==='sign_in'||RDP.form))return rdpAsk(e.reason==='sign_in'?'':e.message);
       screenSaid('screen.stopped',{reason:e.message,final:!e.passing});
     });

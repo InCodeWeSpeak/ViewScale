@@ -29,6 +29,10 @@ const (
 	CodeInstalling       Code = "installing"
 	CodeSignIn           Code = "sign_in"
 	CodeCleared          Code = "cleared"
+	// A Jump Device's SSH host key or RDP certificate that is not the one
+	// trusted: none trusted yet, or another.
+	CodeHostKeyNew     Code = "host_key_new"
+	CodeHostKeyChanged Code = "host_key_changed"
 	// CodeFailed is an error nothing tells apart: one from the system, say.
 	CodeFailed Code = "failed"
 )
@@ -38,6 +42,9 @@ const (
 type CodedError struct {
 	Code Code
 	Text string
+	// Data is what code reads beside the words, where it needs more than the
+	// code: the host keys of a host_key refusal.
+	Data map[string]string
 }
 
 func (e *CodedError) Error() string { return e.Text }
