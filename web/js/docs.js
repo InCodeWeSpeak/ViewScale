@@ -36,7 +36,7 @@ const DOCS=[
 <p>Policies decide what can be done on the Device, with separate rules for people and agents, such as screen view or shell access. Red means the Device has not picked up the latest change: it is offline, or <b>Policy Updates</b> is off at the computer.</p>
 <p class="perm">Power Users and above can change a Device's Policy, if both its current and new Policy are in their <b>Allowed Policies</b>.</p>
 <h3 id="docs-devices-group">Group</h3>
-<p>Groups are labels that help you find Devices. For example, a Group for each office or each department. They change no access.</p>
+<p>Groups are labels that help you find Devices. For example, a Group for each company, office or department. They change no access.</p>
 <p class="perm">Every role (except Limited) can change a Device's Group.</p>
 <h3 id="docs-devices-personal">Personal</h3>
 <p>Personal Devices are Devices that only you and people you invite can access. For example, your own home computer.</p>
@@ -104,7 +104,7 @@ const DOCS=[
 </tbody></table></div>
 <p class="perm">Every role (except Limited) can make temporary codes. Power Users and above can make permanent codes. A code's Policy must be in your <b>Allowed Policies</b>.</p>`],
   ['groups','Other Pages','Groups','groups',`
-<p>Groups are labels that help you find Devices. For example, a Group for each office or each department. They change no access. Set a Device's Group on its <b>Details</b> tab.</p>
+<p>Groups are labels that help you find Devices. For example, a Group for each company, office or department. They change no access. Set a Device's Group on its <b>Details</b> tab.</p>
 <p class="perm">Every role (except Limited) can make, change and delete Groups. Power Users and above can write a Group's Instructions.</p>`],
   ['segments','Other Pages','Segments','segments',`
 <p>Segments separate Devices into groups that members are given access to. For example, an IT team might have a Level 1 Segment for most staff and a Level 2 Segment for more trusted staff. Every Device is in one. Members reach the Devices in their <b>Allowed Segments</b>.</p>
