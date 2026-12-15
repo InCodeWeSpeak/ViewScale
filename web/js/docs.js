@@ -109,21 +109,21 @@ const DOCS=[
 <p>Moving a Device keeps its Policy. A Segment with Devices in it cannot be deleted.</p>
 <p class="perm">Only Owners and Admins can make, change or delete Segments.</p>`],
   ['policy','Other Pages','Policy','policy',`
-<p>Policies decide what can be done on a Device, with separate rules for people and agents, such as screen view or shell access. For example, a Policy for servers that lets agents run commands, and one for staff laptops that asks the person first. Changes reach Devices at once.</p>
+<p>Policies decide what can be done on a Device, with separate rules for people and agents, such as screen view or shell access. For example, a Policy for servers that lets agents run commands, and one for staff laptops that asks the person first.</p>
 <h3 id="docs-policy-settings">Settings</h3>
-<p><b>Off</b> refuses, <b>Prompt</b> asks the person at the computer, <b>Allow</b> just works.</p>
+<p><b>Off</b> disables the capability. <b>Prompt</b> requires approval from a person at the Device. <b>Allow</b> works without requiring approval.</p>
 <div class="tw"><table><thead><tr><th>Setting</th><th>What It Covers</th></tr></thead><tbody>
-  <tr><td>Connect</td><td>Opening the Device, chat included.</td></tr>
-  <tr><td>Commands</td><td>The Shell.</td></tr>
-  <tr><td>Screen View</td><td>Watching the screen and hearing sound.</td></tr>
-  <tr><td>Screen Control</td><td>Mouse, keyboard and clipboard. Never above Screen View.</td></tr>
+  <tr><td>Connect</td><td>Connecting to the Device.</td></tr>
+  <tr><td>Commands</td><td>Running commands in the Shell.</td></tr>
+  <tr><td>Screen View</td><td>Viewing the screen and hearing sound.</td></tr>
+  <tr><td>Screen Control</td><td>Using the mouse, keyboard and clipboard. Never above Screen View.</td></tr>
   <tr><td>Files</td><td>Browsing, uploading, downloading and deleting files. People only.</td></tr>
-  <tr><td>Elevate</td><td>Running as administrator.*</td></tr>
-  <tr><td>Jump Server</td><td>Reaching Jump Devices through this Device. Off or Allow.</td></tr>
+  <tr><td>Elevate</td><td>Running the Daemon as administrator.*</td></tr>
+  <tr><td>Jump Server</td><td>Reaching Jump Devices through this Device. Off or Allow only.</td></tr>
 </tbody></table></div>
 <p class="notes">* Elevate's <b>Prompt</b> is a Windows UAC prompt. <b>Allow</b> also takes an administrator's name and password.</p>
 <h3 id="docs-policy-prompt">Prompt</h3>
-<p>Prompt asks the person at the computer before anything happens. The person at the computer has one minute to answer. An Allow lasts until everyone has left. People and agents are asked separately. <b>Stop allowing</b> on the Device's window takes every Allow back.</p>
+<p>Prompt asks the person at the computer before anything happens. The person at the computer has one minute to answer. An allow approval lasts until everyone has left. People and agents are asked separately. <b>Stop allowing</b> on the Device's window takes every Allow back.</p>
 <p class="perm">Only Owners and Admins can make and change Policies.</p>`],
   ['team','Other Pages','Team','members',`
 <p>The Team is everyone who can sign in to ViewScale. Each member has a role and their own Allowed Segments, Devices and Policies. The <b>Team</b> page lists members and their roles. <b>Add</b> creates one; nothing is emailed, so share the password yourself.</p>
