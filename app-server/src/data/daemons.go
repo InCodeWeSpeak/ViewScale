@@ -82,7 +82,7 @@ func DaemonDeviceCreate(ctx context.Context, db *sql.DB, m DaemonDeviceNew) erro
 			m.ID, m.Name, m.PolicyID, m.OwnerID, m.SegmentID, m.CreatedAt, m.JoinCode); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO device_connections (id,device_id,name,protocol,hostname,os,os_version,arch,vsmachine_version,
+		if _, err := tx.ExecContext(ctx, `INSERT INTO device_connections (id,device_id,name,protocol,hostname,os,os_version,arch,vsdaemon_version,
 				public_key,installed,run_as,created_at)
 			VALUES (?,?,'Daemon','daemon',?,?,?,?,?,?,?,?,?)`,
 			common.NewID("con"), m.ID, m.Hostname, m.OS, m.OSVersion, m.Arch, m.Version, m.PublicKey, m.Installed, m.RunAs, m.CreatedAt); err != nil {

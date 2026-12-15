@@ -7,6 +7,6 @@ app-server/tests
 compose.yaml
 # The daemon's source is built in the image; its tests and any
 # builds or manifest left in its downloads folder are not wanted there.
-vsmachine/tests
-vsmachine/downloads/vsmachine-*
-vsmachine/downloads/manifest.*
+vsdaemon/tests
+vsdaemon/downloads/vsdaemon-*
+vsdaemon/downloads/manifest.*

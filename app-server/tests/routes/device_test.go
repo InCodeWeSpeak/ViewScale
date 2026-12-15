@@ -140,7 +140,7 @@ func (d *standIn) write(typ websocket.MessageType, b []byte) error {
 }
 
 // standInKeys are an agent's channel's keys at the Device's end, derived as
-// vsmachine/src/seal derives them.
+// vsdaemon/src/seal derives them.
 type standInKeys struct{ toViewer, toDevice cipher.AEAD }
 
 // openAgent answers an agent's channel.open as the Device does: with a key

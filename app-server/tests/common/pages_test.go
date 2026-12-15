@@ -35,7 +35,7 @@ func testSite(t *testing.T) *common.Site {
 	// The daemon's builds come from a folder of their own.
 	if err := s.Mount("/api/daemon/downloads", fstest.MapFS{
 		"manifest.json": {Data: []byte("stale")},
-		"vsmachine":     {Data: []byte("bin")},
+		"vsdaemon":     {Data: []byte("bin")},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestServe(t *testing.T) {
 		{"GET", "/web/app.js", 404, "", ""},
 		{"GET", "/web/join", 404, "", ""},
 		{"GET", "/api/daemon/downloads/manifest.json", 200, "", "no-store"},
-		{"GET", "/api/daemon/downloads/vsmachine", 200, "", "max-age=60"},
+		{"GET", "/api/daemon/downloads/vsdaemon", 200, "", "max-age=60"},
 		{"GET", "/downloads/manifest.json", 404, "", ""},
 		{"GET", "/check-ui.mjs", 404, "", ""},
 		{"GET", "/_headers", 404, "", ""},

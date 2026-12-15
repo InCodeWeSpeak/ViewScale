@@ -1,0 +1,192 @@
+package device
+
+import (
+	"context"
+	"fmt"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/elevate"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/gate"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/terminal"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/uplink"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/viewing"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/wire"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/audit"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/chat"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/desktop"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/helper"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/jumpdevice"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/role"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/service"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/store"
+)
+
+// Config is what a daemon is built from: the Device it is, where it dials,
+// and what it reaches on this computer.
+type Config struct {
+	// Role is what this process is.
+	Role      role.Role
+	Version   string
+	Keys      store.Folder
+	Held      *store.Config
+	Seed      []byte
+	AppServer string
+	// Mode is how this Device runs.
+	Mode Mode
+	// UI asks the person at the computer; a Window draws besides. Nil is
+	// Window's, made with the daemon to act on.
+	UI     UI
+	Window func(Controls) UI
+	// Services is the computer's service manager. Nil is the real one.
+	Services service.Services
+	// Children are the copies the service runs in people's sessions. Nil is
+	// none.
+	Children Children
+	// Desktop is the session being drawn, as this process reaches it: through
+	// Children's copy for the computer's service, its own otherwise.
+	Desktop desktop.Desktop
+	// Context ends the daemon as an interrupt does. Nil runs until one.
+	Context context.Context
+}
+
+// Mode is how this Device runs, which decides how it ends.
+type Mode uint8
+
+const (
+	// Temporary is a temporary session: its key lives in memory only, and it
+	// says its window closed when it stops.
+	Temporary Mode = iota
+	// Installed is a Device installed for the computer.
+	Installed
+	// Uninstalling is an install run just long enough to tell the app server
+	// it is uninstalled.
+	Uninstalling
+)
+
+// Children are the copies of this program the service runs in people's
+// sessions, as the daemon starts, moves and stops them.
+type Children interface {
+	// Start starts them, their windows' chat answered by chat. StartSeat starts
+	// the seat's helper alone, for a temporary session run as root.
+	Start(chat helper.Chat)
+	StartSeat(chat helper.Chat)
+	// Unpin has an elevated session's helper follow the console, and
+	// Changed is a session signed in, out, locked or switched to.
+	Unpin()
+	Changed()
+	Stop()
+	// Chatting is whether a copy's window has asked for the chat.
+	Chatting() bool
+}
+
+// New builds a Daemon from cfg and starts nothing: no window, no log, no
+// socket. RunDaemon is New and the run; a test builds one with it to use
+// without running it.
+func New(cfg Config) *Daemon {
+	held := cfg.Held
+	if held == nil {
+		held = &store.Config{}
+	}
+	if cfg.Desktop == nil {
+		cfg.Desktop = desktop.Local{}
+	}
+	d := &Daemon{
+		version: cfg.Version, appServer: cfg.AppServer, deviceID: held.DeviceID, serverPublicKey: held.ServerPublicKey,
+		seed: cfg.Seed, store: cfg.Keys, policy: store.OpenPolicy(cfg.Keys.Dir), installed: cfg.Mode != Temporary,
+		services: cfg.Services, role: cfg.Role,
+		children: cfg.Children, chatLog: chat.New(), Ui: cfg.UI,
+	}
+	if d.services == nil {
+		d.services = service.System{Role: cfg.Role}
+	}
+	d.gate = gate.New(d.policy, asker{d})
+	d.screen = viewing.New(cfg.Desktop, d.gate)
+	d.elevate = elevate.New(elevate.Config{Role: cfg.Role, Services: d.services, Held: d.held(), Seed: cfg.Seed,
+		Level:   func(a wire.Audience, k wire.Kind) wire.Level { return d.gate.Level(a, k) },
+		Session: d.isSession, End: func(r service.Reason) { d.life.End(r) }, EndSession: d.endElevatedSession})
+	d.jumpDevices = jumpdevice.NewList(cfg.Keys.Dir, func() bool { return d.gate.Level(wire.AudiencePerson, wire.KindJumpServer) != wire.LevelOff },
+		func(state wire.JumpDevicesStateParams) { d.send(wire.Notify("jump_devices.state", state)) })
+	d.terminal = terminal.New(d.jumpDevices, d.chatLog)
+	d.talk = chat.NewTalk(d.chatLog, d.chatParties, func(who, text string) {
+		if w, drawn := d.Ui.(Window); drawn {
+			w.Notify(who, text, d.children != nil && d.children.Chatting())
+		}
+	})
+	d.up = uplink.New(cfg.AppServer, "/api/daemon/"+held.DeviceID+"/connect", dialer{d}, d)
+	d.elevatedSession.Store(held.ElevatedSession)
+	d.reg.open, d.reg.pending = map[string]*Channel{}, map[string]*Channel{}
+	d.uninstalling = cfg.Mode == Uninstalling
+	return d
+}
+
+// RunDaemon builds the one daemon and runs it until it ends, and answers the
+// code the process ends with.
+func RunDaemon(cfg Config) int {
+	ident, err := store.IdentityFrom(cfg.Seed)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err.Error())
+		return 1
+	}
+	d := New(cfg)
+	d.ident = ident
+	keys := cfg.Keys
+	d.life = service.New(service.Config{Device: d, Keys: keys, Services: d.services, Children: cfg.Children,
+		Role: cfg.Role, Session: cfg.Mode == Temporary, Installed: cfg.Mode != Temporary})
+	// The window is handed the daemon to draw for.
+	// The chat log first: the window is handed the daemon to draw for.
+	if d.Ui == nil && cfg.Window != nil {
+		d.Ui = cfg.Window(d)
+	}
+	audit.Use(audit.Open(keys.LogDir(), d.Ui.Log))
+	audit.System("Started. Version " + cfg.Version + ".")
+	// The service's copies in people's sessions, once there is a daemon for
+	// their links to reach.
+	switch {
+	case cfg.Children == nil:
+	case cfg.Role.Service():
+		cfg.Children.Start(d.WindowChat())
+	case cfg.Role.Outside():
+		cfg.Children.StartSeat(d.WindowChat())
+	}
+
+	parent := cfg.Context
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, release := signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
+	defer release()
+	d.run.mu.Lock()
+	d.run.end, d.run.ctx = release, ctx
+	d.run.mu.Unlock()
+	// A Device somebody runs in their own session draws its own chat window,
+	// watched until the run ends; an installed one is drawn by the copy in the
+	// session being used, which starts its own watch when it dials in. One
+	// handed a UI draws nothing.
+	if w, drawn := d.Ui.(Window); drawn {
+		w.Start(ctx)
+	}
+	if d.uninstalling {
+		// The app server may be unreachable, or this Device already deleted.
+		go func() {
+			select {
+			case <-ctx.Done():
+			case <-time.After(20 * time.Second):
+				fmt.Println("The app server could not be told, so this computer's key was removed anyway.")
+				d.life.End(service.Uninstalled)
+			}
+		}()
+	}
+	// An interrupt, or the service manager stopping it, ends it as it ends when
+	// it is stopped; anything that ended it first has said what it had to.
+	go func() {
+		<-ctx.Done()
+		d.life.End(service.Stopped)
+	}()
+	d.up.Run(ctx)
+	<-d.life.Ended()
+	d.terminal.EndBrowsers()
+	return d.life.Code()
+}

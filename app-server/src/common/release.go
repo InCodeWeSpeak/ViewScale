@@ -23,10 +23,10 @@ import (
 // Device names itself with, and the file each is in the downloads folder. The
 // daemon keeps the same table, and fetches its build by that name.
 var Builds = map[string]string{
-	"linux-amd64":   "vsmachine-linux-amd64",
-	"linux-arm64":   "vsmachine-linux-arm64",
-	"windows-amd64": "vsmachine-windows-amd64.exe",
-	"windows-arm64": "vsmachine-windows-arm64.exe",
+	"linux-amd64":   "vsdaemon-linux-amd64",
+	"linux-arm64":   "vsdaemon-linux-arm64",
+	"windows-amd64": "vsdaemon-windows-amd64.exe",
+	"windows-arm64": "vsdaemon-windows-arm64.exe",
 }
 
 // ServerPublicKey is the public half of the server key as a Device keeps it:

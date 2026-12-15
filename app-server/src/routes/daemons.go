@@ -57,7 +57,7 @@ func (d *Daemon) join(w http.ResponseWriter, r *http.Request) error {
 	if err := d.Limits.JoinIP.Take(common.Network(c.IP)); err != nil {
 		return err
 	}
-	b, err := common.ParseBody(c.Body, "code", "publicKey", "hostname", "os", "osVersion", "arch", "vsmachineVersion", "installed", "runAs")
+	b, err := common.ParseBody(c.Body, "code", "publicKey", "hostname", "os", "osVersion", "arch", "vsdaemonVersion", "installed", "runAs")
 	if err != nil {
 		return err
 	}
@@ -165,7 +165,7 @@ func (d *Daemon) join(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	version, err := text("vsmachineVersion", 40, false)
+	version, err := text("vsdaemonVersion", 40, false)
 	if err != nil {
 		return err
 	}

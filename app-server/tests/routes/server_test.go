@@ -65,8 +65,8 @@ func testServer(t *testing.T) (*routes.Server, *sql.DB) {
 		t.Fatal(err)
 	}
 	if err := files.Mount("/api/daemon/downloads", fstest.MapFS{
-		"join.sh":  {Data: []byte(`APP_SERVER="${VSMACHINE_APP_SERVER:-https://app.view-scale.com}"`)},
-		"join.ps1": {Data: []byte(`$appServer = if ($env:VSMACHINE_APP_SERVER) { $env:VSMACHINE_APP_SERVER } else { 'https://app.view-scale.com' }`)},
+		"join.sh":  {Data: []byte(`APP_SERVER="${VSDAEMON_APP_SERVER:-https://app.view-scale.com}"`)},
+		"join.ps1": {Data: []byte(`$appServer = if ($env:VSDAEMON_APP_SERVER) { $env:VSDAEMON_APP_SERVER } else { 'https://app.view-scale.com' }`)},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestJoinScriptAddress(t *testing.T) {
 		{"app.example:8443", "https://app.example:8443"},
 	} {
 		sh := do(s, "GET", "/join.sh", nil, "Host", c.arrived)
-		if want := `${VSMACHINE_APP_SERVER:-` + c.want + `}`; sh.Code != 200 || !strings.Contains(sh.Body.String(), want) {
+		if want := `${VSDAEMON_APP_SERVER:-` + c.want + `}`; sh.Code != 200 || !strings.Contains(sh.Body.String(), want) {
 			t.Errorf("join.sh at %s: %d %s", c.arrived, sh.Code, sh.Body)
 		}
 		ps := do(s, "GET", "/join.ps1", nil, "Host", c.arrived)

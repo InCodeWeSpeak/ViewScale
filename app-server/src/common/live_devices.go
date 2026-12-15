@@ -1256,7 +1256,7 @@ func (h *Hub) ConnectDaemon(w http.ResponseWriter, r *http.Request, c Connect) e
 		}
 	}
 	res, err := h.db.ExecContext(ctx, `UPDATE device_connections SET installed=COALESCE(?,installed),run_as=COALESCE(?,run_as),
-		vsmachine_version=COALESCE(?,vsmachine_version),os_version=COALESCE(?,os_version),
+		vsdaemon_version=COALESCE(?,vsdaemon_version),os_version=COALESCE(?,os_version),
 		hostname=COALESCE(?,hostname),os=COALESCE(?,os),arch=COALESCE(?,arch),desktop=COALESCE(?,desktop),
 		online_since=?,local_ips=COALESCE(?,local_ips) WHERE device_id=? AND protocol='daemon'`,
 		installed, runAs, devicesCut(str(p["version"]), 40), devicesCut(str(p["os_version"]), 120), devicesCut(str(p["hostname"]), 120), orNil(osName),

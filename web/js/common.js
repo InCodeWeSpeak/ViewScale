@@ -278,7 +278,7 @@ const asDevice=n=>{
   jumpServer:first?first.jumpServer:'',address:first?first.address:'',port:first?first.port:'',protocol:first?first.protocol:'',
   os:n.os,osn:n.os_version||n.os,
   // False where an installed Device said it has no desktop: the Shell alone.
-  desktop:n.desktop!==0,ver:n.vsmachine_version||'?',installed:n.installed,
+  desktop:n.desktop!==0,ver:n.vsdaemon_version||'?',installed:n.installed,
   runAs:n.run_as,
     // Shown as online while any connection is: the page's own reading, since
     // only a connection has a status at the app server.

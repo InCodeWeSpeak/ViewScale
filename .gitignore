@@ -7,12 +7,12 @@
 app-server/.env
 # The daemon's builds and their manifest are made by the image build, and
 # each app server signs its own: none of them are kept in git.
-vsmachine/downloads/vsmachine-*
-vsmachine/downloads/manifest.json
-vsmachine/downloads/manifest.sig
+vsdaemon/downloads/vsdaemon-*
+vsdaemon/downloads/manifest.json
+vsdaemon/downloads/manifest.sig
 
 # The plan, schema and API docs stay on this machine: never committed.
 /docs/
 
 # Windows resources, made by the image build from VERSION.
-vsmachine/resource_windows_*.syso
+vsdaemon/resource_windows_*.syso

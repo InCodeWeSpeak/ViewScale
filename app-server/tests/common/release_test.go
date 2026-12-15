@@ -18,8 +18,8 @@ func TestMakeRelease(t *testing.T) {
 	if files, err := common.MakeRelease(downloads, "1.2.3"); err != nil || files != nil {
 		t.Fatalf("no builds: %v %v", files, err)
 	}
-	os.WriteFile(filepath.Join(downloads, "vsmachine-linux-amd64"), []byte("linux"), 0o755)
-	os.WriteFile(filepath.Join(downloads, "vsmachine-windows-arm64.exe"), []byte("windows"), 0o755)
+	os.WriteFile(filepath.Join(downloads, "vsdaemon-linux-amd64"), []byte("linux"), 0o755)
+	os.WriteFile(filepath.Join(downloads, "vsdaemon-windows-arm64.exe"), []byte("windows"), 0o755)
 	files, err := common.MakeRelease(downloads, "1.2.3")
 	if err != nil || len(files) != 1 {
 		t.Fatalf("two builds: %v %v", files, err)

@@ -2,7 +2,7 @@
 // person's is between their browser and the Device. An agent holds no key,
 // so the app server holds the viewer key for it: what an agent asks and what
 // the Device answers cross the Device's socket sealed, and are opened only
-// here. The same derivation as vsmachine/src/seal, which this module cannot
+// here. The same derivation as vsdaemon/src/seal, which this module cannot
 // import; the two are kept the same.
 
 package common
@@ -89,7 +89,7 @@ func (k *channelKeys) openFromDevice(sealed []byte) ([]byte, error) {
 // Every message is numbered by its place on the socket, which is its nonce,
 // so one copied, dropped or moved fails to open, and the message's kind
 // (text or binary) is sealed in with it. Written twice, here and in
-// vsmachine/src/seal/socket.go.
+// vsdaemon/src/seal/socket.go.
 
 // Socket seals what one end sends on the socket and opens what it reads.
 type Socket struct {

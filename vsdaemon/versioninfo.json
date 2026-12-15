@@ -1,0 +1,29 @@
+{
+  "FixedFileInfo": {
+    "FileFlagsMask": "3f",
+    "FileFlags": "00",
+    "FileOS": "040004",
+    "FileType": "01",
+    "FileSubType": "00"
+  },
+  "StringFileInfo": {
+    "Comments": "",
+    "CompanyName": "ViewScale",
+    "FileDescription": "ViewScale Daemon",
+    "InternalName": "vsdaemon",
+    "LegalCopyright": "",
+    "LegalTrademarks": "",
+    "OriginalFilename": "vsdaemon.exe",
+    "PrivateBuild": "",
+    "ProductName": "ViewScale",
+    "SpecialBuild": ""
+  },
+  "VarFileInfo": {
+    "Translation": {
+      "LangID": "0409",
+      "CharsetID": "04B0"
+    }
+  },
+  "IconPath": "src/window/viewscale.ico",
+  "ManifestPath": "vsdaemon.manifest"
+}

@@ -1,0 +1,547 @@
+package device
+
+import (
+	"context"
+	"crypto/ecdh"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/elevate"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/lanes"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/terminal"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/uplink"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/viewing"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/wire"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/ws"
+	"net/http"
+	"sync"
+	"sync/atomic"
+
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/audit"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/chat"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/gate"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/host"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/jumpdevice"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/role"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/seal"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/service"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/store"
+)
+
+type Daemon struct {
+	version   string
+	appServer string
+	deviceID  string
+	ident     *store.Identity
+	seed      []byte
+	policy    *store.Policy
+	// The Jump Devices this Device carries, each with the Policy it holds for
+	// it and its page's profile.
+	jumpDevices *jumpdevice.List
+	chatLog     *chat.Log
+	talk        *chat.Talk
+	terminal    *terminal.Terminal
+	elevate     *elevate.Elevate
+	Ui          UI
+	// uninstalling is an uninstall waiting to be connected before it can say so.
+	uninstalling bool
+	// The socket to the app server, and the run it belongs to and what ends
+	// that run.
+	up  *uplink.Uplink
+	run struct {
+		mu  sync.Mutex
+		ctx context.Context
+		end context.CancelFunc
+	}
+	// life is how the Device ends.
+	life *service.Lifecycle
+	// children are the copies the service runs in people's sessions.
+	children Children
+	// What the computer's service manager is asked.
+	services service.Services
+	// role is what this process is.
+	role role.Role
+	// store and installed are what this Device keeps on the computer.
+	store     store.Folder
+	installed bool
+	// An elevated session, as opposed to a deliberate install: End elevation
+	// removes it, and a client that arrives is told so.
+	elevatedSession atomic.Bool
+	// Install from the Connect page in progress: Windows' question can wait as
+	// long as an elevation's.
+	installing atomic.Bool
+	// An update is being fetched, so a connect while it runs starts no other.
+	updating atomic.Bool
+	// serverPublicKey is the X25519 key of the app server this Device
+	// joined, given at joining and kept with its own: the socket is sealed
+	// with it, so nothing but that app server is heard.
+	serverPublicKey string
+	// once is the one-time key of the socket being dialled.
+	once struct {
+		sync.Mutex
+		key *ecdh.PrivateKey
+	}
+	// Get Policy has been asked of the app server on this connection; asked again
+	// on the next if no Policy came back first.
+	policyAsked atomic.Bool
+	// told is the Policy state the app server was last told on this
+	// connection, as it was said.
+	told struct {
+		mu    sync.Mutex
+		state string
+	}
+	// The channels open, and those waiting to be let in.
+	reg registry
+	// The Policy, what the person at the computer allowed for the session and
+	// the one turn at asking them (approvals.go).
+	gate *gate.Gate
+	// The Screen: this computer's screen and sound, and each channel's seat.
+	screen *viewing.Viewing
+}
+
+// runContext is what everything the daemon starts ends with: the run's
+// context, or, for a daemon a test built without running it, one that never
+// ends.
+func (d *Daemon) runContext() context.Context {
+	d.run.mu.Lock()
+	defer d.run.mu.Unlock()
+	if d.run.ctx == nil {
+		return context.Background()
+	}
+	return d.run.ctx
+}
+
+// ---- what an ending asks of the Device (service.Lifecycle) ----
+
+// SayEnding tells the app server the Device is ending, and why, and waits for
+// the word to be written before the socket can close behind it.
+func (d *Daemon) SayEnding(reason string) bool {
+	if !d.up.Linked() {
+		return false
+	}
+	d.up.Ending(reason)
+	d.up.SendWritten(wire.Notify("device.ending", wire.EndingParams{Reason: reason}))
+	return true
+}
+
+// Drop closes the socket, with the reason said last, and stops everything
+// serve started.
+func (d *Daemon) Drop() {
+	d.run.mu.Lock()
+	end := d.run.end
+	d.run.mu.Unlock()
+	d.up.Close()
+	if end != nil {
+		end()
+	}
+}
+
+// send takes what notify returns.
+func (d *Daemon) send(payload []byte, err error) { d.up.Send(payload, err) }
+
+// ---- the socket, as it serves the Device (uplink) ----
+
+func (d *Daemon) Status(state string) { d.Ui.Status(state) }
+
+// Opened is the socket open: idle channels closed while it lasts, and then
+// connected.
+func (d *Daemon) Opened(ctx context.Context) bool {
+	go d.closeIdle(ctx)
+	return d.connected()
+}
+
+func (d *Daemon) Message(msg wire.Envelope) { go d.Safely(d.askedOn(msg), func() { d.dispatch(msg) }) }
+
+func (d *Daemon) Frame(payload []byte) {
+	id, body, ok := wire.FrameDecode(payload)
+	if !ok {
+		return
+	}
+	c := d.Channel(id)
+	if c == nil {
+		return
+	}
+	d.Safely(c, func() { d.Heard(c, body) })
+}
+
+func (d *Daemon) Dropped() { d.CloseChannels(nil) }
+func (d *Daemon) Removed() { d.removeSelf() }
+
+// Watch looks at the Policy file, which the command line writes without
+// telling the daemon anything (the tray tells it, through its connection):
+// Get Policy pressed is asked of the app server, and a state that changed is
+// told to it. The app server says whatever changes on its side as it changes.
+func (d *Daemon) Watch() {
+	d.askForPolicy()
+	d.reportPolicy()
+}
+
+// askedOn is the channel an agent's ask was asked on, if it names one that is
+// open: a fault answering it ends that channel.
+func (d *Daemon) askedOn(msg wire.Envelope) *Channel {
+	if msg.Method != "agent.ask" {
+		return nil
+	}
+	var p struct {
+		ChannelID string `json:"channel_id"`
+	}
+	json.Unmarshal(msg.Params, &p)
+	return d.Channel(p.ChannelID)
+}
+
+// ---- dispatch ----
+
+func (d *Daemon) dispatch(msg wire.Envelope) {
+	if len(msg.ID) > 0 {
+		// An agent's ask is held to its channel's incoming allowance like
+		// anything a channel says, from when it arrives until its answer has
+		// gone to the writer.
+		if msg.Method == "agent.ask" {
+			release, err := d.askArrived(msg.Params)
+			if err != nil {
+				if raw, marshalled := wire.Answer(msg.ID, nil, err); marshalled == nil {
+					d.up.SendRaw(ws.OpText, raw)
+				}
+				return
+			}
+			defer release()
+		}
+		result, err := d.request(msg.Method, msg.Params)
+		if raw, marshalled := wire.Answer(msg.ID, result, err); marshalled == nil {
+			d.up.SendRaw(ws.OpText, raw)
+		}
+		return
+	}
+	d.notification(msg.Method, msg.Params)
+}
+
+// askArrived counts an agent's ask against its channel's incoming allowance,
+// and answers how to give it back. An ask on no channel is counted nowhere:
+// it is refused when it is read.
+func (d *Daemon) askArrived(params json.RawMessage) (func(), error) {
+	var p struct {
+		ChannelID string `json:"channel_id"`
+	}
+	json.Unmarshal(params, &p)
+	c := d.Channel(p.ChannelID)
+	if c == nil {
+		return func() {}, nil
+	}
+	if !c.Allow.TakeIn(len(params)) {
+		return nil, wire.RefusedBy(lanes.ErrTooMuch)
+	}
+	return func() { c.Allow.GiveIn(len(params)) }, nil
+}
+
+func (d *Daemon) request(method string, params json.RawMessage) (any, error) {
+	switch method {
+	case "policy.set":
+		var p wire.PolicySetParams
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return d.setPolicy(p), nil
+	case "agent.ask":
+		var p wire.AgentAskParams
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return d.AgentAsk(p)
+	case "channel.open":
+		var p wire.ChannelOpenParams
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, err
+		}
+		return d.OpenChannel(p)
+	case "device.install":
+		return d.installAsked()
+	}
+	return nil, wire.Refused("unknown_method", wire.TextNoMethod)
+}
+
+// dialer is the socket's handshake: a one-time X25519 key of this Device's
+// for each socket, and the keys worked out from it, the Device's own key and
+// the app server's two (see seal.DeviceSocket).
+type dialer struct{ d *Daemon }
+
+// Start is the upgrade's one header: this socket's one-time public key.
+func (x dialer) Start(context.Context) (http.Header, error) {
+	once, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	x.d.once.Lock()
+	x.d.once.key = once
+	x.d.once.Unlock()
+	h := http.Header{}
+	h.Set("X-Device-Key", wire.B64.EncodeToString(once.PublicKey().Bytes()))
+	return h, nil
+}
+
+// errNoServerKey is a Device holding no key of the app server's.
+var errNoServerKey = errors.New("no server key held")
+
+// Finish is the socket's keys, from the app server's one-time key, and the
+// first message: what this computer is, which the app server records.
+func (x dialer) Finish(header http.Header) (*seal.Socket, []byte, error) {
+	server, err := base64.StdEncoding.DecodeString(x.d.serverPublicKey)
+	if err != nil || len(server) != 32 {
+		return nil, nil, errNoServerKey
+	}
+	serverOnce, err := wire.B64.DecodeString(header.Get("X-ViewScale-Key"))
+	if err != nil {
+		return nil, nil, err
+	}
+	x.d.once.Lock()
+	once := x.d.once.key
+	x.d.once.Unlock()
+	keys, err := seal.DeviceSocket(x.d.ident.Key, once, server, serverOnce, x.d.deviceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	hello, err := wire.Notify("device.hello", x.d.hello())
+	return keys, hello, err
+}
+
+// connected is the socket open, and so signed in: the app server is told
+// what Policy this Device holds, once, and an uninstall that was waiting says
+// so, and answers that the process ends.
+func (d *Daemon) connected() bool {
+	d.Ui.Status("connected")
+	d.policyAsked.Store(false)
+	d.told.mu.Lock()
+	d.told.state = ""
+	d.told.mu.Unlock()
+	d.reportPolicy()
+	if !d.uninstalling {
+		return false
+	}
+	d.life.End(service.Uninstalled)
+	return true
+}
+
+func (d *Daemon) notification(method string, params json.RawMessage) {
+	switch method {
+	case "release.set":
+		var p wire.ReleaseSetParams
+		if json.Unmarshal(params, &p) == nil {
+			d.updateTo(p)
+		}
+	case "jump_devices.set":
+		d.jumpDevicesSet(params)
+	case "channel.close":
+		var p wire.ChannelCloseParams
+		if json.Unmarshal(params, &p) == nil {
+			d.CloseChannel(p.ChannelID, p.Why.Err())
+		}
+	}
+}
+
+// ---- what each request comes to ----
+
+// hello is what this computer is, said with every connect.
+func (d *Daemon) hello() wire.HelloParams {
+	facts := host.Gather(d.role)
+	return wire.HelloParams{
+		Version: d.version,
+		// An elevated session is a session to the app server and the page, whatever it
+		// keeps on disk while it lasts.
+		Installed:  d.installed && !d.isSession(),
+		RunAs:      facts.RunAs,
+		PolicyHash: d.policy.Get().HeldHash(),
+		OS:         facts.OS,
+		OSVersion:  facts.OSVersion,
+		Arch:       facts.Arch,
+		Hostname:   facts.Hostname,
+		LocalIPs:   host.LocalIPs(),
+		Desktop:    host.HasDesktop(),
+	}
+}
+
+// askForPolicy is Get Policy reaching the app server: asked once a connection, and
+// answered by an offer that setPolicy takes whether updates are on or not.
+func (d *Daemon) askForPolicy() {
+	if d.policy.Get().GetPolicy && !d.policyAsked.Swap(true) {
+		d.send(wire.Notify("policy.get", struct{}{}))
+	}
+}
+
+// setPolicy takes the offer when updates are accepted or Get Policy asked for
+// it, and remembers what was offered either way, which is what holding the
+// right Policy is measured against.
+func (d *Daemon) setPolicy(p wire.PolicySetParams) wire.PolicyStateParams {
+	held := d.policy.Get()
+	if !held.AcceptsUpdates && !held.GetPolicy {
+		d.policy.Change(func(f *store.PolicyFile) { f.Offered = p.Hash })
+		return d.policyState()
+	}
+	taken := p.Policy
+	// Held under the hash it was offered with, which the app server works out over
+	// the rules; that hash is what this Device reports holding, and the app
+	// server compares it with the Policy's own.
+	d.policy.Change(func(f *store.PolicyFile) {
+		f.Policy, f.Hash, f.Offered = &taken, p.Hash, p.Hash
+		f.GetPolicy = false
+	})
+	d.policyAsked.Store(false)
+	// A narrower Policy reaches what is already open, not only what opens next.
+	d.enforceCaps()
+	return d.policyState()
+}
+
+// policyState is the Policy this Device holds, as the app server is told
+// it: in answer to an offer, or by reportPolicy.
+func (d *Daemon) policyState() wire.PolicyStateParams {
+	state, _ := d.tell()
+	return state
+}
+
+// tell is the Policy state this Device holds, its Jump Devices' with it,
+// counted as told to the app server, and whether it differs from what it was
+// last told on this connection.
+func (d *Daemon) tell() (wire.PolicyStateParams, bool) {
+	held := d.policy.Get()
+	state := wire.PolicyStateParams{Hash: held.HeldHash(), AcceptsUpdates: held.AcceptsUpdates, Compliant: held.Compliant(),
+		JumpDevices: d.jumpDevices.Hashes()}
+	said, _ := json.Marshal(state)
+	d.told.mu.Lock()
+	defer d.told.mu.Unlock()
+	changed := d.told.state != string(said)
+	d.told.state = string(said)
+	return state, changed
+}
+
+// reportPolicy tells the app server the Policy state this Device holds,
+// when it is not what it was last told on this connection.
+func (d *Daemon) reportPolicy() {
+	if state, changed := d.tell(); changed {
+		d.send(wire.Notify("policy.state", state))
+	}
+}
+
+// ---- ending ----
+
+// removeSelf: an installed Device uninstalls its service, a session discards
+// its key, and both stop (service.Deleted). Its folder and log stay, as
+// every Device's do.
+func (d *Daemon) removeSelf() { d.life.End(service.Deleted) }
+
+// isSession is this Device being an elevated session: a temporary session
+// running as SYSTEM.
+func (d *Daemon) isSession() bool { return d.elevatedSession.Load() }
+
+// endElevatedSession ends an elevated session the way a temporary session
+// ends -- the app server is told, and deletes it -- and takes what it put on this
+// computer with it: the service, its copy, its key and its Policy. Its folder
+// and log stay, so the person at the computer can read what happened in it.
+func (d *Daemon) endElevatedSession() {
+	if !d.isSession() {
+		return
+	}
+	d.life.End(service.SessionEnded)
+}
+
+// installForComputer is Install for an elevated session: the service it
+// already runs as becomes an install for this computer, kept like any other,
+// following the console rather than the session it came from.
+func (d *Daemon) installForComputer() error {
+	if !d.isSession() {
+		return nil
+	}
+	if err := d.store.Save(d.held(), d.seed); err != nil {
+		return err
+	}
+	if err := d.services.KeepService(); err != nil {
+		return err
+	}
+	d.elevatedSession.Store(false)
+	host.ElevatedInstall.Store(false)
+	if d.children != nil {
+		d.children.Unpin()
+	}
+	audit.System("Installed.")
+	// The app server learns it is an install from the hello that opens the next
+	// link, so this one is let go.
+	d.up.Close()
+	return nil
+}
+
+// updateTo is the release the app server said it runs as it took the
+// connect, on the sealed socket, with the hash of this Device's build of it:
+// an installed Device on another version fetches it, beside the link, and
+// ends to run it once it is in place. Nothing is asked of the app server
+// while the versions agree.
+func (d *Daemon) updateTo(release wire.ReleaseSetParams) {
+	version := release.Version
+	// An elevated session is a session, and a session runs the build it
+	// started with. An uninstall holds the socket only long enough to be told
+	// the app server heard it.
+	if !d.installed || d.isSession() || d.uninstalling || version == "" || version == d.version {
+		return
+	}
+	if !d.updating.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer d.updating.Store(false)
+		if d.services.UpdateTo(d.appServer, version, release.SHA256) {
+			d.life.End(service.Updating)
+		}
+	}()
+}
+
+// ServerPublicKey is the key of the app server this Device's socket is
+// sealed with.
+func (d *Daemon) ServerPublicKey() string { return d.serverPublicKey }
+
+// ---- what the window reaches ----
+
+// End is a temporary session's window closing: the Device stops, as it stops
+// for the service manager, aside from whatever drew it.
+func (d *Daemon) End() { go d.life.End(service.Stopped) }
+
+// Viewing is the Screen, as every channel reaches it.
+func (d *Daemon) Viewing() *viewing.Viewing { return d.screen }
+
+// Policy is the Policy this Device holds, as written beside its key.
+func (d *Daemon) Policy() *store.Policy { return d.policy }
+
+// JumpDevices is the Jump Devices this Device carries.
+func (d *Daemon) JumpDevices() *jumpdevice.List { return d.jumpDevices }
+
+// held is what this Device keeps on disk once installed.
+func (d *Daemon) held() store.Config {
+	return store.Config{DeviceID: d.deviceID, AppServer: d.appServer, ServerPublicKey: d.ServerPublicKey()}
+}
+
+// installAsked is Install, pressed on this session's Connect page once the
+// app server has checked who may and where to. ViewScale asks nothing: a plain
+// session hands the Device to the computer's service, behind Windows' own
+// question for an administrator; an elevated session is that service already,
+// and is kept. The app server learns it is installed from the service's own
+// connection, so what is answered here matters only as a refusal.
+func (d *Daemon) installAsked() (any, error) {
+	if d.installed && !d.isSession() {
+		return nil, wire.RefusedBy(wire.InState("installed", "Device", "already installed"))
+	}
+	if !d.installing.CompareAndSwap(false, true) {
+		return nil, wire.RefusedBy(wire.InState(wire.CodeInstalling, "Device", "installing"))
+	}
+	defer d.installing.Store(false)
+	var err error
+	if d.isSession() {
+		err = d.installForComputer()
+	} else {
+		err = d.elevate.InstallService()
+	}
+	if err != nil {
+		said := err.Error()
+		if wire.CodeOf(err) != wire.CodeNotInstalled {
+			said = "Not installed: " + said
+		}
+		audit.System(said)
+		return nil, wire.RefusedBy(err)
+	}
+	return struct{}{}, nil
+}

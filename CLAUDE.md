@@ -16,7 +16,7 @@ and ask - do not run it and report the result afterward.
 ## Where things live
 
 - `app-server/` is the back end: `main.go`, `src/`, `tests/`.
-- `vsmachine/` is the daemon: `main.go`, `src/`, one package per component,
+- `vsdaemon/` is the daemon: `main.go`, `src/`, one package per component,
   `tests/`. The two do not depend on each other.
 - `web/` is the front end: `css/`, `js/`, `html/`. Each page has its own entry,
   so the Devices page is `html/devices.html` and `js/devices.js`.
@@ -52,7 +52,7 @@ over HTTP only.
 
 ```bash
 podman-compose -f /srv/viewscale/tenants/main/compose.yaml up -d --build --force-recreate
-go -C vsmachine run ./tests/smoke
+go -C vsdaemon run ./tests/smoke
 ```
 
 A FAIL blocks "done" until it is fixed, or Kevin says otherwise. The full tier

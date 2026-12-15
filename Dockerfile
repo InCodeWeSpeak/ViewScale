@@ -1,6 +1,6 @@
 # The app server, its pages and the daemon's builds, all built from source
 # here: nothing the host needs but this file's builder. It sits at the
-# repository root because the build needs web/ and vsmachine/ beside app-server/:
+# repository root because the build needs web/ and vsdaemon/ beside app-server/:
 #
 #   docker build -t viewscale .
 #
@@ -29,20 +29,20 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
       -o /out/app-server . && mkdir /out/data
 
 # The daemon's source, shared by its builds.
-FROM ${GO_IMAGE} AS vsmachine-src
+FROM ${GO_IMAGE} AS vsdaemon-src
 WORKDIR /src
-COPY vsmachine/go.mod vsmachine/go.sum ./
+COPY vsdaemon/go.mod vsdaemon/go.sum ./
 # grdp is a patched copy in the tree (third_party/grdp/VIEWSCALE.md), named by
 # a replace line, so its go.mod is needed before the download.
-COPY vsmachine/third_party/grdp/go.mod third_party/grdp/go.mod
+COPY vsdaemon/third_party/grdp/go.mod third_party/grdp/go.mod
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
-COPY vsmachine/ .
+COPY vsdaemon/ .
 COPY VERSION /VERSION
 
 # Windows: no C, so Go cross-compiles both from anywhere. Each build links
 # the resource made for its architecture first: the icon, the manifest and
 # versioninfo.json, with the version from VERSION, which Properties shows.
-FROM vsmachine-src AS vsmachine-windows
+FROM vsdaemon-src AS vsdaemon-windows
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     set -eu; v=$(cat /VERSION); mkdir /out; \
     major=${v%%.*}; rest=${v#*.}; minor=${rest%%.*}; patch=${rest#*.}; \
@@ -54,14 +54,14 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
         -product-ver-major "$major" -product-ver-minor "$minor" -product-ver-patch "$patch" -product-ver-build 0 \
         -file-version "$v" -product-version "$v" versioninfo.json; \
       CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -trimpath \
-        -ldflags "-s -w -H windowsgui -X main.version=$v" -o /out/vsmachine-windows-$arch.exe .; \
+        -ldflags "-s -w -H windowsgui -X main.version=$v" -o /out/vsdaemon-windows-$arch.exe .; \
     done
 
 # Linux: the daemon links libpipewire through cgo for Wayland screen capture,
 # so each build needs a C compiler and PipeWire's headers for its
 # architecture: this host's own, and for the other a cross compiler and that
 # architecture's headers through Debian's multiarch.
-FROM vsmachine-src AS vsmachine-linux
+FROM vsdaemon-src AS vsdaemon-linux
 RUN set -eu; here=$(dpkg --print-architecture); \
     case $here in amd64) other=arm64 cross=gcc-aarch64-linux-gnu ;; arm64) other=amd64 cross=gcc-x86-64-linux-gnu ;; \
       *) echo "cannot build the Linux daemon on $here" >&2; exit 1 ;; esac; \
@@ -77,7 +77,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
         export CC=$triple-gcc PKG_CONFIG_LIBDIR=/usr/lib/$triple/pkgconfig:/usr/share/pkgconfig; \
       fi; \
       CGO_ENABLED=1 GOOS=linux GOARCH=$arch go build -trimpath \
-        -ldflags "-s -w -X main.version=$v" -o /out/vsmachine-linux-$arch . ); \
+        -ldflags "-s -w -X main.version=$v" -o /out/vsdaemon-linux-$arch . ); \
     done
 
 FROM gcr.io/distroless/static-debian12:nonroot
@@ -87,9 +87,9 @@ COPY --from=app-server /out/app-server /app-server
 COPY web /web
 # The license travels with the program.
 COPY LICENSE /LICENSE
-COPY vsmachine/downloads/join.sh vsmachine/downloads/join.ps1 /downloads/
-COPY --from=vsmachine-windows /out/ /downloads/
-COPY --from=vsmachine-linux /out/ /downloads/
+COPY vsdaemon/downloads/join.sh vsdaemon/downloads/join.ps1 /downloads/
+COPY --from=vsdaemon-windows /out/ /downloads/
+COPY --from=vsdaemon-linux /out/ /downloads/
 COPY --from=app-server --chown=nonroot:nonroot /out/data /data
 VOLUME /data
 EXPOSE 8080
