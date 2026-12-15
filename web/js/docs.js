@@ -30,13 +30,14 @@ const DOCS=[
   <tr><td>Delete After Days Offline</td><td>Deletes installed Devices offline longer than this. 0 never deletes. Sessions and Jump Devices are kept.</td></tr>
 </tbody></table></div>
 <h3 id="docs-devices-policy">Policy</h3>
-<p>What can be done on the Device, with separate rules for people and agents. Red means the Device has not picked up the latest change: it is offline, or <b>Policy Updates</b> is off at the computer.</p>
+<p>Policies decide what can be done on the Device, with separate rules for people and agents, such as screen view or shell access. Red means the Device has not picked up the latest change: it is offline, or <b>Policy Updates</b> is off at the computer.</p>
 <p class="perm">Power Users and above can change a Device's Policy, if both its current and new Policy are in their <b>Allowed Policies</b>.</p>
 <h3 id="docs-devices-segment">Segment</h3>
 <p>Segments separate Devices into groups that members are given access to. For example, an IT team might have a Level 1 Segment for most staff and a Level 2 Segment for more trusted staff.</p>
 <p class="perm">Every role (except Limited) can move a Device to another Segment based on their <b>Allowed Segments</b>.</p>
 <h3 id="docs-devices-personal">Personal</h3>
-<p>Yours alone, in no Segment: only you and people you invite reach it. Set at Install, and it stays personal. Deleted when its owner leaves the team.</p>
+<p>Personal Devices are Devices that only you and people you invite can access.</p>
+<p class="notes"><b>Note:</b> Personal Devices are deleted when their owner leaves the team.</p>
 <h3 id="docs-devices-group">Group</h3>
 <p>A label for finding Devices. It changes no access.</p>
 <p class="perm">Every role (except Limited) can change a Device's Group.</p>
