@@ -91,7 +91,7 @@ const DOCS=[
 <p>The top bar shows who else is connected, <b>Details</b> with live metrics, <b>Invite</b> and <b>Clear session</b>. On a phone these are under <b>More</b>.</p>
 <p class="perm">Every role (except Limited) can install a session.</p>
 <h3 id="docs-connect-page-inviting">Inviting</h3>
-<p>Inviting brings someone else onto a Device you are using. For example, a coworker who can fix the problem, or a vendor with no account. Press <b>Invite</b> to bring in a member, or copy a <b>Guest</b> link for someone without an account. A guest link expires on first join. Invites last while you stay connected; leave for more than a minute and they disconnect.</p>
+<p>Inviting brings someone else onto a Device you are using. For example, a coworker who can fix the problem, or a vendor with no account. Press <b>Invite</b> to bring in a member, or copy a <b>Guest</b> link for someone without an account. A guest link expires on first join. Invites last while you stay connected; leave for more than a minute and they disconnect. <b>Remove</b>, in the Invite dialog or beside them in the People list, ends an invite and disconnects them.</p>
 <p>A guest follows the Policy's rules for people and can open only this Device.</p>
 <p class="perm">Anyone connected can invite a member, Limited included. Power Users and above can make guest links. Power Users and above can remove any invite, which disconnects whoever is on by it.</p>`],
   ['join-codes','Other Pages','Join Codes','',`

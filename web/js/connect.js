@@ -1560,7 +1560,7 @@ const CLIENTS=[['browser','Person'],['api','API Key'],['agent','Agent']];
 function peopleSaid(q){
   PEOPLE=Array.isArray(q.people)?q.people:[];
   // Somebody came or went: an invitee may be among them.
-  if(INVITING)invitesRead();
+  if(INVITING||CONNECT_OVERLAY==='people')invitesRead();
   render();
 }
 // One row an account, with what it is on this Device with: "Person, Agent".
@@ -1573,7 +1573,7 @@ function peopleRows(){
     row.on.add(p.client);
     by.set(key,row);
   }
-  return [...by.values()].map(r=>({who:r.who,mine:r.mine,
+  return [...by.entries()].map(([key,r])=>({key,who:r.who,mine:r.mine,
     on:CLIENTS.filter(([c])=>r.on.has(c)).map(([,label])=>label).join(', ')||'Person'}));
 }
 // Everybody else on it, as faces beside the name, as the window on the
@@ -1597,9 +1597,18 @@ function faces(){
     more>0?`<span class="face more">+${more}</span>`:''}</button>`;
 }
 const faceLetters=who=>initials(who)||'?';
+// Somebody on by an invite has Remove beside them, to whoever may remove it,
+// as in the Invite dialog: it ends the invite and disconnects them. A
+// guest's channel is named by its invite, a member's by their account.
 function peopleBody(){
   const rows=peopleRows();
-  return rows.length?`<div class="rows">${rows.map(r=>fact(esc(r.who)+(r.mine?' <span class="m">(you)</span>':''),esc(r.on))).join('')}</div>`:stateLine('empty');
+  if(!GUEST&&INVITES===null)invitesRead();
+  const inviteOf=r=>!r.mine&&(INVITES||[]).find(i=>i.user_id?i.user_id===r.key:i.id===r.key);
+  const said=r=>{
+    const i=inviteOf(r);
+    return i&&mayRemove(i)?`<div class="row">${esc(r.on)}${btn('Remove','d',call('inviteRemove',i.id))}</div>`:esc(r.on);
+  };
+  return rows.length?`<div class="rows">${rows.map(r=>fact(esc(r.who)+(r.mine?' <span class="m">(you)</span>':''),said(r))).join('')}</div>`:stateLine('empty');
 }
 
 // ---- sharing ----
