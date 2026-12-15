@@ -82,7 +82,7 @@ const DOCS=[
 <p>Press <b>Connect</b> on a Device's row to open it. What you can use depends on the Device's <a href="#docs/policy"><b>Policy</b></a>. Everything on this page is encrypted end to end.</p>
 <p>Any site can show this page in a frame, such as a ticket in a helpdesk. Inside the frame you sign in once for that site. No other page of the console can be framed.</p>
 <h3 id="docs-connect-page-screen">Screen</h3>
-<p>The screen plays as soon as the page opens, with <b>Control</b> on wherever the Policy allows it: your mouse and keyboard work on it, and copy and paste work between your computer and the Device. <b>Control</b>, <b>Sound</b> and <b>Pause</b> are at the top of <b>Tools</b>; turn <b>Control</b> off to watch without a click reaching the Device. Where the Policy asks first, press <b>Control</b> to ask.</p>
+<p>The screen plays as soon as the page opens, with <b>Control</b> on wherever the Policy allows it: your mouse and keyboard work on it, and copy and paste work between your computer and the Device. <b>Control</b>, <b>Sound</b> and <b>Pause</b> are icons in the top bar; turn <b>Control</b> off to watch without a click reaching the Device. Where the Policy asks first, press <b>Control</b> to ask.</p>
 <p>If there is no picture, a line on the screen says why. See <a href="#docs/troubleshooting">Troubleshooting</a>.</p>
 <p>While this tab is hidden, the screen pauses. A hidden tab with <b>Sound</b> off disconnects after 10 minutes.</p>
 <h3 id="docs-connect-page-shell">Shell</h3>
@@ -92,12 +92,12 @@ const DOCS=[
 <div class="tw"><table><thead><tr><th>Panel</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Chat</td><td>Talk to whoever is at the computer.</td></tr>
   <tr><td>Files</td><td>Browse the Device's files, and upload or download them. A folder of up to 10 files and folders downloads as one zip, made in the browser. Drag files onto the panel to upload them to the folder showing. Folders cannot be uploaded.</td></tr>
-  <tr><td>Tools</td><td>Control, Sound and Pause, then keys and shortcuts, like Ctrl + Alt + Del and Alt + Tab. On the Shell, Leave and Join.</td></tr>
+  <tr><td>Tools</td><td>Keys and shortcuts, like Ctrl + Alt + Del and Alt + Tab. <b>Type</b> types the text in its box on the Device; <b>Copy from Device</b> puts the Device's clipboard in that box. Not on the Shell.</td></tr>
   <tr><td>Elevate</td><td>Run the Device as administrator. The Shell and files then run with administrator rights, and you can see UAC prompts and the sign-in screen. Windows only.</td></tr>
   <tr><td>Pop Out</td><td>Put the screen in a window that stays above other apps. In Chrome and Edge it can be controlled there; in Safari it can only be watched. It is not shown in a browser that cannot do it, which is most phones.</td></tr>
   <tr><td>Install</td><td>Keep a temporary session on its computer. Choose the <b>Segment</b> and <b>Policy</b> it goes on, which start on the session's own, or tick <b>Personal</b> to make it your own, in no Segment. On Windows the computer asks for an administrator; nothing else is asked. Declined, nothing moves.</td></tr>
 </tbody></table></div>
-<p>The top bar holds the rest. Whoever else is connected shows as faces beside the name; press them to see who is on it and what each is using. The <b>i</b> opens <b>Details</b>, what the Device is, and its <b>Metrics</b> tab, with the route, latency, throughput and frame rate. Invite is beside it, and <b>Clear session</b> where there is a session to clear. Hover any of them for its name.</p>
+<p>The top bar holds the rest. Whoever else is connected shows as faces beside the name; press them to see who is on it and what each is using. The <b>i</b> opens <b>Details</b>, what the Device is, and its <b>Metrics</b> tab, with the route, latency, throughput and frame rate. Invite is beside it, and <b>Clear session</b> where there is a session to clear. Hover any of them for its name. On a phone they fold under <b>More</b>, with their names, and <b>Screen</b> and <b>Shell</b> stay in the bar.</p>
 <p class="perm">Every role but <b>Limited</b> can install a session that is online. Only <b>Power Users</b> and above choose its <b>Policy</b>.</p>
 <h3 id="docs-connect-page-inviting">Inviting</h3>
 <p>Press <b>Invite</b>, at the right of the top bar, to let one more person onto this Device while you are connected. Choose a <b>Member</b> who cannot reach it yet, or make a <b>Guest</b> link for someone with no account, and press <b>Copy</b> to send it yourself. Nothing is emailed. A guest link opens once: the browser that opens it first keeps it, and any other is refused.</p>
