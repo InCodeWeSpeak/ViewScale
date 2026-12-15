@@ -19,7 +19,7 @@ const DOCS=[
 </ol>
 <ul>
   <li><b>Temporary</b> (six digits): a temporary session, ending after 10 minutes if no one connects.</li>
-  <li><b>Permanent</b> (nine digits, from the <b>Permanent Codes</b> tab of <b>Devices</b>): installs the ViewScale Machine software in the background. Needs administrator rights.</li>
+  <li><b>Permanent</b> (nine digits, from the <b>Permanent Codes</b> tab of <b>Devices</b>): installs the ViewScale Daemon in the background. Needs administrator rights.</li>
 </ul>
 <p>The Device's <a href="#docs/policy"><b>Policy</b></a> decides what can be done on it.</p>`],
   ['devices','Devices','Devices','devices',`
@@ -49,16 +49,16 @@ const DOCS=[
 <p class="perm">Every role (except Limited) can edit Notes for People. Power Users and above can edit Notes for Agents.</p>
 <h3 id="docs-devices-info">Device Info</h3>
 <div class="tw"><table><thead><tr><th>Field</th><th>What It Shows</th></tr></thead><tbody>
-  <tr><td>Status</td><td>Online or offline. A daemon shows offline immediately on a clean disconnect (server shutdown), or after 3 minutes when its connection drops without closing (eg. server crash or abrupt network outage). Web, SSH and RDP show offline when their port stops answering, checked every minute.</td></tr>
+  <tr><td>Status</td><td>Online or offline. The ViewScale Daemon shows offline immediately on a clean disconnect (server shutdown), or after 3 minutes when its connection drops without closing (eg. server crash or abrupt network outage). Web, SSH and RDP show offline when their port stops answering, checked every minute.</td></tr>
   <tr><td>Accessed</td><td>The last time anyone connected, agents and API keys included.</td></tr>
   <tr><td>Mode</td><td><b>Session</b> or <b>Installed</b>.</td></tr>
   <tr><td>Account</td><td>The account the software runs as.</td></tr>
   <tr><td>OS, Hostname, Local IPs</td><td>Information the Device self-reported.</td></tr>
-  <tr><td>Version</td><td>The ViewScale Machine software version.</td></tr>
+  <tr><td>Version</td><td>The ViewScale Daemon version.</td></tr>
 </tbody></table></div>
 <h3 id="docs-devices-jump">Connections and Jump Devices</h3>
-<p>Connections are the ways a Device is reached. For example, a server might have the ViewScale Machine software and an SSH connection to its iLO. A Device is reached through the daemon, and any number of HTTP, HTTPS, SSH and RDP connections. Each of those goes through an installed Device on the same network, its <b>Jump Server</b>. A Device is online while any connection is. One Policy covers all of a Device's connections; give an iLO its own Device if it needs a stricter one.</p>
-<p>A Jump Device is a Device with no daemon: a router, switch, NAS or server. Web and RDP open as its Screen, held to <b>Screen Control</b>. SSH opens as its Shell, held to <b>Commands</b>. A Web page or RDP desktop stays signed in and shared until <b>Clear session</b>.</p>
+<p>Connections are the ways a Device is reached. For example, a server might have the ViewScale Daemon and an SSH connection to its iLO. A Device is reached through the ViewScale Daemon, and any number of HTTP, HTTPS, SSH and RDP connections. Each of those goes through an installed Device on the same network, its <b>Jump Server</b>. A Device is online while any connection is. One Policy covers all of a Device's connections; give an iLO its own Device if it needs a stricter one.</p>
+<p>A Jump Device is a Device without the ViewScale Daemon: a router, switch, NAS or server. Web and RDP open as its Screen, held to <b>Screen Control</b>. SSH opens as its Shell, held to <b>Commands</b>. A Web page or RDP desktop stays signed in and shared until <b>Clear session</b>.</p>
 <p>RDP asks for a username (<code>user</code>, <code>DOMAIN\\user</code> or <code>user@domain</code>) and password. The password is used once and never stored. NTLM only; certificates are not checked.</p>
 <p>Agents sign in to SSH and RDP with <code>sign_in_create</code>. Their password passes through the app server, used once and never stored.</p>
 <p>A Device is a Jump Server only while its Policy's <b>Jump Server</b> is <b>Allow</b>.</p>
@@ -233,7 +233,7 @@ https://&lt;your host&gt;/api/devices</code></pre>
 </div>
 <h3 id="open-source">Open-Source Software</h3>
 <p>ViewScale is free software under the GNU Affero General Public License, version 3. Whoever runs a changed copy for others must offer them its source.</p>
-<p>The daemon on each Device is built with:</p>
+<p>The ViewScale Daemon is built with:</p>
 <ul>
   <li>Go - BSD 3-Clause</li>
   <li>Pion WebRTC and its libraries (ICE, DTLS, SCTP, STUN, SDP, RTP, mDNS and others) - MIT</li>

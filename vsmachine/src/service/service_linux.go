@@ -58,7 +58,7 @@ func Install(console bool) error {
 		return err
 	}
 	self = systemBinary()
-	unit := "[Unit]\nDescription=ViewScale Machine (" + store.Instance + ")\nAfter=network-online.target\n\n" +
+	unit := "[Unit]\nDescription=ViewScale Daemon (" + store.Instance + ")\nAfter=network-online.target\n\n" +
 		"[Service]\nExecStart=\"" + self + "\" run --device " + store.Instance + "\nRestart=always\nRestartSec=5\n\n" +
 		"[Install]\nWantedBy=multi-user.target\n"
 	if err := os.WriteFile(unitPath(), []byte(unit), 0o644); err != nil {

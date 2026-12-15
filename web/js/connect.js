@@ -688,7 +688,7 @@ function detailsBody(n,pol){
     ${fact('Mode',mode(n))}
     ${GUEST?'':fact('Policy',esc(pol.name))}
     ${GUEST?'':fact('Group',grp?esc(grp.name):'<span class="m">-</span>')}
-    ${GUEST?'':fact('ViewScale Machine',esc(n.ver))}
+    ${GUEST?'':fact('ViewScale Daemon',esc(n.ver))}
   </div>
   ${!mayDelete()?'':`<div class="row">${btn(deletes(n),'d','removeHere()')}</div>`}`;
 }

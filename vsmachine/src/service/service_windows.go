@@ -27,7 +27,7 @@ func serviceName() string { return "vsmachine-" + store.Instance }
 func serviceKey() string { return "ViewScale Machine (" + store.Instance + ")" }
 
 // serviceShow is what Windows shows for it.
-func serviceShow() string { return "ViewScale Machine - " + store.Instance }
+func serviceShow() string { return "ViewScale Daemon - " + store.Instance }
 
 // systemBinary is where an install keeps its copy: Program Files, which only
 // administrators can write. The file a download landed in belongs to whoever

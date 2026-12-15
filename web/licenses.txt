@@ -1,6 +1,6 @@
 ViewScale - third-party software
 
-The ViewScale Machine (vsmachine) and the app server are built with the software
+The ViewScale Daemon (vsmachine) and the app server are built with the software
 below. Each is used under the licence that follows its name.
 The web app ships xterm.js and its fit addon, on the Connect page, and no other
 third-party code.

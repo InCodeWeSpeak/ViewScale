@@ -277,7 +277,7 @@ F.devices=id=>{
         fact('Hostname',esc(n.host)),
         fact('Local IPs',n.localIps.length?esc(n.localIps.join(', ')):'<span class="m">-</span>'),
         fact('OS',osi(n)),
-        fact('ViewScale Machine',esc(n.ver))]
+        fact('ViewScale Daemon',esc(n.ver))]
       :[fact('Address',`<span class="mono">${esc(connWhere(c))}</span>`)]))).join(''),
     // Instructions are read before anything is done; notes are kept for
     // whoever comes next. Each tab has people's and agents' side by side.
