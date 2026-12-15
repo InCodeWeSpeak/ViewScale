@@ -179,7 +179,7 @@ const DOCS=[
 <p class="perm">Agents can never change sign-in settings or transfer ownership.</p>`],
   ['instructions','Reference','Instructions','',`
 <p>Instructions are rules people and agents must agree to before using a Device. For example, "Ask before restarting anything." Write them for the whole organization, or for a Segment, Policy, Group or Device. Each has a version for <b>People</b> and one for <b>Agents</b>.</p>
-<p>People must accept theirs before a Device opens, once per browser. Agents must read theirs before connecting, and again after an hour or when they change.</p>
+<p>People must accept theirs before a Device opens, once per browser. Agents must read and accept theirs before connecting to a Device, and again after an hour.</p>
 <p class="perm">Power Users and above can write Instructions for Groups and Devices. Only Owners and Admins can write them for the organization, Segments and Policies.</p>`],
   ['security','Reference','Security Model','',`
 <p>The Security Model is how ViewScale keeps your Devices and their traffic private. Devices only connect out to ViewScale. Nothing listens for connections on a Device, and Devices never connect to each other.</p>
@@ -203,10 +203,7 @@ const DOCS=[
   </tbody>
 </table></div>
 <p class="notes">* Permanent Devices only.</p>
-<p class="notes"><b>Note:</b> on Wayland, the screen is blank while nobody is signed in or the screen is locked. Keep unattended Devices from locking.</p>
-<h3 id="docs-platforms-linux">Joining on Linux</h3>
-<p>Run the join command without <code>sudo</code>. A temporary session runs as that account. To install it later, run the command as root instead. Permanent codes ask for root themselves.</p>
-<p class="notes"><b>Note:</b> Elevate is Windows only.</p>`],
+<p class="notes"><b>Note:</b> on Wayland, the screen is blank while nobody is signed in or the screen is locked. Keep unattended Devices from locking.</p>`],
   ['troubleshooting','Reference','Troubleshooting','',`
 <p>Troubleshooting lists what the Connect page says when something is wrong, and how to fix it.</p>
 <div class="tw"><table><thead><tr><th>Status</th><th>What It Means</th><th>What to Do</th></tr></thead><tbody>
