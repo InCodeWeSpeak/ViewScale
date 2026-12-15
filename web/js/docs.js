@@ -126,31 +126,31 @@ const DOCS=[
 <p>Prompt asks the person at the computer before anything happens. The person at the computer has one minute to answer. An allow approval lasts until everyone has left. People and agents are asked separately. <b>Stop allowing</b> on the Device's window takes every Allow back.</p>
 <p class="perm">Only Owners and Admins can make and change Policies.</p>`],
   ['team','Other Pages','Team','members',`
-<p>The Team is everyone who can sign in to ViewScale. Each member has a role and their own Allowed Segments, Devices and Policies. The <b>Team</b> page lists members and their roles. <b>Add</b> creates one; nothing is emailed, so share the password yourself.</p>
+<p>The Team is everyone who can sign in to ViewScale. Each member has a role and their own Allowed Segments, Devices and Policies. The <b>Team</b> page lists members and their roles. <b>Add</b> creates a member.</p>
+<p class="notes"><b>Note:</b> nothing is emailed, so share the password with them yourself.</p>
 <div class="tw"><table><thead><tr><th>Tab</th><th>What It Does</th></tr></thead><tbody>
-  <tr><td>Allowed Segments</td><td>The Segments whose Devices they reach.</td></tr>
-  <tr><td>Allowed Devices</td><td>Single Devices they reach.</td></tr>
-  <tr><td>Allowed Policies</td><td>The Policies they can put on Devices. No effect on reach.</td></tr>
+  <tr><td>Allowed Segments</td><td>The Segments whose Devices they can access.</td></tr>
+  <tr><td>Allowed Devices</td><td>Single Devices they can access, outside their Segments.</td></tr>
+  <tr><td>Allowed Policies</td><td>The Policies they can assign to Devices. It does not change what they can access.</td></tr>
 </tbody></table></div>
 <p><b>Automatically Assign New</b> gives them every Segment or Policy made later. New members start with everything, except Limited members, who start with nothing.</p>
-<p>Changing a Device's Policy needs both its current and the new one in your Allowed Policies.</p>
-<p><b>Disable</b> blocks a member. <b>Delete</b> removes a disabled member with their personal Devices and sessions.</p>
-<p><b>Access</b> on <b>Details</b> limits when a Power User, Operator or Limited member can sign in.</p>
-<p>The <b>Sign-in</b> tab sets a new password, which signs them out everywhere, and <b>Reset</b> clears their 2FA.</p>
-<p class="perm">Only Owners and Admins can add and change members, their own Allowed lists included.</p>
+<p><b>Disable</b> stops a member from signing in. <b>Delete</b> removes a disabled member, with their personal Devices and temporary sessions.</p>
+<p><b>Access</b>, on the <b>Details</b> tab, limits when a Power User, Operator or Limited member can sign in.</p>
+<p>The <b>Sign-in</b> tab sets a new password and signs them out everywhere. <b>Reset</b> clears their 2FA.</p>
+<p class="perm">Only Owners and Admins can add and change members, including their own Allowed Segments, Devices and Policies.</p>
 <h3 id="docs-team-signin">Sign-In Settings</h3>
-<p>The <b>Settings</b> tab of <b>Team</b> turns on <b>Password</b>, <b>Single Sign-On</b> and <b>Identity-Aware Proxy</b>. At least one stays on. Turning one off signs out everyone who used it.</p>
-<p><b>Password</b> can require 2FA: an authenticator app or an email code. Email codes need SMTP settings; <b>Send Test</b> checks them.</p>
+<p>Sign-in settings decide how members sign in, on the <b>Settings</b> tab of <b>Team</b>: <b>Password</b>, <b>Single Sign-On</b> or <b>Identity-Aware Proxy</b>. At least one must stay on. Turning one off signs out everyone who used it.</p>
+<p><b>Password</b> can require 2FA, with an authenticator app or an email code. Email codes need SMTP settings. <b>Send Test</b> checks them.</p>
 <p><b>Single Sign-On</b> takes the provider's Issuer, Client ID and Client Secret. Register the <b>Redirect URI</b> shown with the provider.</p>
-<p><b>Identity-Aware Proxy</b> trusts a proxy such as Cloudflare Access or Google IAP. Pick the <b>Provider</b>, then add its <b>Audience</b>. Members must already exist.</p>
-<p>Locked out? Run <code>app-server sql</code> with <code>DELETE FROM users</code> and restart. The owner is made again from <code>OWNER_EMAIL</code> and <code>OWNER_PASSWORD</code>.</p>
+<p><b>Identity-Aware Proxy</b> signs members in through a proxy such as Cloudflare Access or Google IAP. Pick the <b>Provider</b>, then add its <b>Audience</b>. Members must be added first.</p>
+<p class="notes"><b>Note:</b> if nobody can sign in, run <code>app-server sql</code> with <code>DELETE FROM users</code> and restart. The Owner is made again from <code>OWNER_EMAIL</code> and <code>OWNER_PASSWORD</code>.</p>
 <p class="perm">Only the Owner can change sign-in settings. Admins can read them.</p>
 <h3 id="docs-team-roles">Roles</h3>
-<p>Roles decide what a member can manage. For example, an Operator can connect and make temporary codes, while an Admin manages the whole team.</p>
+<p>Roles decide what a member can manage. For example, an Operator can connect and make temporary codes, while an Admin manages the whole team. What a member can access is set by their Allowed Segments and Allowed Devices, not their role.</p>
 <div class="tw"><table class="matrix">
   <thead><tr><th></th><th>Owner</th><th>Admin</th><th>Power User</th><th>Operator</th><th>Limited</th></tr></thead>
   <tbody>
-    <tr><td>Reach Devices</td><td colspan="5">Allowed Segments and Allowed Devices</td></tr>
+    <tr><td>Access Devices</td><td colspan="5">Allowed Segments and Allowed Devices</td></tr>
     <tr><td>Connect to Devices</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
     <tr><td>Rename, remove Devices</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
     <tr><td>Install a session</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
@@ -164,23 +164,24 @@ const DOCS=[
 </table></div>
 <p>To transfer ownership, set a member's <b>Role</b> to <b>Owner</b>.</p>`],
   ['connections','Other Pages','Connections','sessions',`
-<p>Connections are everyone signed in right now. For example, a member on their laptop, or an agent using an API key. The <b>Connections</b> tab of <b>Team</b> lists everyone signed in: people, agents and API keys. <b>Revoke</b> signs one out at once.</p>
-<p>Your own connections are on your <b>Profile</b>, with <b>Sign Out Everywhere</b>.</p>
+<p>Connections are everyone signed in right now. For example, a member on their laptop, or an agent using an API key. The <b>Connections</b> tab of <b>Team</b> lists them. <b>Revoke</b> signs one out immediately.</p>
+<p>Your own connections are on your <b>Profile</b>. <b>Sign Out Everywhere</b> signs out all of them.</p>
 <p class="perm">Only Owners and Admins can see this tab. Admins cannot revoke the Owner.</p>`],
   ['audit','Other Pages','Audit','audit',`
-<p>The Audit is a record of every request: who, when and on which Device. For example, who opened a Device's shell last Tuesday. <b>Export</b> downloads it. A Device's own is on its <b>Audit</b> tab. <b>Retention Days</b> on <b>Settings</b> sets how long it is kept; 0 keeps everything.</p>
-<p class="perm">Only Owners and Admins can see this page. Other roles see a Device's Audit tab, without IP addresses.</p>`],
+<p>The Audit is a record of every request: who, when and on which Device. For example, who opened a Device's shell last Tuesday. <b>Export</b> downloads it. Each Device's own activity is also on its <b>Audit</b> tab.</p>
+<p><b>Retention Days</b>, on the <b>Settings</b> tab, sets how long records are kept. 0 keeps them forever.</p>
+<p class="perm">Only Owners and Admins can see this page. Other roles can see a Device's Audit tab, without IP addresses.</p>`],
   ['agents','Other Pages','Agents','agents',`
 <p>Agents are AI apps that use your Devices for you. For example, asking Claude to check why a server is slow. The <b>Agents</b> page shows how to connect an AI app, like Claude or ChatGPT. Use <b>MCP</b> for AI apps, or <b>WebMCP</b> for an agent working in your browser.</p>
-<p>An agent signs in as you and reaches what you reach. The <b>Agents</b> tab of a Policy sets what it can do. It must read the Device's <a href="#docs/instructions">Instructions for Agents</a> before connecting.</p>
-<p>MCP is encrypted only in transit; WebMCP is end to end. See <a href="#docs/security">Security Model</a>.</p>
+<p>An agent signs in as you and can access the same Devices you can. The <b>Agents</b> tab of a Policy sets what it can do. It must read the Device's <a href="#docs/instructions">Instructions for Agents</a> before connecting.</p>
+<p class="notes"><b>Note:</b> MCP is encrypted only in transit. WebMCP is encrypted end to end. See <a href="#docs/security">Security Model</a>.</p>
 <p class="perm">Agents can never change sign-in settings or transfer ownership.</p>`],
   ['instructions','Reference','Instructions','',`
 <p>Instructions are rules people and agents must agree to before using a Device. For example, "Ask before restarting anything." Write them for the whole organization, or for a Segment, Policy, Group or Device. Each has a version for <b>People</b> and one for <b>Agents</b>.</p>
-<p>People must accept theirs before a Device opens; the browser remembers it. Agents must read theirs before connecting, and again after an hour or when they change.</p>
+<p>People must accept theirs before a Device opens, once per browser. Agents must read theirs before connecting, and again after an hour or when they change.</p>
 <p class="perm">Power Users and above can write Instructions for Groups and Devices. Only Owners and Admins can write them for the organization, Segments and Policies.</p>`],
   ['security','Reference','Security Model','',`
-<p>The Security Model is how ViewScale keeps your Devices and their traffic private. Devices only connect out. Nothing listens on a Device, and Devices never connect to each other.</p>
+<p>The Security Model is how ViewScale keeps your Devices and their traffic private. Devices only connect out to ViewScale. Nothing listens for connections on a Device, and Devices never connect to each other.</p>
 <div class="tw"><table><thead><tr><th>Traffic</th><th>Encrypted End to End</th></tr></thead><tbody>
   <tr><td>Screen, keys, clipboard, chat, files</td><td>Yes</td></tr>
   <tr><td>The Shell</td><td>Yes</td></tr>
@@ -201,28 +202,28 @@ const DOCS=[
   </tbody>
 </table></div>
 <p class="notes">* Permanent Devices only.</p>
-<p>On Wayland, nothing shows while signed out or locked. Keep unattended Devices from locking.</p>
+<p class="notes"><b>Note:</b> on Wayland, the screen is blank while nobody is signed in or the screen is locked. Keep unattended Devices from locking.</p>
 <h3 id="docs-platforms-linux">Joining on Linux</h3>
-<p>Run the join command without <code>sudo</code>. A temporary session runs as that account. To install it later, run the command as root. Permanent codes ask for root themselves.</p>
-<p>Linux has no Elevate.</p>`],
+<p>Run the join command without <code>sudo</code>. A temporary session runs as that account. To install it later, run the command as root instead. Permanent codes ask for root themselves.</p>
+<p class="notes"><b>Note:</b> Elevate is Windows only.</p>`],
   ['troubleshooting','Reference','Troubleshooting','',`
 <p>Troubleshooting lists what the Connect page says when something is wrong, and how to fix it.</p>
 <div class="tw"><table><thead><tr><th>Status</th><th>What It Means</th><th>What to Do</th></tr></thead><tbody>
   <tr><td>Offline.</td><td>The Device is not connected.</td><td>Turn it on and connect it to the internet.</td></tr>
-  <tr><td>Approval unavailable: no user is signed in.</td><td>Nobody is signed in to approve.</td><td>Sign in at the computer.</td></tr>
+  <tr><td>Approval unavailable: no user is signed in.</td><td>Nobody is signed in at the Device to approve.</td><td>Sign in at the Device.</td></tr>
   <tr><td>Display is asleep.</td><td>The display is off.</td><td>Wake the display.</td></tr>
-  <tr><td>User refused. / User did not respond.</td><td>The person at the computer said no, or did not answer.</td><td>Press <b>Play</b> to ask again.</td></tr>
-  <tr><td>Waiting for approval…</td><td>The Policy asks first.</td><td>Wait up to a minute.</td></tr>
-  <tr><td>Not allowed by Policy: person_connect is off.</td><td>The Policy refuses it.</td><td>Change the Policy.</td></tr>
-  <tr><td>View only</td><td>Control is off or was not allowed.</td><td>Press <b>Control</b>, or change <b>Screen Control</b>.</td></tr>
+  <tr><td>User refused. / User did not respond.</td><td>The person at the Device denied it, or did not answer.</td><td>Press <b>Play</b> to ask again.</td></tr>
+  <tr><td>Waiting for approval…</td><td>The Policy requires approval.</td><td>Wait up to a minute.</td></tr>
+  <tr><td>Not allowed by Policy: person_connect is off.</td><td>The Policy has this capability off.</td><td>Change the Policy.</td></tr>
+  <tr><td>View only</td><td>Control is off, or was not approved.</td><td>Press <b>Control</b>, or change <b>Screen Control</b>.</td></tr>
   <tr><td>Expired or unknown.</td><td>The join code is used up or wrong.</td><td>Make a new code.</td></tr>
-  <tr><td>Install requires root.</td><td>The Linux session is not root.</td><td>End it and rerun the join command as root.</td></tr>
+  <tr><td>Install requires root.</td><td>The Linux session is not running as root.</td><td>End it and rerun the join command as root.</td></tr>
 </tbody></table></div>`],
   ['api','Reference','API','',`
-<p>The API lets your own scripts and tools do anything the console does. For example, listing offline Devices every morning. Make a key on the <b>API Keys</b> tab of your <b>Profile</b>; it is shown once.</p>
+<p>The API lets your own scripts and tools do anything the console does. For example, listing offline Devices every morning. Make a key on the <b>API Keys</b> tab of your <b>Profile</b>. It is shown only once.</p>
 <pre><code>curl -H "Authorization: Bearer &lt;key&gt;" \\
 https://&lt;your host&gt;/api/devices</code></pre>
-<p>A key acts as you, with your role. <b>Revoke</b> stops it; changing your password stops them all.</p>`],
+<p>A key acts as you, with your role. <b>Revoke</b> stops a key. Changing your password stops all of them.</p>`],
   ['about','Reference','About','',`
 <p>Remote access for people and AI agents, under Policies you set.</p>
 <div class="rows">
