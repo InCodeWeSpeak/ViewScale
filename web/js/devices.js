@@ -238,6 +238,12 @@ F.devices=id=>{
         body:`<div class="joinedbox"><span class="ok">${I.check}</span><b>Joined: ${esc(joined.name)}.</b>
           <span class="m">${[inSegment&&inSegment.name,on&&on.name].filter(Boolean).map(esc).join(' · ')}</span></div>`});
     }
+    // Unused past its 15 minutes, a code is spent: the dialog says so, and
+    // New Code makes another.
+    if(code.expires_at&&NOW()>=code.expires_at)
+      return modal({title,save:null,size:'medium',danger:more,body:
+        `${policy}${field('Code',`<div class="code big m">${esc(codeShown(code.code))}</div>`)}<div class="wait">Expired.</div>
+        <div class="row">${btn('New Code','p','newCodeAgain()')}</div>`});
     return modal({title,save:null,size:'medium',danger:more,body:
       `${policy}${field('Code',`<div class="code big">${esc(codeShown(code.code))}</div>`)}${joinPage(code.code)}${waitbox('Waiting for a Device…')}`});
   }
@@ -426,6 +432,7 @@ let CODE_ASKED=false;
 // joined with yet.
 const ADD_POLICY_KEY='vs.devices.add.policy';
 let ADD_POLICY='';
+function newCodeAgain(){NEW_CODE=null;WATCHING=null;render()}
 function addPolicy(id){
   if(id===ADD_POLICY)return;
   ADD_POLICY=id;
@@ -472,6 +479,8 @@ async function watchJoin(code){
       if(m&&WATCHING===code&&(!code.joined||code.joined.id!==m.id)){
         code.joined={id:m.id,name:m.name};
         invalidate('devices','now');render();
+      }else if(!m&&WATCHING===code&&!code.expired&&code.expires_at&&NOW()>=code.expires_at){
+        code.expired=true;render();
       }
     }catch(e){}
     await new Promise(ok=>setTimeout(ok,3000));
