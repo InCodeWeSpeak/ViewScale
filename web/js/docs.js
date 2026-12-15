@@ -23,8 +23,7 @@ const DOCS=[
 </ul>
 <p>The Device's <a href="#docs/policy"><b>Policy</b></a> decides what can be done on it.</p>`],
   ['devices','Devices','Devices','devices',`
-<p>The <b>Devices</b> page lists Devices one <b>Segment</b> at a time. Click a row to open its dialog. <b>Add</b> makes a temporary code for the Segment you are on.</p>
-<p><b>Action Devices</b>, above the list, holds temporary sessions and Devices shared with you. <b>End</b> ends a session; <b>Decline</b> ends an invite. The <b>Personal</b> tab lists your personal Devices.</p>
+<p>The <b>Devices</b> page lists Devices one <b>Segment</b> at a time. Click a row to open its dialog. <b>Add</b> makes a temporary code for the Segment you are on. <b>Action Devices</b> (the yellow table above the list) shows only when there is a temporary session or an invite.</p>
 <h3 id="docs-devices-settings">Settings</h3>
 <div class="tw"><table><thead><tr><th>Setting</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Personal Devices</td><td>Lets members install their own Devices. <b>Max Per Member</b> limits how many; 0 is no limit.</td></tr>
