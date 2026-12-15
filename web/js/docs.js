@@ -137,13 +137,13 @@ const DOCS=[
 <p><b>Disable</b> stops a member from signing in. <b>Delete</b> removes a disabled member, with their personal Devices and temporary sessions.</p>
 <p><b>Access</b>, on the <b>Details</b> tab, limits when a Power User, Operator or Limited member can sign in.</p>
 <p>The <b>Sign-in</b> tab sets a new password and signs them out everywhere. <b>Reset</b> clears their 2FA.</p>
-<p class="perm">Only Owners and Admins can add and change members, including their own Allowed Segments, Allowed Devices and Assignable Policies.</p>
+<p class="perm">Only Owners and Admins can add and change members.</p>
 <h3 id="docs-team-signin">Sign-In Settings</h3>
 <p>Sign-in settings decide how members sign in, on the <b>Settings</b> tab of <b>Team</b>: <b>Password</b>, <b>Single Sign-On</b> or <b>Identity-Aware Proxy</b>. At least one must stay on. Turning one off signs out everyone who used it.</p>
 <p><b>Password</b> can require 2FA, with an authenticator app or an email code. Email codes need SMTP settings. <b>Send Test</b> checks them.</p>
 <p><b>Single Sign-On</b> takes the provider's Issuer, Client ID and Client Secret. Register the <b>Redirect URI</b> shown with the provider.</p>
 <p><b>Identity-Aware Proxy</b> signs members in through a proxy such as Cloudflare Access or Google IAP. Pick the <b>Provider</b>, then add its <b>Audience</b>. Members must be added first.</p>
-<p class="notes"><b>Note:</b> if nobody can sign in, run <code>app-server sql</code> with <code>DELETE FROM users</code> and restart. The Owner is made again from <code>OWNER_EMAIL</code> and <code>OWNER_PASSWORD</code>.</p>
+<p class="notes"><b>Note:</b> if nobody can sign in, delete all users in the <code>users</code> table with SQL, then restart. The Owner is made again from <code>OWNER_EMAIL</code> and <code>OWNER_PASSWORD</code>.</p>
 <p class="perm">Only the Owner can change sign-in settings. Admins can read them.</p>
 <h3 id="docs-team-roles">Roles</h3>
 <p>Roles decide what a member can manage. For example, an Operator can connect and make temporary codes, while an Admin manages the whole team. What a member can access is set by their Allowed Segments and Allowed Devices, not their role.</p>
@@ -154,8 +154,8 @@ const DOCS=[
     <tr><td>Connect to Devices</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
     <tr><td>Rename, remove Devices</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
     <tr><td>Install a session</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
-    <tr><td>Set a Device's Policy</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td></tr>
     <tr><td>Temporary join codes and Groups</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
+    <tr><td>Set a Device's Policy</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td></tr>
     <tr><td>Permanent join codes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td></tr>
     <tr><td>Segments, Policies</td><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td><td class="no">No</td></tr>
     <tr><td>Members, Connections, Settings, Audit</td><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td><td class="no">No</td></tr>
