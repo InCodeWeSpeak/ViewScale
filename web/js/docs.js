@@ -93,7 +93,7 @@ const DOCS=[
 <h3 id="docs-connect-page-inviting">Inviting</h3>
 <p>Inviting brings someone else onto a Device you are using. For example, a coworker who can fix the problem, or a vendor with no account. Press <b>Invite</b> to bring in a member, or copy a <b>Guest</b> link for someone without an account. A guest link expires on first join. Invites last while you stay connected; leave for more than a minute and they disconnect.</p>
 <p>A guest follows the Policy's rules for people and can open only this Device.</p>
-<p class="perm">Anyone connected can invite a member, Limited included. Power Users and above can make guest links.</p>`],
+<p class="perm">Anyone connected can invite a member, Limited included. Power Users and above can make guest links. Owners and Admins can remove any invite.</p>`],
   ['join-codes','Other Pages','Join Codes','',`
 <p>Join codes add computers to ViewScale. For example, a six-digit code read over the phone, or a nine-digit code for every new laptop. Each code sets the Segment and Policy its Devices get.</p>
 <div class="tw"><table><thead><tr><th>Kind</th><th>What It Does</th></tr></thead><tbody>
