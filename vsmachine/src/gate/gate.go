@@ -27,12 +27,11 @@ type Asker interface {
 }
 
 // Caller is who asks: its audience, how the person at the computer reads it
-// (Who, with its address; Name, its name alone), how the log names it, the
-// Jump Device it is for, and when it has gone.
+// (Who, with its address; Name, its name alone), how the log names it, and
+// when it has gone.
 type Caller struct {
 	Audience       wire.Audience
 	Who, Name, Log string
-	JumpDevice     string
 	Gone           <-chan struct{}
 }
 
@@ -238,9 +237,6 @@ func (g *Gate) Check(c Caller, k wire.Kind, waiting func()) error {
 			if k == wire.KindScreenView || k == wire.KindScreenControl {
 				q.Offers = g.Offers(c.Audience, k)
 			}
-			if k == wire.KindJumpServer {
-				q.JumpDevice = c.JumpDevice
-			}
 			return q
 		})
 	if release != nil {
@@ -294,7 +290,6 @@ var what = map[wire.Kind]string{
 	wire.KindScreenView:    "Screen",
 	wire.KindScreenControl: "Control",
 	wire.KindFiles:         "Files",
-	wire.KindJumpServer:    "Jump Device",
 }
 
 // JumpDevice is a level on a Jump Device's own Policy. There is nobody at a

@@ -20,11 +20,7 @@ func (a asker) Ask(q wire.Question, wait time.Duration, gone <-chan struct{}) (w
 
 // caller is the channel, for audience a, as the gate asks about it.
 func (c *Channel) caller(a wire.Audience) gate.Caller {
-	g := gate.Caller{Audience: a, Who: c.named(), Name: c.shown(), Log: c.logWho(a), Gone: c.Ctx.Done()}
-	if c.JumpDevice != nil {
-		g.JumpDevice = c.JumpDevice.Name
-	}
-	return g
+	return gate.Caller{Audience: a, Who: c.named(), Name: c.shown(), Log: c.logWho(a), Gone: c.Ctx.Done()}
 }
 
 // AnyApproved is whether anything stands allowed for the session.

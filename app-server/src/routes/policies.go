@@ -58,7 +58,11 @@ func routesPolicyFields(b common.Body) (common.Patch, error) {
 			continue
 		}
 		v, _ := b[f].(string)
-		if !slices.Contains(common.PolicyLevels, v) {
+		if f == "jump_server" {
+			if v != "off" && v != "allow" {
+				return p, common.MustBe(f, common.OneOf("off", "allow"))
+			}
+		} else if !slices.Contains(common.PolicyLevels, v) {
 			return p, common.MustBe(f, common.OneOf("off", "prompt", "allow"))
 		}
 		p.Put(f, v)

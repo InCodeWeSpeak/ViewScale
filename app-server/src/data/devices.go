@@ -277,7 +277,7 @@ func DeviceInviteEnd(ctx context.Context, db *sql.DB, inviteID string) error {
 // can be added through it.
 func DeviceIsJumpServer(ctx context.Context, db *sql.DB, id string) (bool, error) {
 	var n int
-	err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM devices JOIN policies ON policies.id = devices.policy_id WHERE devices.id=? AND policies.jump_server <> 'off'", id).Scan(&n)
+	err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM devices JOIN policies ON policies.id = devices.policy_id WHERE devices.id=? AND policies.jump_server = 'allow'", id).Scan(&n)
 	return n > 0, err
 }
 

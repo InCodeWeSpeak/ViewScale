@@ -24,14 +24,14 @@ func TestJumpDevice(t *testing.T) {
 			policy = row["policy_id"].(string)
 		}
 	}
-	w.want(400, "jump_server must be one of off, prompt or allow.", o, "PATCH", w.path("/policies/"+policy), map[string]any{"jump_server": "maybe"})
+	w.want(400, "jump_server must be one of off or allow.", o, "PATCH", w.path("/policies/"+policy), map[string]any{"jump_server": "maybe"})
 	// A Device carries nothing while its Policy's Jump Server is Off.
 	w.want(403, "Not allowed by Policy: jump_server is off.", o, "POST", w.path("/devices"), add("switch", "10.0.0.5"))
 	// A Device that cannot carry one is not offered as a Jump Server.
 	if n := len(w.want(200, "", o, "GET", w.path("/devices?jump_server=true"), nil)["devices"].([]any)); n != 0 {
 		t.Errorf("%d Jump Servers while Jump Server is Off", n)
 	}
-	w.want(204, "", o, "PATCH", w.path("/policies/"+policy), map[string]any{"jump_server": "prompt"})
+	w.want(204, "", o, "PATCH", w.path("/policies/"+policy), map[string]any{"jump_server": "allow"})
 	if rows := w.want(200, "", o, "GET", w.path("/devices?jump_server=true"), nil)["devices"].([]any); len(rows) != 1 || rows[0].(map[string]any)["id"] != jumpServer {
 		t.Errorf("Jump Servers: %v", rows)
 	}
@@ -172,8 +172,8 @@ func TestJumpDevicePushed(t *testing.T) {
 	d.next("policy.set")
 	var policy string
 	w.db.QueryRow("SELECT policy_id FROM devices WHERE id=?", jumpServer).Scan(&policy)
-	w.want(204, "", o, "PATCH", w.path("/policies/"+policy), map[string]any{"jump_server": "prompt"})
-	if offered := d.next("policy.set"); offered.Params["policy"].(map[string]any)["jump_server"] != "prompt" {
+	w.want(204, "", o, "PATCH", w.path("/policies/"+policy), map[string]any{"jump_server": "allow"})
+	if offered := d.next("policy.set"); offered.Params["policy"].(map[string]any)["jump_server"] != "allow" {
 		t.Fatalf("offered %v", offered.Params)
 	}
 	other := w.want(201, "", o, "POST", w.path("/policies"), map[string]any{"name": "jump-devices"})["id"].(string)

@@ -36,8 +36,9 @@ func TestLevel(t *testing.T) {
 		{wire.AudienceAgent, wire.KindFiles, wire.LevelOff},
 		{wire.AudiencePerson, wire.KindCommands, wire.LevelOff},
 		{wire.AudienceAgent, wire.KindElevate, wire.LevelOff},
-		{wire.AudiencePerson, wire.KindJumpServer, wire.LevelPrompt},
-		{wire.AudienceAgent, wire.KindJumpServer, wire.LevelPrompt},
+		// Jump Server is Off or Allow: a Prompt reads as Off.
+		{wire.AudiencePerson, wire.KindJumpServer, wire.LevelOff},
+		{wire.AudienceAgent, wire.KindJumpServer, wire.LevelOff},
 	}
 	for _, c := range cases {
 		if got := f.Level(c.who, c.kind); got != c.want {

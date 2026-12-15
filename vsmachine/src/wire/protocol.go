@@ -877,7 +877,11 @@ func (p *PolicyForDevice) Level(a Audience, k Kind) Level {
 	case KindElevate:
 		l = pair[Level]{p.PersonElevate, p.AgentElevate}.of(a)
 	case KindJumpServer:
-		l = p.JumpServer
+		// On or off: nobody is asked to carry a connection.
+		if p.JumpServer == LevelAllow {
+			return LevelAllow
+		}
+		return LevelOff
 	}
 	switch l {
 	case LevelPrompt, LevelAllow:
@@ -921,9 +925,6 @@ type Question struct {
 	Name string `json:"name,omitempty"`
 	// The command, exactly as it would run; empty for anything else.
 	Command string `json:"command,omitempty"`
-	// The Jump Device to be reached through this computer, by name; empty
-	// for anything else.
-	JumpDevice string `json:"jump_device,omitempty"`
 	// The answers offered, in the order they are drawn: Deny first, always.
 	Offers []Choice `json:"offers"`
 }

@@ -46,16 +46,14 @@ func TestLowestWayland(t *testing.T) {
 	}
 }
 
-// Nothing is ever run as root or as the login screen's own account.
+// A session with no uid, or one logind does not know as a person's ("user"
+// class, never the greeter's), is nobody on the seat. Root's own desktop is a
+// person's: what it is depends on logind, so only the refusals are tested here.
 func TestSeatPersonRefusals(t *testing.T) {
-	for _, s := range []struct{ uid, name string }{
-		{"", "kevin"}, {"0", "root"}, {"1000", ""}, {"120", "gdm"}, {"115", "Debian-gdm"},
-	} {
-		if host.SeatPerson(s.uid, s.name) {
-			t.Errorf("%s (%s) was taken for a person", s.name, s.uid)
-		}
+	if host.SeatPerson("c1", "") {
+		t.Error("a session with no uid was taken for a person")
 	}
-	if !host.SeatPerson("1000", "kevin") {
-		t.Error("a signed-in person was refused")
+	if host.SeatPerson("no-such-session", "1000") {
+		t.Error("a session logind does not know was taken for a person")
 	}
 }

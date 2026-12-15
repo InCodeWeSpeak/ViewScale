@@ -1041,7 +1041,7 @@ var toolOrder = []*tool{
 		s("id", "One Device."), b("installed", "installed."), s("segment_id", "segment_id."), s("policy_id", "policy_id."),
 		s("group_id", "group_id."), s("os", "os.")), "devices", func(row Args) { delete(row, "person_notes") }),
 	createOf("devices_create", "/devices", "POST /api/devices: a Jump Device, nothing installed on it, with one connection named for its protocol, reached through jump_server_id. Power User and up.", "settings:manage",
-		s("name", "name."), s("jump_server_id", "jump_server_id: an installed Device whose Policy's jump_server is not off."),
+		s("name", "name."), s("jump_server_id", "jump_server_id: an installed Device whose Policy's jump_server is allow."),
 		s("address", "address."), s("protocol", "ssh, http, https or rdp."), n("port", "port. Default 22, 80, 443 or 3389 by protocol."), s("path", "path an http or https page opens at, starting with /."),
 		s("segment_id", "segment_id; default the Segment of jump_server_id."), s("policy_id", "policy_id; default the Policy of jump_server_id.")),
 	{
@@ -1066,7 +1066,7 @@ var toolOrder = []*tool{
 	{
 		name: "devices_connections_create",
 		desc: "POST /api/devices/:id/connections: an http, https, ssh or rdp connection on the Device, reached through jump_server_id. Power User and up.",
-		args: []arg{deviceArg, s("name", "name; default the protocol's."), must("jump_server_id", "jump_server_id: an installed Device whose Policy's jump_server is not off."),
+		args: []arg{deviceArg, s("name", "name; default the protocol's."), must("jump_server_id", "jump_server_id: an installed Device whose Policy's jump_server is allow."),
 			must("address", "address."), must("protocol", "ssh, http, https or rdp."), n("port", "port. Default 22, 80, 443 or 3389 by protocol."),
 			s("path", "path an http or https page opens at, starting with /.")},
 		scope: "settings:manage",

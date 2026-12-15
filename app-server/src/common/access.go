@@ -466,7 +466,7 @@ const DeviceFrom = `(SELECT devices.*, daemon.id AS daemon_id, daemon.hostname, 
 	COALESCE((SELECT MIN(COALESCE(device_connections.policy_hash = policies.hash, 0)) FROM device_connections
 		WHERE device_connections.device_id = devices.id), 0) AS compliant,
 	COALESCE(daemon.installed = 0, 0) AS session,
-	COALESCE(daemon.installed = 1 AND COALESCE(policies.jump_server, 'off') <> 'off', 0) AS jump_server,
+	COALESCE(daemon.installed = 1 AND COALESCE(policies.jump_server, 'off') = 'allow', 0) AS jump_server,
 	(SELECT json_group_array(json_object('id', ordered.id, 'name', ordered.name, 'protocol', ordered.protocol,
 		'address', ordered.address, 'port', ordered.port, 'path', ordered.path, 'jump_server_id', ordered.jump_server_id,
 		'online_since', ordered.online_since, 'offline_since', ordered.offline_since, 'last_accessed_at', ordered.last_accessed_at))

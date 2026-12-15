@@ -99,6 +99,12 @@ const ELEVATE_LEVELS=[
   ['prompt','Prompt','Windows asks at the computer.'],
   ['allow','Allow',''],
 ];
+// Jump Server is on or off: it is the Device's, and a Jump Server is
+// usually a box nobody sits at to answer.
+const JUMP_LEVELS=[
+  ['off','Off',''],
+  ['allow','Allow',''],
+];
 
 // A hint only where the option name does not already say it. An option ranked
 // above most is shown and cannot be picked.
@@ -131,7 +137,7 @@ const policyDetails=p=>{
   return panel(
     pickRow('Name',`<input id="polName" value="${esc(drafted('polName',p.name))}">`),
     pickRow('Description',`<input id="polDesc" value="${esc(drafted('polDesc',p.desc))}">`),
-    ...POLICY_LEVELS.device.map(([key,field,words])=>levelPick(p.id,on[key],field,words,LEVELS)));
+    ...POLICY_LEVELS.device.map(([key,field,words])=>levelPick(p.id,on[key],field,words,JUMP_LEVELS)));
 };
 
 // One audience's settings, each one three-way control. Screen Control offers

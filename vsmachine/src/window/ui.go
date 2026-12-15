@@ -66,11 +66,6 @@ func wants(q wire.Question) string {
 		return " wants to control the screen."
 	case wire.KindFiles:
 		return " wants to use the files on this computer."
-	case wire.KindJumpServer:
-		if q.JumpDevice != "" {
-			return " wants to connect to " + q.JumpDevice + " through this computer."
-		}
-		return " wants to connect through this computer."
 	}
 	return " wants to use this computer."
 }

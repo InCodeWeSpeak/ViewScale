@@ -306,8 +306,8 @@ func (d *Daemon) admit(c *Channel) (func(), error) {
 			audit.System("Connection refused: " + c.logWho(c.OpenedAs) + " (not allowed)")
 			return nil, wire.RefusedBy(wire.Forbidden(c.OpenedAs, wire.KindConnect, c.JumpDevice.Policy.Level(c.OpenedAs, wire.KindConnect)))
 		}
-		// This Device's own Jump Server: whether it carries the connection at all,
-		// asked of the person at it on Prompt.
+		// This Device's own Jump Server: whether it carries the connection at
+		// all. It is Off or Allow, so nobody here is asked.
 		if why := d.Approval(c, c.OpenedAs, wire.KindJumpServer, func() {
 			d.send(wire.Notify("channel.waiting", wire.ChannelWaitingParams{ChannelID: c.ChannelID}))
 		}); why != nil {
