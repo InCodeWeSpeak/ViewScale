@@ -95,10 +95,10 @@ const DOCS=[
 <p>A guest follows the Policy's rules for people and can open only this Device.</p>
 <p class="perm">Anyone connected can invite a member, Limited included. Power Users and above can make guest links. Power Users and above can remove any invite, which disconnects whoever is on by it.</p>`],
   ['join-codes','Other Pages','Join Codes','',`
-<p>Join codes add computers to ViewScale. For example, a six-digit code read over the phone, or a nine-digit code for every new laptop. Each code sets the Segment and Policy its Devices get.</p>
+<p>Join codes add computers to ViewScale. Each code sets the Segment and Policy its Devices get.</p>
 <div class="tw"><table><thead><tr><th>Kind</th><th>What It Does</th></tr></thead><tbody>
-  <tr><td>Temporary</td><td>Six digits. One temporary session, used within 15 minutes.</td></tr>
-  <tr><td>Permanent</td><td>Nine digits. Installs any number of Devices. Never expires; <b>Revoke</b> stops it.</td></tr>
+  <tr><td>Temporary</td><td>Six digits. One temporary session, expires on its first use, must be used within 15 minutes.</td></tr>
+  <tr><td>Permanent</td><td>Nine digits. Unlimited installs and never expires automatically; <b>Revoke</b> manually expires it.</td></tr>
 </tbody></table></div>
 <p class="perm">Every role (except Limited) can make temporary codes. Power Users and above can make permanent codes. A code's Policy must be in your <b>Allowed Policies</b>.</p>`],
   ['groups','Other Pages','Groups','groups',`
