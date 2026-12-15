@@ -74,8 +74,8 @@ const DOCS=[
 <p>The Connect page is where you use a Device: its screen, shell, files and chat. Press <b>Connect</b> on a Device to open it. The <a href="#docs/policy"><b>Policy</b></a> decides what you can use. Everything here is encrypted end to end. This page can be shown in another site's frame, such as a help desk ticket.</p>
 <h3 id="docs-connect-page-screen">Screen</h3>
 <p>The Screen shows the Device's desktop live, so you can watch or take control. The screen starts on open, with control where the Policy allows. <b>Control</b>, <b>Sound</b> and <b>Pause</b> are in the top bar. Turn <b>Control</b> off to only watch. If the Policy asks first, press <b>Control</b> to ask.</p>
-<p>No picture? The screen says why. See <a href="#docs/troubleshooting">Troubleshooting</a>.</p>
-<p>A hidden tab pauses the screen, and disconnects after 10 minutes unless <b>Sound</b> is on.</p>
+<p>No picture? See <a href="#docs/troubleshooting">Troubleshooting</a>.</p>
+<p class="notes"><b>Note:</b> switching to a different tab pauses the screen to save resources, and disconnects after 10 minutes. Turning on <b>Sound</b> keeps the session alive.</p>
 <h3 id="docs-connect-page-shell">Shell</h3>
 <p>The Shell runs commands on the Device without its desktop. For example, restarting a service or checking disk space. Press <b>Shell</b> to swap the screen for a command line: PowerShell on Windows, bash on Linux. One shell is shared by everyone connected, agents included. It stays signed in until someone types <code>exit</code>. On a Jump Device, <b>Clear session</b> signs it out for everyone.</p>
 <h3 id="docs-connect-page-rail">Panels</h3>
