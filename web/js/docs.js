@@ -26,27 +26,26 @@ const DOCS=[
 <p>The <b>Devices</b> page lists Devices one <b>Segment</b> at a time. Click a row to open its dialog. <b>Add</b> makes a temporary code for the Segment you are on. <b>Action Devices</b> (the yellow table above the list) shows only when there is a temporary session or an invite.</p>
 <h3 id="docs-devices-settings">Settings</h3>
 <div class="tw"><table><thead><tr><th>Setting</th><th>What It Does</th></tr></thead><tbody>
-  <tr><td>Personal Devices</td><td>Lets members install their own Devices. <b>Max Per Member</b> limits how many; 0 is no limit.</td></tr>
+  <tr><td>Personal Devices</td><td>Lets members install their own Devices without them showing in the general Device list. <b>Max Per Member</b> limits how many; 0 is no limit.</td></tr>
   <tr><td>Delete After Days Offline</td><td>Deletes installed Devices offline longer than this. 0 never deletes. Sessions and Jump Devices are kept.</td></tr>
 </tbody></table></div>
-<p class="perm">Owners and Admins only.</p>
 <h3 id="docs-devices-policy">Policy</h3>
 <p>What can be done on the Device, with separate rules for people and agents. Red means the Device has not picked up the latest change: it is offline, or <b>Policy Updates</b> is off at the computer.</p>
-<p class="perm">Power Users and above, from one of their <b>Allowed Policies</b> to another.</p>
+<p class="perm">Power Users and above can change a Device's Policy, if both its current and new Policy are in their <b>Allowed Policies</b>.</p>
 <h3 id="docs-devices-segment">Segment</h3>
-<p>Who can reach the Device. Members reach Devices in their <b>Allowed Segments</b> and their <b>Allowed Devices</b>. An agent reaches what its person reaches.</p>
-<p class="perm">Every role but Limited, into their own Allowed Segments.</p>
+<p>Segments separate Devices into groups that members are given access to. For example, an IT team might have a Level 1 Segment for most staff and a Level 2 Segment for more trusted staff.</p>
+<p class="perm">Every role but Limited can move a Device to another Segment in their <b>Allowed Segments</b>.</p>
 <h3 id="docs-devices-personal">Personal</h3>
 <p>Yours alone, in no Segment: only you and people you invite reach it. Set at Install, and it stays personal. Deleted when its owner leaves the team.</p>
 <h3 id="docs-devices-group">Group</h3>
 <p>A label for finding Devices. It changes no access.</p>
-<p class="perm">Every role but Limited.</p>
+<p class="perm">Every role but Limited can change a Device's Group.</p>
 <h3 id="docs-devices-instructions">Instructions</h3>
 <p>Rules people and agents must agree to before using the Device. See <a href="#docs/instructions">Instructions</a>.</p>
-<p class="perm">Power Users and above.</p>
+<p class="perm">Power Users and above can write a Device's Instructions.</p>
 <h3 id="docs-devices-notes">Notes</h3>
 <p><b>Notes for People</b> are never shown to agents. <b>Notes for Agents</b> are given to agents when they connect, and agents add to them.</p>
-<p class="perm">Notes for People: every role but Limited. Notes for Agents: Power Users and above.</p>
+<p class="perm">Every role but Limited can edit Notes for People. Power Users and above can edit Notes for Agents.</p>
 <h3 id="docs-devices-info">Device Info</h3>
 <p>The <b>Details</b> tab shows the Device's Name, Policy, Segment and Group, then a section for each connection.</p>
 <div class="tw"><table><thead><tr><th>Field</th><th>What It Shows</th></tr></thead><tbody>
@@ -64,7 +63,7 @@ const DOCS=[
 <p>Agents sign in to SSH and RDP with <code>sign_in_create</code>. Their password passes through the app server, used once and never stored.</p>
 <p>A Device is a Jump Server only while its Policy's <b>Jump Server</b> is <b>Allow</b>.</p>
 <p>On the Connect page, each connection is a button at the foot of the rail. <b>+</b> adds one. Double-click one, or press and hold on a phone, to rename, change or delete it.</p>
-<p class="perm">Power Users and above.</p>
+<p class="perm">Power Users and above can add Jump Devices and add, change or delete connections.</p>
 <h3 id="docs-devices-ending">Ending a Device</h3>
 <div class="tw"><table><thead><tr><th>Button</th><th>What Happens</th></tr></thead><tbody>
   <tr><td>End</td><td>Ends a temporary session and deletes it.</td></tr>
@@ -89,11 +88,11 @@ const DOCS=[
   <tr><td>Install</td><td>Keep a temporary session installed, in a Segment and Policy you choose, or as <b>Personal</b>.</td></tr>
 </tbody></table></div>
 <p>The top bar shows who else is connected, <b>Details</b> with live metrics, <b>Invite</b> and <b>Clear session</b>. On a phone these are under <b>More</b>.</p>
-<p class="perm">Install: every role but Limited. Changing the Policy needs both the session's and the new one in your Allowed Policies.</p>
+<p class="perm">Every role but Limited can install a session. Changing its Policy needs both the session's and the new Policy in your <b>Allowed Policies</b>.</p>
 <h3 id="docs-connect-page-inviting">Inviting</h3>
 <p>Press <b>Invite</b> to bring in a member, or copy a <b>Guest</b> link for someone without an account. A guest link works in one browser only. Invites last while you stay connected; leave for more than a minute and they end.</p>
 <p>A guest follows the Policy's rules for people and can open only this Device.</p>
-<p class="perm">Members: anyone connected, Limited included. Guest links: Power Users and above. Owners and Admins can remove any invite.</p>`],
+<p class="perm">Anyone connected can invite a member, Limited included. Power Users and above can make guest links. Owners and Admins can remove any invite.</p>`],
   ['join-codes','Other Pages','Join Codes','',`
 <p>A computer enters a join code to join. Each code sets the Segment and Policy its Devices get.</p>
 <h3 id="docs-join-codes-kinds">Kinds of Code</h3>
@@ -101,14 +100,14 @@ const DOCS=[
   <tr><td>Temporary</td><td>Six digits. One temporary session, used within 15 minutes.</td></tr>
   <tr><td>Permanent</td><td>Nine digits. Installs any number of Devices. Never expires; <b>Revoke</b> stops it.</td></tr>
 </tbody></table></div>
-<p class="perm">Temporary: every role but Limited. Permanent: Power Users and above. A code's Policy must be one of your <b>Allowed Policies</b>.</p>`],
+<p class="perm">Every role but Limited can make temporary codes. Power Users and above can make permanent codes. A code's Policy must be in your <b>Allowed Policies</b>.</p>`],
   ['groups','Other Pages','Groups','groups',`
 <p>A label for finding Devices. It changes no access. Set a Device's Group on its <b>Details</b> tab.</p>
-<p class="perm">Every role but Limited. Group Instructions: Power Users and above.</p>`],
+<p class="perm">Every role but Limited can make, change and delete Groups. Power Users and above can write a Group's Instructions.</p>`],
   ['segments','Other Pages','Segments','segments',`
 <p>A Segment decides who reaches a Device. Every Device is in one. Members reach the Devices in their <b>Allowed Segments</b>.</p>
 <p>Moving a Device keeps its Policy. A Segment with Devices in it cannot be deleted.</p>
-<p class="perm">Owners and Admins.</p>`],
+<p class="perm">Only Owners and Admins can make, change or delete Segments.</p>`],
   ['policy','Other Pages','Policy','policy',`
 <p>A Policy decides what can be done on a Device, with separate rules for people and agents. Changes reach Devices at once.</p>
 <h3 id="docs-policy-settings">Settings</h3>
@@ -125,7 +124,7 @@ const DOCS=[
 <p class="notes">* Elevate's <b>Prompt</b> is a Windows UAC prompt. <b>Allow</b> also takes an administrator's name and password.</p>
 <h3 id="docs-policy-prompt">Prompt</h3>
 <p>The person at the computer has one minute to answer. An Allow lasts until everyone has left. People and agents are asked separately. <b>Stop allowing</b> on the Device's window takes every Allow back.</p>
-<p class="perm">Owners and Admins.</p>`],
+<p class="perm">Only Owners and Admins can make and change Policies.</p>`],
   ['team','Other Pages','Team','members',`
 <p>The <b>Team</b> page lists members and their roles. <b>Add</b> creates one; nothing is emailed, so share the password yourself.</p>
 <div class="tw"><table><thead><tr><th>Tab</th><th>What It Does</th></tr></thead><tbody>
@@ -138,14 +137,14 @@ const DOCS=[
 <p><b>Disable</b> blocks a member. <b>Delete</b> removes a disabled member with their personal Devices and sessions.</p>
 <p><b>Access</b> on <b>Details</b> limits when a Power User, Operator or Limited member can sign in.</p>
 <p>The <b>Sign-in</b> tab sets a new password, which signs them out everywhere, and <b>Reset</b> clears their 2FA.</p>
-<p class="perm">Owners and Admins, their own lists included.</p>
+<p class="perm">Only Owners and Admins can add and change members, their own Allowed lists included.</p>
 <h3 id="docs-team-signin">Sign-In Settings</h3>
 <p>The <b>Settings</b> tab of <b>Team</b> turns on <b>Password</b>, <b>Single Sign-On</b> and <b>Identity-Aware Proxy</b>. At least one stays on. Turning one off signs out everyone who used it.</p>
 <p><b>Password</b> can require 2FA: an authenticator app or an email code. Email codes need SMTP settings; <b>Send Test</b> checks them.</p>
 <p><b>Single Sign-On</b> takes the provider's Issuer, Client ID and Client Secret. Register the <b>Redirect URI</b> shown with the provider.</p>
 <p><b>Identity-Aware Proxy</b> trusts a proxy such as Cloudflare Access or Google IAP. Pick the <b>Provider</b>, then add its <b>Audience</b>. Members must already exist.</p>
 <p>Locked out? Run <code>app-server sql</code> with <code>DELETE FROM users</code> and restart. The owner is made again from <code>OWNER_EMAIL</code> and <code>OWNER_PASSWORD</code>.</p>
-<p class="perm">The Owner changes these; Admins can read them.</p>
+<p class="perm">Only the Owner can change sign-in settings. Admins can read them.</p>
 <h3 id="docs-team-roles">Roles</h3>
 <div class="tw"><table class="grid">
   <thead><tr><th></th><th>Owner</th><th>Admin</th><th>Power User</th><th>Operator</th><th>Limited</th></tr></thead>
@@ -166,10 +165,10 @@ const DOCS=[
   ['connections','Other Pages','Connections','sessions',`
 <p>The <b>Connections</b> tab of <b>Team</b> lists everyone signed in: people, agents and API keys. <b>Revoke</b> signs one out at once.</p>
 <p>Your own connections are on your <b>Profile</b>, with <b>Sign Out Everywhere</b>.</p>
-<p class="perm">Owners and Admins. Admins cannot revoke the Owner.</p>`],
+<p class="perm">Only Owners and Admins can see this tab. Admins cannot revoke the Owner.</p>`],
   ['audit','Other Pages','Audit','audit',`
 <p>Every request: who, when and on which Device. <b>Export</b> downloads it. A Device's own is on its <b>Audit</b> tab. <b>Retention Days</b> on <b>Settings</b> sets how long it is kept; 0 keeps everything.</p>
-<p class="perm">Owners and Admins. Other roles see a Device's Audit tab, without IP addresses.</p>`],
+<p class="perm">Only Owners and Admins can see this page. Other roles see a Device's Audit tab, without IP addresses.</p>`],
   ['agents','Other Pages','Agents','agents',`
 <p>The <b>Agents</b> page shows how to connect an AI app, like Claude or ChatGPT. Use <b>MCP</b> for AI apps, or <b>WebMCP</b> for an agent working in your browser.</p>
 <p>An agent signs in as you and reaches what you reach. The <b>Agents</b> tab of a Policy sets what it can do. It must read the Device's <a href="#docs/instructions">Instructions for Agents</a> before connecting.</p>
@@ -178,7 +177,7 @@ const DOCS=[
   ['instructions','Reference','Instructions','',`
 <p>Write instructions for the whole organization, or for a Segment, Policy, Group or Device. Each has a version for <b>People</b> and one for <b>Agents</b>.</p>
 <p>People must accept theirs before a Device opens; the browser remembers it. Agents must read theirs before connecting, and again after an hour or when they change.</p>
-<p class="perm">Groups and Devices: Power Users and above. Organization, Segments and Policies: Owners and Admins.</p>`],
+<p class="perm">Power Users and above can write Instructions for Groups and Devices. Only Owners and Admins can write them for the organization, Segments and Policies.</p>`],
   ['security','Reference','Security Model','',`
 <p>Devices only connect out. Nothing listens on a Device, and Devices never connect to each other.</p>
 <div class="tw"><table><thead><tr><th>Traffic</th><th>Encrypted End to End</th></tr></thead><tbody>
