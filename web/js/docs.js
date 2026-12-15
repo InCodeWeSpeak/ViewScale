@@ -25,7 +25,6 @@ const DOCS=[
   ['devices','Devices','Devices','devices',`
 <p>Devices are the computers and equipment you connect to, like a staff laptop, an office server or a network switch. The <b>Devices</b> page lists them one <b>Segment</b> at a time. Click a row to open its dialog. <b>Add</b> makes a temporary code for the Segment you are on. <b>Action Devices</b> (the yellow table above the list) shows only when there is a temporary session or an invite.</p>
 <h3 id="docs-devices-settings">Settings</h3>
-<p>Settings apply to every Device. For example, you can let staff install their own laptops, or clean up Devices nobody has turned on in months.</p>
 <div class="tw"><table><thead><tr><th>Setting</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Personal Devices</td><td>Lets members install their own Devices without them showing in the general Device list. <b>Max Per Member</b> limits how many; 0 is no limit.</td></tr>
   <tr><td>Delete After Days Offline</td><td>Deletes installed Devices offline longer than this. 0 never deletes. Sessions and Jump Devices are kept.</td></tr>
@@ -142,7 +141,7 @@ const DOCS=[
 <p>The <b>Sign-in</b> tab sets a new password, which signs them out everywhere, and <b>Reset</b> clears their 2FA.</p>
 <p class="perm">Only Owners and Admins can add and change members, their own Allowed lists included.</p>
 <h3 id="docs-team-signin">Sign-In Settings</h3>
-<p>Sign-in settings decide how members sign in. For example, a password with 2FA, or your company's Google or Microsoft account. The <b>Settings</b> tab of <b>Team</b> turns on <b>Password</b>, <b>Single Sign-On</b> and <b>Identity-Aware Proxy</b>. At least one stays on. Turning one off signs out everyone who used it.</p>
+<p>The <b>Settings</b> tab of <b>Team</b> turns on <b>Password</b>, <b>Single Sign-On</b> and <b>Identity-Aware Proxy</b>. At least one stays on. Turning one off signs out everyone who used it.</p>
 <p><b>Password</b> can require 2FA: an authenticator app or an email code. Email codes need SMTP settings; <b>Send Test</b> checks them.</p>
 <p><b>Single Sign-On</b> takes the provider's Issuer, Client ID and Client Secret. Register the <b>Redirect URI</b> shown with the provider.</p>
 <p><b>Identity-Aware Proxy</b> trusts a proxy such as Cloudflare Access or Google IAP. Pick the <b>Provider</b>, then add its <b>Audience</b>. Members must already exist.</p>
