@@ -5,7 +5,7 @@ function segmentChanged(view,segmentId){
   narrowed(view).segment=segmentId;
   PAGE=1;
   served(view);
-  // The yellow table's sessions are the Segment's too.
+  // The Action Devices' sessions are the Segment's too.
   invalidate('now');
   syncRoute();
   render();
@@ -42,7 +42,7 @@ const deviceRow=n=>`<tr class="link" onclick="${open(n.id)}">
       :`<span class="b bad" title="Out of compliance: this Device is not running the Policy it was assigned.">${I.warn}${esc(n.policyName)}</span>`}</td>
     <td>${n.groupName?b(esc(n.groupName)):'<span class="m">-</span>'}</td>
     <td class="end pin"><a class="btn p" href="${connectUrl(n.id)}" onclick="event.stopPropagation()">Connect</a></td></tr>`;
-// The yellow table: what this person reaches for now rather than for good -- a
+// Action Devices, the yellow table: what this person reaches for now rather than for good -- a
 // Device shared with them while its host is on, whatever Segment it is in, or
 // a temporary session in the Segment shown -- over the list, and gone when
 // there is none. The list under it leaves those out.
@@ -71,7 +71,7 @@ async function declineInvite(id){
   await refresh();
 }
 const nowTable=()=>!NOW_DEVICES.length?''
-  :table(['Name','Kind',''],NOW_DEVICES.map(nowRow).join(''),'now');
+  :table(['Action Devices','Kind',''],NOW_DEVICES.map(nowRow).join(''),'now');
 
 S.devices=()=>{
   const inSegment=devicesSegment();
@@ -456,7 +456,7 @@ async function newCode(){
 
 // The last code made here is asked about every three seconds, for an hour,
 // while a page listing Devices is open: when a Device has joined with it, the
-// dialog says so if it is still open, and the lists and the yellow table are
+// dialog says so if it is still open, and the lists and Action Devices are
 // read again. Closing the dialog does not stop it, since the computer often
 // joins after; another code or another page does.
 const JOIN_PAGES=['devices'];

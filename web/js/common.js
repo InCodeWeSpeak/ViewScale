@@ -289,7 +289,7 @@ const asDevice=n=>{
   compliant:!!n.compliant,
   // Who shared it, on a Device reached only through an invite; and whether
   // it is a temporary session, in the Segment its code named, where Install
-  // starts. Sessions and shares are listed in the yellow table, and in no
+  // starts. Sessions and shares are listed in Action Devices, and in no
   // other.
   sharedBy:n.shared_by||'',session:n.session===true,jumpServerOn:n.jump_server===true,
   notes:n.person_notes||''};

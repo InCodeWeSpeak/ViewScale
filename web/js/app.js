@@ -171,8 +171,8 @@ const LOADERS={
     // browser, which opens on it next time.
     DEVICES_SEGMENT=devicesSegment();
     if(DEVICES_SEGMENT)store.set(SEGMENT_KEY,DEVICES_SEGMENT);
-    // What is shared with the caller, and the sessions, are in the yellow
-    // table, not here.
+    // What is shared with the caller, and the sessions, are in Action
+    // Devices, not here.
     return api(`/devices?`+qs({...narrowing('devices'),
       segment_id:DEVICES_SEGMENT,session:false,shared_by:null,resolve:true}))},
     apply:r=>{devices=r.devices.map(asDevice);TOTALS.devices=r.total;
@@ -187,7 +187,7 @@ const LOADERS={
   codes:{read:()=>readAll('/join-codes','codes',{kind:'permanent',resolve:true}),
     fallback:{codes:[]},
     apply:r=>{CODES=r.codes||[]}},
-  // The yellow table's own read: what the caller reaches for now rather than
+  // Action Devices' own read: what the caller reaches for now rather than
   // for good. The Devices shared with them while their host is on, whatever
   // Segment the page is on, or the temporary sessions in the Segment it is on
   // -- neither of which the list under it holds. One read, the two as any=
@@ -734,7 +734,7 @@ const open=id=>`goTo(VIEW+'/'+${literal(String(id))})`;
 // with its pager -- or, with no rows, the empty line. A list whose table
 // stays when it has no rows says what its one row reads as empty.
 // above is what stands over the table, whatever it holds: the Devices pages'
-// yellow table.
+// Action Devices.
 function listPage({view,total,tools='',add,cols,rows,empty,above=''}){
   return page(search(view)+(SEGS[view]?seg(view):'')+tools
       +(add?`<span class="right">${btn('Add','p',go(add.to),'',add.label)}</span>`:''),
