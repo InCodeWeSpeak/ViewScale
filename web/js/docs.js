@@ -29,18 +29,18 @@ const DOCS=[
   <tr><td>Personal Devices</td><td>Lets members install their own Devices without them showing in the general Device list. <b>Max Per Member</b> limits how many; 0 is no limit.</td></tr>
   <tr><td>Delete After Days Offline</td><td>Deletes installed Devices offline longer than this. 0 never deletes. Sessions and Jump Devices are kept.</td></tr>
 </tbody></table></div>
-<h3 id="docs-devices-policy">Policy</h3>
-<p>Policies decide what can be done on the Device, with separate rules for people and agents, such as screen view or shell access. Red means the Device has not picked up the latest change: it is offline, or <b>Policy Updates</b> is off at the computer.</p>
-<p class="perm">Power Users and above can change a Device's Policy, if both its current and new Policy are in their <b>Allowed Policies</b>.</p>
 <h3 id="docs-devices-segment">Segment</h3>
 <p>Segments separate Devices into groups that members are given access to. For example, an IT team might have a Level 1 Segment for most staff and a Level 2 Segment for more trusted staff.</p>
 <p class="perm">Every role (except Limited) can move a Device to another Segment based on their <b>Allowed Segments</b>.</p>
-<h3 id="docs-devices-personal">Personal</h3>
-<p>Personal Devices are Devices that only you and people you invite can access.</p>
-<p class="notes"><b>Note:</b> Personal Devices are deleted when their owner leaves the team.</p>
+<h3 id="docs-devices-policy">Policy</h3>
+<p>Policies decide what can be done on the Device, with separate rules for people and agents, such as screen view or shell access. Red means the Device has not picked up the latest change: it is offline, or <b>Policy Updates</b> is off at the computer.</p>
+<p class="perm">Power Users and above can change a Device's Policy, if both its current and new Policy are in their <b>Allowed Policies</b>.</p>
 <h3 id="docs-devices-group">Group</h3>
 <p>A label for finding Devices. It changes no access.</p>
 <p class="perm">Every role (except Limited) can change a Device's Group.</p>
+<h3 id="docs-devices-personal">Personal</h3>
+<p>Personal Devices are Devices that only you and people you invite can access.</p>
+<p class="notes"><b>Note:</b> Personal Devices are deleted when their owner leaves the team.</p>
 <h3 id="docs-devices-instructions">Instructions</h3>
 <p>Rules people and agents must agree to before using the Device. See <a href="#docs/instructions">Instructions</a>.</p>
 <p class="perm">Power Users and above can write a Device's Instructions.</p>
@@ -48,7 +48,7 @@ const DOCS=[
 <p><b>Notes for People</b> are never shown to agents. <b>Notes for Agents</b> are given to agents when they connect, and agents add to them.</p>
 <p class="perm">Every role (except Limited) can edit Notes for People. Power Users and above can edit Notes for Agents.</p>
 <h3 id="docs-devices-info">Device Info</h3>
-<p>The <b>Details</b> tab shows the Device's Name, Policy, Segment and Group, then a section for each connection.</p>
+<p>The <b>Details</b> tab shows the Device's Name, Segment, Policy and Group, then a section for each connection.</p>
 <div class="tw"><table><thead><tr><th>Field</th><th>What It Shows</th></tr></thead><tbody>
   <tr><td>Status</td><td>Online or offline. A daemon goes offline when it disconnects; Web, SSH and RDP when their port stops answering, checked every minute.</td></tr>
   <tr><td>Accessed</td><td>The last time anyone connected, agents and API keys included.</td></tr>
