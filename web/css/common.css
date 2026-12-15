@@ -584,8 +584,8 @@ kbd{font-family:var(--mono);font-size:var(--fs1);border:1px solid var(--line2);b
 .docs th{background:var(--band);font-size:13px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--fg2)}
 .docs th,.docs td{white-space:normal;padding:9px 14px;vertical-align:top}
 .docs td:first-child{font-weight:600}
-.docs table.grid td,.docs table.grid th{text-align:center}
-.docs table.grid td:first-child,.docs table.grid th:first-child{text-align:left}
+.docs table.matrix td,.docs table.matrix th{text-align:center}
+.docs table.matrix td:first-child,.docs table.matrix th:first-child{text-align:left}
 .docs td.no{color:var(--fg2)}
 .docs .dfoot{margin-top:40px;padding-top:var(--s4);border-top:1px solid var(--line);font-size:13px;color:var(--fg2)}
 @media(prefers-reduced-motion:reduce){.dside .dgroup>button svg{transition:none}}

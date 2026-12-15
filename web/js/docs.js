@@ -147,7 +147,7 @@ const DOCS=[
 <p class="perm">Only the Owner can change sign-in settings. Admins can read them.</p>
 <h3 id="docs-team-roles">Roles</h3>
 <p>Roles decide what a member can manage. For example, an Operator can connect and make temporary codes, while an Admin manages the whole team.</p>
-<div class="tw"><table class="grid">
+<div class="tw"><table class="matrix">
   <thead><tr><th></th><th>Owner</th><th>Admin</th><th>Power User</th><th>Operator</th><th>Limited</th></tr></thead>
   <tbody>
     <tr><td>Reach Devices</td><td colspan="5">Allowed Segments and Allowed Devices</td></tr>
@@ -191,7 +191,7 @@ const DOCS=[
 <div class="callout warn"><b>Warning</b>Your AI provider sees what its agent does. For full privacy, run your own model.</div>`],
   ['platforms','Reference','Platforms','',`
 <p>Platforms are the operating systems ViewScale runs on, and what works on each.</p>
-<div class="tw"><table class="grid">
+<div class="tw"><table class="matrix">
   <thead><tr><th></th><th>Screen</th><th>Input</th><th>Clipboard</th><th>Sign-In Screen</th></tr></thead>
   <tbody>
     <tr><td>Windows</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes*</td></tr>
