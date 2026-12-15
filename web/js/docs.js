@@ -23,7 +23,7 @@ const DOCS=[
 </ul>
 <p>The Device's <a href="#docs/policy"><b>Policy</b></a> decides what can be done on it.</p>`],
   ['devices','Devices','Devices','devices',`
-<p>Devices are the computers and equipment you connect to, like a staff laptop, an office server or a network switch. The <b>Devices</b> page lists them one <b>Segment</b> at a time. Click a row to open its dialog. <b>Add</b> makes a temporary code for the Segment you are on. <b>Action Devices</b> (the yellow table above the list) shows only when there is a temporary session or an invite.</p>
+<p>Devices are the computers and equipment you connect to, like a staff laptop, an office server or a network switch. The <b>Devices</b> page lists them one <b>Segment</b> at a time. Click a row to open its dialog, or press <b>Connect</b> to use it. <b>Add</b> makes a temporary code for the Segment you are on. <b>Action Devices</b> (the yellow table above the list) shows only when there is a temporary session or an invite.</p>
 <h3 id="docs-devices-settings">Settings</h3>
 <div class="tw"><table><thead><tr><th>Setting</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Personal Devices</td><td>Lets members install their own Devices without them showing in the general Device list. <b>Max Per Member</b> limits how many; 0 is no limit.</td></tr>
@@ -65,7 +65,7 @@ const DOCS=[
 <p>On the Connect page, each connection is a button at the foot of the rail. <b>+</b> adds one. Double-click one, or press and hold on a phone, to rename, change or delete it.</p>
 <p class="perm">Power Users and above can add Jump Devices and add, change or delete connections.</p>
 <h3 id="docs-devices-ending">Ending a Device</h3>
-<p>Ending a Device removes it from ViewScale. For example, when a laptop is retired or a support session is over. The Device's activity remains on the <b>Audit</b>, and its audit log stays on the computer.</p>
+<p>Ending a Device removes it from ViewScale. For example, when a laptop is retired or a support session is over. The Device's activity remains on the <b>Audit</b>, and its audit log stays locally.</p>
 <div class="tw"><table><thead><tr><th>Button</th><th>What Happens</th></tr></thead><tbody>
   <tr><td>End</td><td>Ends a temporary session and deletes it.</td></tr>
   <tr><td>Remove</td><td>Uninstalls the software and deletes the Device. Removing a Jump Server deletes its Jump Devices.</td></tr>
