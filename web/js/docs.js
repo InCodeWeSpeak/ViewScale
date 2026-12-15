@@ -53,7 +53,7 @@ const DOCS=[
   <tr><td>Accessed</td><td>The last time anyone connected, agents and API keys included.</td></tr>
   <tr><td>Mode</td><td><b>Session</b> or <b>Installed</b>.</td></tr>
   <tr><td>Account</td><td>The account the software runs as.</td></tr>
-  <tr><td>OS, Hostname, Local IPs</td><td>As the computer reports them.</td></tr>
+  <tr><td>OS, Hostname, Local IPs</td><td>Information the Device self-reported.</td></tr>
   <tr><td>Version</td><td>The ViewScale Machine software version.</td></tr>
 </tbody></table></div>
 <h3 id="docs-devices-jump">Connections and Jump Devices</h3>
