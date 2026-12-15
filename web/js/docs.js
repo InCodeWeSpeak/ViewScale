@@ -84,16 +84,16 @@ const DOCS=[
   <tr><td>Chat</td><td>Message the person at the computer.</td></tr>
   <tr><td>Files</td><td>Browse, upload and download files. Drag files in to upload.</td></tr>
   <tr><td>Tools</td><td>Shortcuts like Ctrl + Alt + Del. <b>Type</b> types text on the Device; <b>Copy from Device</b> pastes its clipboard into the box.</td></tr>
-  <tr><td>Elevate</td><td>Run as administrator, with UAC prompts and the sign-in screen. Windows only.</td></tr>
-  <tr><td>Pop Out</td><td>Keep the screen in a window above other apps. Chrome and Edge only.</td></tr>
-  <tr><td>Install</td><td>Keep a temporary session installed, in a Segment and Policy you choose, or as <b>Personal</b>.</td></tr>
+  <tr><td>Elevate</td><td>Run the Daemon as administrator to do admin-level tasks. Windows only.</td></tr>
+  <tr><td>Pop Out</td><td>Pops out the screen in a window above other apps. Chrome and Edge only.</td></tr>
+  <tr><td>Install</td><td>Permanently installs the ViewScale Daemon.</td></tr>
 </tbody></table></div>
 <p>The top bar shows who else is connected, <b>Details</b> with live metrics, <b>Invite</b> and <b>Clear session</b>. On a phone these are under <b>More</b>.</p>
-<p class="perm">Every role (except Limited) can install a session. Changing its Policy needs both the session's and the new Policy in your <b>Allowed Policies</b>.</p>
+<p class="perm">Every role (except Limited) can install a session.</p>
 <h3 id="docs-connect-page-inviting">Inviting</h3>
-<p>Inviting brings someone else onto a Device you are using. For example, a coworker who can fix the problem, or a vendor with no account. Press <b>Invite</b> to bring in a member, or copy a <b>Guest</b> link for someone without an account. A guest link works in one browser only. Invites last while you stay connected; leave for more than a minute and they end.</p>
+<p>Inviting brings someone else onto a Device you are using. For example, a coworker who can fix the problem, or a vendor with no account. Press <b>Invite</b> to bring in a member, or copy a <b>Guest</b> link for someone without an account. A guest link expires on first join. Invites last while you stay connected; leave for more than a minute and they disconnect.</p>
 <p>A guest follows the Policy's rules for people and can open only this Device.</p>
-<p class="perm">Anyone connected can invite a member, Limited included. Power Users and above can make guest links. Owners and Admins can remove any invite.</p>`],
+<p class="perm">Anyone connected can invite a member, Limited included. Power Users and above can make guest links.</p>`],
   ['join-codes','Other Pages','Join Codes','',`
 <p>Join codes add computers to ViewScale. For example, a six-digit code read over the phone, or a nine-digit code for every new laptop. Each code sets the Segment and Policy its Devices get.</p>
 <div class="tw"><table><thead><tr><th>Kind</th><th>What It Does</th></tr></thead><tbody>
