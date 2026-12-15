@@ -1051,7 +1051,10 @@ func (i *Invites) remove(w http.ResponseWriter, r *http.Request) error {
 	if held == nil {
 		return common.NotFound("Invite")
 	}
-	if held.InvitedBy != c.UserID && held.UserID.String != c.UserID && c.Role.Rank() < common.Admin.Rank() {
+	// Its host and its member remove one; any member but a Limited one a
+	// guest's; an Admin any.
+	guest := !held.UserID.Valid && c.Role.Rank() >= common.Operator.Rank()
+	if held.InvitedBy != c.UserID && held.UserID.String != c.UserID && !guest && c.Role.Rank() < common.Admin.Rank() {
 		return common.ErrNotYours
 	}
 	if held.Ended.Valid {

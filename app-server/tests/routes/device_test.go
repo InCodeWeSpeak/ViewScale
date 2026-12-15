@@ -745,8 +745,12 @@ func TestInviteEndsWithItsHost(t *testing.T) {
 		}
 	}
 
-	// Remove ends it, and the guest's Connection with it.
-	w.want(204, "", w.owner, "DELETE", w.path("/devices/"+id+"/invites/"+made["id"].(string)), nil)
+	// Remove ends it, and the guest's Connection with it. Any member but a
+	// Limited one removes a guest's, whoever made it.
+	w.exec("UPDATE users SET role='limited' WHERE id=?", w.member)
+	w.want(403, "", w.member, "DELETE", w.path("/devices/"+id+"/invites/"+made["id"].(string)), nil)
+	w.exec("UPDATE users SET role='operator' WHERE id=?", w.member)
+	w.want(204, "", w.member, "DELETE", w.path("/devices/"+id+"/invites/"+made["id"].(string)), nil)
 	if ended := guestGet(own); ended.Code != 410 {
 		t.Fatalf("an ended invite: %d %s", ended.Code, ended.Body)
 	}
