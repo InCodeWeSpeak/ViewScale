@@ -1630,8 +1630,8 @@ async function invitesRead(){
 // the address alone. A guest is the name they were invited under.
 const memberName=u=>personName(u)?`${personName(u)} <${u.email}>`:u.email||'Somebody';
 const inviteeName=i=>i.user_id?(i.user?memberName(i.user):'Somebody'):`${i.name} (guest)`;
-// Its host removes one, any member but a Limited one a guest's, and an Admin any.
-const mayRemove=i=>i.invited_by_id===(ME_USER||{}).id||(!i.user_id&&myRank()>=RANK_OF.operator)||myRank()>=RANK_OF.admin;
+// Its host removes one, and a Power User and up any.
+const mayRemove=i=>i.invited_by_id===(ME_USER||{}).id||myRank()>=RANK_OF.power;
 // The invites open on it, at the top of the Invite dialog, each with Remove.
 function invitesBlock(){
   if(GUEST)return '';
