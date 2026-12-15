@@ -454,10 +454,10 @@ const instruction=(label,id,text,rows,may=can.instruct())=>blockRow(label,
     :`<textarea rows="${rows}" disabled>${esc(text||'')}</textarea>`);
 
 const P=id=>POLICIES.find(p=>p.id===id);
-// The Policies this account may name on a join code: its Allowed Policies.
+// The Policies this account may name on a join code: its Assignable Policies.
 const nameablePolicies=()=>POLICIES.filter(p=>allowedPolicy(p.id));
 // The Policies this account may set on a Device: none below power, and for a
-// power user and up its Allowed Policies.
+// power user and up its Assignable Policies.
 const assignablePolicies=()=>can.at('power')?nameablePolicies():[];
 
 // A Segment says who reaches a Device; the Policy says what may be done to it.

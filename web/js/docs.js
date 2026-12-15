@@ -34,7 +34,7 @@ const DOCS=[
 <p class="perm">Every role (except Limited) can move a Device to another Segment based on their <b>Allowed Segments</b>.</p>
 <h3 id="docs-devices-policy">Policy</h3>
 <p>Policies decide what can be done on the Device, with separate rules for people and agents, such as screen view or shell access. Red means the Device has not picked up the latest change: it is offline, or <b>Policy Updates</b> is off at the computer.</p>
-<p class="perm">Power Users and above can change a Device's Policy, if both its current and new Policy are in their <b>Allowed Policies</b>.</p>
+<p class="perm">Power Users and above can change a Device's Policy, if both its current and new Policy are in their <b>Assignable Policies</b>.</p>
 <h3 id="docs-devices-group">Group</h3>
 <p>Groups are labels that help you find Devices. For example, a Group for each company, office or department. They change no access.</p>
 <p class="perm">Every role (except Limited) can change a Device's Group.</p>
@@ -100,7 +100,7 @@ const DOCS=[
   <tr><td>Temporary</td><td>Six digits. One temporary session, expires on its first use, must be used within 15 minutes.</td></tr>
   <tr><td>Permanent</td><td>Nine digits. Unlimited installs and never expires automatically; <b>Revoke</b> manually expires it.</td></tr>
 </tbody></table></div>
-<p class="perm">Every role (except Limited) can make temporary codes. Power Users and above can make permanent codes. A code's Policy must be in your <b>Allowed Policies</b>.</p>`],
+<p class="perm">Every role (except Limited) can make temporary codes. Power Users and above can make permanent codes. A code's Policy must be in your <b>Assignable Policies</b>.</p>`],
   ['groups','Other Pages','Groups','groups',`
 <p>Groups are labels that help you find Devices. For example, a Group for each company, office or department. They change no access. Set a Device's Group on its <b>Details</b> tab.</p>
 <p class="perm">Every role (except Limited) can make, change and delete Groups. Power Users and above can write a Group's Instructions.</p>`],
@@ -126,18 +126,18 @@ const DOCS=[
 <p>Prompt asks the person at the computer before anything happens. The person at the computer has one minute to answer. An allow approval lasts until everyone has left. People and agents are asked separately. <b>Stop allowing</b> on the Device's window takes every Allow back.</p>
 <p class="perm">Only Owners and Admins can make and change Policies.</p>`],
   ['team','Other Pages','Team','members',`
-<p>The Team is everyone who can sign in to ViewScale. Each member has a role and their own Allowed Segments, Devices and Policies. The <b>Team</b> page lists members and their roles. <b>Add</b> creates a member.</p>
+<p>The Team is everyone who can sign in to ViewScale. Each member has a role and their own Allowed Segments, Allowed Devices and Assignable Policies. The <b>Team</b> page lists members and their roles. <b>Add</b> creates a member.</p>
 <p class="notes"><b>Note:</b> nothing is emailed, so share the password with them yourself.</p>
 <div class="tw"><table><thead><tr><th>Tab</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Allowed Segments</td><td>The Segments whose Devices they can access.</td></tr>
   <tr><td>Allowed Devices</td><td>Single Devices they can access, outside their Segments.</td></tr>
-  <tr><td>Allowed Policies</td><td>The Policies they can assign to Devices. It does not change what they can access.</td></tr>
+  <tr><td>Assignable Policies</td><td>The Policies they can assign to Devices. It does not change what they can access.</td></tr>
 </tbody></table></div>
 <p><b>Automatically Assign New</b> gives them every Segment or Policy made later. New members start with everything, except Limited members, who start with nothing.</p>
 <p><b>Disable</b> stops a member from signing in. <b>Delete</b> removes a disabled member, with their personal Devices and temporary sessions.</p>
 <p><b>Access</b>, on the <b>Details</b> tab, limits when a Power User, Operator or Limited member can sign in.</p>
 <p>The <b>Sign-in</b> tab sets a new password and signs them out everywhere. <b>Reset</b> clears their 2FA.</p>
-<p class="perm">Only Owners and Admins can add and change members, including their own Allowed Segments, Devices and Policies.</p>
+<p class="perm">Only Owners and Admins can add and change members, including their own Allowed Segments, Allowed Devices and Assignable Policies.</p>
 <h3 id="docs-team-signin">Sign-In Settings</h3>
 <p>Sign-in settings decide how members sign in, on the <b>Settings</b> tab of <b>Team</b>: <b>Password</b>, <b>Single Sign-On</b> or <b>Identity-Aware Proxy</b>. At least one must stay on. Turning one off signs out everyone who used it.</p>
 <p><b>Password</b> can require 2FA, with an authenticator app or an email code. Email codes need SMTP settings. <b>Send Test</b> checks them.</p>

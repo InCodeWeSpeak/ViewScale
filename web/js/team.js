@@ -143,9 +143,9 @@ F.members=id=>{
           ||'<div class="r"><span class="m">No Policies.</span></div>'),
     security?securityTab(m):''
   ][at];
-  if(adding)return modal({title:'Add Member',tabs:['Details','Allowed Segments','Allowed Devices','Allowed Policies'],body,
+  if(adding)return modal({title:'Add Member',tabs:['Details','Allowed Segments','Allowed Devices','Assignable Policies'],body,
     save:'Add',onsave:'addMember()',close:'closeNewMember()'});
-  return modal({title:esc(m.name),tabs:['Details','Allowed Segments','Allowed Devices','Allowed Policies',...(security?['Sign-in']:[])],
+  return modal({title:esc(m.name),tabs:['Details','Allowed Segments','Allowed Devices','Assignable Policies',...(security?['Sign-in']:[])],
     body,readOnly:!edits&&at!==4,
     // Every tab but Sign-in is a draft, sent together by Save. Sign-in's
     // acts at once: Set Password is its footer's button, Reset 2FA its row's.
@@ -302,7 +302,7 @@ async function saveMember(id,confirmed){
       body:{first_name:DRAFT.first_name??m.firstName??'',last_name:DRAFT.last_name??m.lastName??''}});
     if(DRAFT.role!==undefined&&!transfer)await api(`/members/${id}`,{method:'PATCH',body:{role:DRAFT.role}});
     await sendMemberDraft(id,role);
-    // Your own Allowed Policies decide the pickers on every page.
+    // Your own Assignable Policies decide the pickers on every page.
     if(id===ME())ME_USER=await readMe();
     if(transfer){
       await api(`/members/${id}`,{method:'PATCH',body:{role:'owner'}});

@@ -510,7 +510,7 @@ func (c *Caller) SeenPolicies() *Expr {
 }
 
 // MayAssign is whether c may set a Policy on a Device: a Power User's, and
-// only one of their Allowed Policies.
+// only one of their Assignable Policies.
 func (c *Caller) MayAssign(ctx context.Context, db Querier, policyID string) error {
 	if err := c.Need(Power); err != nil {
 		return err
@@ -519,7 +519,7 @@ func (c *Caller) MayAssign(ctx context.Context, db Querier, policyID string) err
 }
 
 // MayChange is whether c may move a Device, or a session at Install, from
-// one Policy to another: both have to be among their Allowed Policies, so
+// one Policy to another: both have to be among their Assignable Policies, so
 // nobody takes a Device off a Policy they could not have put it on.
 func (c *Caller) MayChange(ctx context.Context, db Querier, from, to string) error {
 	if from != "" && from != to {
@@ -531,7 +531,7 @@ func (c *Caller) MayChange(ctx context.Context, db Querier, from, to string) err
 }
 
 // MayName is whether c may name a Policy on the code a Device joins with, at
-// Install or on a Device: one of their Allowed Policies, whatever their role.
+// Install or on a Device: one of their Assignable Policies, whatever their role.
 // One they are not shown is not there to them.
 func (c *Caller) MayName(ctx context.Context, db Querier, policyID string) error {
 	if seen := c.SeenPolicies(); seen != nil {

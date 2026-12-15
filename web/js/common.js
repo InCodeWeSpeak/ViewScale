@@ -216,7 +216,7 @@ const initials=who=>{
 };
 
 // Whether the account signed in may put a Policy on a Device: one of its
-// Allowed Policies, as /api/me lists them in policy_ids.
+// Assignable Policies, as /api/me lists them in policy_ids.
 const allowedPolicy=id=>Boolean(id)&&((typeof ME_USER!=='undefined'&&ME_USER&&ME_USER.policy_ids)||[]).includes(id);
 
 // The account signed in, as /api/me answers it: its member row, its 2FA and

@@ -408,7 +408,7 @@ func (m *Devices) install(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	// Another Policy is held to the rule a Device is: the session's own and
-	// the one named both among the installer's Allowed Policies. Naming the
+	// the one named both among the installer's Assignable Policies. Naming the
 	// session's own changes nothing.
 	to.PolicyID, _ = row.String("policy_id")
 	if named, err := b.OptText("policy_id", 64); err != nil {

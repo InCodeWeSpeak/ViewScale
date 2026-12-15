@@ -121,7 +121,7 @@ func TestAPersonalDeviceIsReachedByItsOwnerAlone(t *testing.T) {
 	}
 }
 
-// A code's Policy is one of its issuer's Allowed Policies, an Operator's
+// A code's Policy is one of its issuer's Assignable Policies, an Operator's
 // included: a Policy made outside the app is nobody's until it is given. A
 // Device joins on the code's Policy, keeps it when it moves between Segments,
 // and keeps a session's own when Install names none.
@@ -162,7 +162,7 @@ func TestACodeNamesAPolicy(t *testing.T) {
 	}
 }
 
-// Allowed Policies are what a member may put on a Device, never what they
+// Assignable Policies are what a member may put on a Device, never what they
 // reach. A Policy made is given to everyone who takes new ones. Changing a
 // Device's Policy needs both the one it has and the new one: a Power User
 // still reaches a Device on a Policy taken from them, and cannot move it off.
