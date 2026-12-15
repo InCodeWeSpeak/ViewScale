@@ -48,7 +48,6 @@ const DOCS=[
 <p>Notes hold what is useful to know about a Device, like who uses it or what it runs. <b>Notes for People</b> are never shown to agents. <b>Notes for Agents</b> are given to agents when they connect, and agents add to them.</p>
 <p class="perm">Every role (except Limited) can edit Notes for People. Power Users and above can edit Notes for Agents.</p>
 <h3 id="docs-devices-info">Device Info</h3>
-<p>Device Info is what a Device reports about itself, like its operating system and addresses. The <b>Details</b> tab shows the Device's Name, Segment, Policy and Group, then a section for each connection.</p>
 <div class="tw"><table><thead><tr><th>Field</th><th>What It Shows</th></tr></thead><tbody>
   <tr><td>Status</td><td>Online or offline. A daemon goes offline when it disconnects; Web, SSH and RDP when their port stops answering, checked every minute.</td></tr>
   <tr><td>Accessed</td><td>The last time anyone connected, agents and API keys included.</td></tr>
