@@ -34,18 +34,18 @@ const DOCS=[
 <p class="perm">Power Users and above can change a Device's Policy, if both its current and new Policy are in their <b>Allowed Policies</b>.</p>
 <h3 id="docs-devices-segment">Segment</h3>
 <p>Segments separate Devices into groups that members are given access to. For example, an IT team might have a Level 1 Segment for most staff and a Level 2 Segment for more trusted staff.</p>
-<p class="perm">Every role but Limited can move a Device to another Segment in their <b>Allowed Segments</b>.</p>
+<p class="perm">Every role (except Limited) can move a Device to another Segment based on their <b>Allowed Segments</b>.</p>
 <h3 id="docs-devices-personal">Personal</h3>
 <p>Yours alone, in no Segment: only you and people you invite reach it. Set at Install, and it stays personal. Deleted when its owner leaves the team.</p>
 <h3 id="docs-devices-group">Group</h3>
 <p>A label for finding Devices. It changes no access.</p>
-<p class="perm">Every role but Limited can change a Device's Group.</p>
+<p class="perm">Every role (except Limited) can change a Device's Group.</p>
 <h3 id="docs-devices-instructions">Instructions</h3>
 <p>Rules people and agents must agree to before using the Device. See <a href="#docs/instructions">Instructions</a>.</p>
 <p class="perm">Power Users and above can write a Device's Instructions.</p>
 <h3 id="docs-devices-notes">Notes</h3>
 <p><b>Notes for People</b> are never shown to agents. <b>Notes for Agents</b> are given to agents when they connect, and agents add to them.</p>
-<p class="perm">Every role but Limited can edit Notes for People. Power Users and above can edit Notes for Agents.</p>
+<p class="perm">Every role (except Limited) can edit Notes for People. Power Users and above can edit Notes for Agents.</p>
 <h3 id="docs-devices-info">Device Info</h3>
 <p>The <b>Details</b> tab shows the Device's Name, Policy, Segment and Group, then a section for each connection.</p>
 <div class="tw"><table><thead><tr><th>Field</th><th>What It Shows</th></tr></thead><tbody>
@@ -88,7 +88,7 @@ const DOCS=[
   <tr><td>Install</td><td>Keep a temporary session installed, in a Segment and Policy you choose, or as <b>Personal</b>.</td></tr>
 </tbody></table></div>
 <p>The top bar shows who else is connected, <b>Details</b> with live metrics, <b>Invite</b> and <b>Clear session</b>. On a phone these are under <b>More</b>.</p>
-<p class="perm">Every role but Limited can install a session. Changing its Policy needs both the session's and the new Policy in your <b>Allowed Policies</b>.</p>
+<p class="perm">Every role (except Limited) can install a session. Changing its Policy needs both the session's and the new Policy in your <b>Allowed Policies</b>.</p>
 <h3 id="docs-connect-page-inviting">Inviting</h3>
 <p>Press <b>Invite</b> to bring in a member, or copy a <b>Guest</b> link for someone without an account. A guest link works in one browser only. Invites last while you stay connected; leave for more than a minute and they end.</p>
 <p>A guest follows the Policy's rules for people and can open only this Device.</p>
@@ -100,10 +100,10 @@ const DOCS=[
   <tr><td>Temporary</td><td>Six digits. One temporary session, used within 15 minutes.</td></tr>
   <tr><td>Permanent</td><td>Nine digits. Installs any number of Devices. Never expires; <b>Revoke</b> stops it.</td></tr>
 </tbody></table></div>
-<p class="perm">Every role but Limited can make temporary codes. Power Users and above can make permanent codes. A code's Policy must be in your <b>Allowed Policies</b>.</p>`],
+<p class="perm">Every role (except Limited) can make temporary codes. Power Users and above can make permanent codes. A code's Policy must be in your <b>Allowed Policies</b>.</p>`],
   ['groups','Other Pages','Groups','groups',`
 <p>A label for finding Devices. It changes no access. Set a Device's Group on its <b>Details</b> tab.</p>
-<p class="perm">Every role but Limited can make, change and delete Groups. Power Users and above can write a Group's Instructions.</p>`],
+<p class="perm">Every role (except Limited) can make, change and delete Groups. Power Users and above can write a Group's Instructions.</p>`],
   ['segments','Other Pages','Segments','segments',`
 <p>A Segment decides who reaches a Device. Every Device is in one. Members reach the Devices in their <b>Allowed Segments</b>.</p>
 <p>Moving a Device keeps its Policy. A Segment with Devices in it cannot be deleted.</p>
