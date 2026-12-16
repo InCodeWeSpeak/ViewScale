@@ -69,8 +69,17 @@ func (x *target) rdpJumpDevice() {
 			}
 		}
 		return p.openDevice(id, func(c *channel) error {
-			if _, err := c.request("screen.start", map[string]any{"width": 1280, "height": 800,
-				"user": a.Name, "password": secretOf(a.PasswordEnv)}, 60*time.Second); err != nil {
+			start := map[string]any{"width": 1280, "height": 800,
+				"user": a.Name, "password": secretOf(a.PasswordEnv)}
+			// A new Jump Device has no host key kept: the first start is
+			// refused with the key received, and trusting it lets the next in.
+			_, err := c.request("screen.start", start, 60*time.Second)
+			var r replyError
+			if !errors.As(err, &r) || r.reason != wire.CodeHostKeyNew || r.received == "" {
+				return fmt.Errorf("screen.start as %s, no host key trusted: want %s, got %v", a.Name, wire.CodeHostKeyNew, err)
+			}
+			start["host_key"] = r.received
+			if _, err := c.request("screen.start", start, 60*time.Second); err != nil {
 				return fmt.Errorf("screen.start as %s: %v", a.Name, err)
 			}
 			return c.picturedDesktop(90 * time.Second)

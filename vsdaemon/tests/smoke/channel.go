@@ -105,9 +105,10 @@ type frame struct {
 
 // replyError is a call answered with an error: its code, words and reason.
 type replyError struct {
-	code    int
-	message string
-	reason  wire.Code
+	code     int
+	message  string
+	reason   wire.Code
+	received string
 }
 
 func (e replyError) Error() string { return e.message }
@@ -170,7 +171,7 @@ func (c *channel) read(wait time.Duration) (frame, error) {
 		delete(c.calls, in.ID)
 		c.mu.Unlock()
 		if in.Error != nil {
-			f.err = replyError{in.Error.Code, in.Error.Message, in.Error.Reason}
+			f.err = replyError{in.Error.Code, in.Error.Message, in.Error.Reason, in.Error.Data["received"]}
 		}
 		json.Unmarshal(in.Result, &f.params)
 	} else {
