@@ -32,6 +32,9 @@ func (Remote) Secure() bool { return false }
 type LinkedCapturer struct {
 	s      *Supervisor
 	opened *Conn
+	// drawn is an open answered: until then nothing has been drawn on the
+	// copy, and one replaced under the open is followed to the next.
+	drawn bool
 }
 
 func (r Remote) linkCapturer() (screen.Capturer, error) {
@@ -51,7 +54,41 @@ func (c *LinkedCapturer) conn() (*Conn, error) {
 	return c.opened, nil
 }
 
+// switchWait is the most an open waits for the next copy: well inside the
+// open's own limit, twice screen.GrabLimit, so the open there still fits.
+const switchWait = 3 * time.Second
+
+// Open opens the screen on the copy. A copy replaced before anything was
+// drawn on it -- a switch of user or a sign-out under the first open -- is no
+// capture closing: the open waits for the next copy, up to switchWait, and
+// opens there, or says nobody is signed in yet.
 func (c *LinkedCapturer) Open(quality int) (int, int, error) {
+	deadline := time.Now().Add(switchWait)
+	for {
+		width, height, err := c.open(quality)
+		if c.drawn || !errors.Is(err, wire.ErrAccessLost) {
+			return width, height, err
+		}
+		failed := c.opened
+		for {
+			moved := c.s.moved.next()
+			if next := c.s.screenConn(); next != nil && next != failed {
+				c.opened = next
+				break
+			}
+			select {
+			case <-moved:
+				continue
+			case <-time.After(time.Until(deadline)):
+			}
+			// No copy took its place in time: the session is still ending,
+			// and the screen is asked for again once one has.
+			return 0, 0, wire.NobodySignedIn("Screen")
+		}
+	}
+}
+
+func (c *LinkedCapturer) open(quality int) (int, int, error) {
 	raw, err := json.Marshal(OpenAsk{Quality: quality, Screen: screen.ChosenScreen()})
 	if err != nil {
 		return 0, 0, err
@@ -70,6 +107,7 @@ func (c *LinkedCapturer) Open(quality int) (int, int, error) {
 	if err := json.Unmarshal(answer, &reply); err != nil {
 		return 0, 0, err
 	}
+	c.drawn = true
 	if reply.Asleep {
 		return reply.Width, reply.Height, wire.ErrNotDrawn
 	}

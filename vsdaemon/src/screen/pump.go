@@ -126,6 +126,19 @@ func (s *Screens) Watch(v *Viewer, quality, fps int, started func(width, height 
 		s.Fps = max(s.Fps, fps)
 	}
 	width, height, err := s.Capturer.Open(s.Quality)
+	if errors.Is(err, wire.ErrAccessLost) && len(s.Watchers) > 0 {
+		// The capture closed under viewers that have not asked for a picture
+		// since, so the pump never found out. They are told, as the pump
+		// would tell them, and this viewer gets a capture of its own.
+		s.closeUnder(err)
+		capturer, made := newScreenCapture(s.desktop)
+		if made != nil {
+			return made
+		}
+		s.Capturer = capturer
+		s.Quality, s.Fps = quality, fps
+		width, height, err = s.Capturer.Open(s.Quality)
+	}
 	drawn := true
 	if errors.Is(err, wire.ErrNotDrawn) {
 		drawn, err = false, nil
@@ -158,6 +171,30 @@ func (s *Screens) Watch(v *Viewer, quality, fps int, started func(width, height 
 		go s.Pump(ctx)
 	}
 	return nil
+}
+
+// closeUnder ends every viewer's watch on a capture that failed, and the
+// capture with them; each is told why, and asks again. Called under s.mu.
+func (s *Screens) closeUnder(why error) {
+	for id, v := range s.Watchers {
+		delete(s.Watchers, id)
+		v.Mu.Lock()
+		was := v.Watching
+		v.Watching = false
+		v.Asks, v.Marks = 0, Marks{}
+		v.Mu.Unlock()
+		if was {
+			v.client.Safely(func() {
+				v.client.SayNow("screen.stopped", wire.ScreenStoppedParams{Why: wire.WhyOf(why), Final: false})
+			})
+		}
+	}
+	if s.stop != nil {
+		s.stop()
+		s.stop = nil
+	}
+	s.Capturer.Close()
+	s.Capturer = nil
 }
 
 // unwatch drops a viewer, and the capture with the last of them.
