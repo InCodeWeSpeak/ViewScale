@@ -2,7 +2,7 @@
 
 Work together: remote access for AI agents and people. Self-hosted.
 
-[Buy me a coffee](https://buymeacoffee.com/incodewespeak)
+<a href="https://buymeacoffee.com/incodewespeak"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy me a coffee" height="50"></a>
 
 ## Run
 
