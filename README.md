@@ -40,28 +40,6 @@ volumes:
 
 Open `https://localhost:8080`. To update, run `docker compose pull` and `docker compose up -d` again.
 
-## Data
-
-### App Server
-
-Everything lives in `/data`. Back it up whole.
-
-| Path | What |
-| --- | --- |
-| `app-server.db` | Database. |
-| `server.key` | Encrypts the SSO, mail and TOTP secrets in the database and signs device updates. Lose it and every device must be reinstalled and every TOTP enrolled again. |
-| `tls/` | Certificate storage. |
-
-### Device
-
-Each device keeps its own folder: `/var/lib/viewscale/<id>/` on Linux, `%ProgramData%\ViewScale\<id>\` on Windows.
-
-| Path | What |
-| --- | --- |
-| `config.json` | The device: app server, ID, its private key, the server's public key, its Policy and the Policy updates switch. |
-| `jump-devices/<id>/` | Each Web, SSH or RDP connection it is the Jump Server for, by the connection's id: its settings, its Device's Policy, and a Web page's browser profile while it runs. |
-| `audit.log` | What was done on the device. Uninstalling removes the rest and keeps this. |
-
 ## Deployment Examples
 
 ### Example 1: LAN only
