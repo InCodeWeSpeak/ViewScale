@@ -694,9 +694,5 @@ func Online(onlineSince, offlineSince sql.NullInt64) bool {
 	return onlineSince.Valid && onlineSince.Int64 >= offlineSince.Int64
 }
 
-const (
-	// RetentionFirst is the days of activity kept when the settings are made,
-	// and RetentionMost the most they may keep.
-	RetentionFirst = 3
-	RetentionMost  = 3650
-)
+// RetentionMost is the most days of activity the settings may keep.
+const RetentionMost = 3650

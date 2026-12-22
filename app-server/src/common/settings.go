@@ -78,7 +78,7 @@ var SettingKeys = []SettingKey{
 	{Key: "delete_inactive_days", Kind: SettingNumber, Panel: true, Default: "0", Most: RetentionMost, Field: "delete_inactive_days"},
 	// Days the activity trail and signed-out Connections are kept; 0 keeps
 	// everything.
-	{Key: "retention_days", Kind: SettingNumber, Panel: true, Default: strconv.Itoa(RetentionFirst), Most: RetentionMost, Field: "retention_days"},
+	{Key: "retention_days", Kind: SettingNumber, Panel: true, Default: "0", Most: RetentionMost, Field: "retention_days"},
 	// The organization's standing instructions, before every Segment's,
 	// Policy's, Group's and Device's own.
 	{Key: "person_instruction", Kind: SettingText},

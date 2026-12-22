@@ -618,7 +618,7 @@ func TestSettings(t *testing.T) {
 	if made, err := routes.Bootstrap(t.Context(), w.db, "else@example.com", ""); made || err != nil {
 		t.Fatalf("with no settings rows: %v %v", made, err)
 	}
-	if got, err := common.LoadSettings(t.Context(), w.db); err != nil || got.SignIn != "password" || got.RetentionDays != common.RetentionFirst || !got.PersonalDevices || got.PersonalLimit != 5 || got.SSOIssuer.Valid || got.TwoFactor != "off" {
+	if got, err := common.LoadSettings(t.Context(), w.db); err != nil || got.SignIn != "password" || got.RetentionDays != 0 || !got.PersonalDevices || got.PersonalLimit != 5 || got.SSOIssuer.Valid || got.TwoFactor != "off" {
 		t.Fatalf("defaults read %+v: %v", got, err)
 	}
 }
@@ -1091,7 +1091,7 @@ func TestFirstStart(t *testing.T) {
 		(SELECT CAST(settings.value AS INTEGER) FROM settings WHERE settings.key='retention_days')
 		FROM segments JOIN policies ON policies.name='Default Policy'
 		JOIN users ON users.email='o@example.com' WHERE segments.name='Default Segment'`).Scan(&role, &segment, &policy, &hashed, &days)
-	if err != nil || role != "owner" || segment != "Default Segment" || policy != "Default Policy" || hashed != 1 || days != 3 {
+	if err != nil || role != "owner" || segment != "Default Segment" || policy != "Default Policy" || hashed != 1 || days != 0 {
 		t.Fatalf("%q %q %q %d %d: %v", role, segment, policy, hashed, days, err)
 	}
 	var given int
