@@ -46,10 +46,8 @@ func (m *MCP) Register(handle common.Handle) {
 	handle("/api/mcp", m.serve)
 }
 
-var gone = common.ErrMCPSession
-
 func (m *MCP) serve(w http.ResponseWriter, r *http.Request) error {
-	if r.Method != http.MethodPost && r.Method != http.MethodDelete {
+	if r.Method != http.MethodPost {
 		return common.NotAllowed()
 	}
 	ctx := r.Context()
@@ -66,34 +64,6 @@ func (m *MCP) serve(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err != nil {
 		return err
-	}
-
-	// Which window (MCP Streamable HTTP, "Session management"): initialize
-	// makes one and names it in Mcp-Session-Id, and every request after names
-	// it. The token stays the credential; the id only tells one window from
-	// another, and one that is not this Connection's is no window at all. A
-	// 404 tells the client to initialize again.
-	var window *Window
-	if named := r.Header.Get("Mcp-Session-Id"); named != "" {
-		x, err := data.MCPSessionOf(ctx, m.DB, named, c.Session.ID)
-		if err != nil {
-			return err
-		}
-		if x != nil {
-			window = windowOf(x)
-		}
-	}
-	// The client ending its window: the hold goes, and its channel with it.
-	if r.Method == http.MethodDelete {
-		call.Unrecorded = true
-		if window == nil {
-			return gone
-		}
-		m.Connect.CloseHeld(window)
-		if err := data.MCPSessionDelete(ctx, m.DB, window.ID); err != nil {
-			return err
-		}
-		return common.Empty(w)
 	}
 
 	// Read only now, for a caller already known.
@@ -114,24 +84,12 @@ func (m *MCP) serve(w http.ResponseWriter, r *http.Request) error {
 		return common.JSON(w, http.StatusOK, map[string]any{"jsonrpc": "2.0", "id": b["id"], "result": result})
 	}
 
+	// Stateless Streamable HTTP: no Mcp-Session-Id header. Each chat carries
+	// the handle instructions_list answers as a tool argument instead, so
+	// calls from one chat work even when a client does not pin a transport
+	// session.
 	if method == "initialize" {
-		m.Sweep(ctx)
-		id, now := common.NewID("mcs"), common.Now()
-		if err := data.MCPSessionAdd(ctx, m.DB, id, c.Session.ID, now); err != nil {
-			return err
-		}
-		w.Header().Set("Mcp-Session-Id", id)
 		return reply(map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]any{"name": "ViewScale", "version": common.Version}})
-	}
-	if window == nil {
-		return gone
-	}
-	// Moved forward lazily, as a Session's is: the sweep measures idle by the
-	// hour, so a write a call would buy nothing.
-	if window.LastUsedAt < common.Now()-300 {
-		if err := data.MCPSessionUsed(ctx, m.DB, window.ID, common.Now()); err != nil {
-			return err
-		}
 	}
 	switch {
 	case method == "tools/list":
@@ -160,7 +118,7 @@ func (m *MCP) serve(w http.ResponseWriter, r *http.Request) error {
 	// a Device is the connect gate's row.
 	call.Unrecorded = !recordedTool(name)
 
-	t := &turn{m: m, ctx: ctx, req: r, c: c, w: window}
+	t := &turn{m: m, ctx: ctx, req: r, c: c}
 	out, err := t.tool(name, a)
 	// Everything a call can be refused for is answered the way a tool answers,
 	// for the same reason.
@@ -174,8 +132,7 @@ func (m *MCP) serve(w http.ResponseWriter, r *http.Request) error {
 		said, _ := common.Marshal(map[string]string{"error": e.Message})
 		return reply(map[string]any{"content": []any{map[string]any{"type": "text", "text": string(said)}}, "isError": true})
 	}
-	// Every answer is JSON except screen_read and screen_use, which answer
-	// with an image.
+	// Every answer is JSON except screen_view, which answers with an image.
 	if o, ok := out.(Args); ok && o.Has("image") {
 		return reply(map[string]any{"content": []any{map[string]any{"type": "image", "data": o["image"], "mimeType": "image/jpeg"}}})
 	}
@@ -218,6 +175,24 @@ func (t *turn) tool(name string, a Args) (any, error) {
 	// Connecting is coming in, and the connect gate finds the Device for that
 	// itself.
 	comingIn := name == "connect"
+	if comingIn || tl.held {
+		if handle := mcpText(a["handle"]); handle != "" {
+			x, err := data.MCPSessionOf(t.ctx, t.m.DB, handle, t.c.Session.ID)
+			if err != nil {
+				return nil, err
+			}
+			if x != nil {
+				t.w = windowOf(x)
+				// Moved forward lazily, as a Session's is: the sweep measures
+				// idle by the hour, so a write a call would buy nothing.
+				if t.w.LastUsedAt < common.Now()-300 {
+					if err := data.MCPSessionUsed(t.ctx, t.m.DB, t.w.ID, common.Now()); err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
+	}
 	// instructions_list names a Device or lists every record.
 	if tl.named() && !comingIn && a.Has("device") {
 		var err error
@@ -238,10 +213,13 @@ func (t *turn) tool(name string, a Args) (any, error) {
 	return tl.run(t, a, m)
 }
 
-// heldOn is why the window does not hold the Device, or "". A call that only
+// heldOn is why the handle does not hold the Device, or "". A call that only
 // reads what an earlier one started needs the Device connect bound and
 // nothing re-read; one that acts is held to the rules as they stand.
 func (t *turn) heldOn(tl *tool, m *common.Row, id string) (string, error) {
+	if t.w == nil {
+		return "no connection is held", nil
+	}
 	if tl.reads {
 		switch {
 		case t.w.HeldDevice.String == id:
@@ -497,11 +475,10 @@ func (t *turn) setOf(had []string, want any, pathOf func(id string) string) erro
 	return nil
 }
 
-// Sweep takes away up to a thousand MCP sessions unused for an hour, whose
+// Sweep takes away up to a thousand MCP handles unused for an hour, whose
 // hold and instructions have lapsed by then anyway: each one's channel is
-// closed and its row goes. It runs on every initialize, so windows a client
-// never ends are cleared as new ones are made, with no job of its own. A
-// window that comes back after is told to initialize again.
+// closed and its row goes. It runs on every instructions_list for a Device, so
+// old handles are cleared as new ones are made, with no job of its own.
 func (m *MCP) Sweep(ctx context.Context) {
 	t := common.Now() - HoldLife
 	idle, err := data.MCPSessionsIdle(ctx, m.DB, t)
@@ -539,6 +516,10 @@ func n(name, desc string) arg    { return arg{name, "number", desc, false} }
 
 // deviceArg is the argument of every tool that names a Device.
 var deviceArg = must("device", "A Device, by name or id.")
+
+// handleArg is the opaque handle instructions_list answers, carried on connect
+// and every tool that acts on the held Device.
+var handleArg = must("handle", "The handle instructions_list answered for this Device.")
 
 // tool is one tool.
 type tool struct {
@@ -625,7 +606,9 @@ func (tl *tool) check(a Args) error {
 	for _, x := range tl.args {
 		v := a[x.name]
 		if v == nil || (x.required && v == "") {
-			if x.required {
+			// A missing handle is refused by connect or heldOn with the
+			// NotConnected wording that names instructions_list and connect.
+			if x.required && x.name != "handle" {
 				return common.Required(x.name)
 			}
 			continue
@@ -664,7 +647,7 @@ func toolList() []any {
 			"description": tl.desc,
 			"inputSchema": map[string]any{"type": "object", "properties": props, "required": required},
 			"annotations": map[string]any{
-				"readOnlyHint":    strings.HasSuffix(tl.name, "_list") || strings.HasSuffix(tl.name, "_read"),
+				"readOnlyHint":    strings.HasSuffix(tl.name, "_list") || strings.HasSuffix(tl.name, "_read") || strings.HasSuffix(tl.name, "_view"),
 				"destructiveHint": strings.HasSuffix(tl.name, "_delete"),
 				"openWorldHint":   false,
 			},
@@ -798,7 +781,7 @@ var toolOrder = []*tool{
 	// Taking up a Device.
 	{
 		name: "instructions_list",
-		desc: "GET /api/instructions. With device: what applies to it in order (organization, Segment, Policy, Group, Device), its Policy's agent and person levels, and its agent_notes; recorded as read, which connect requires (unchanged, under an hour old).",
+		desc: "GET /api/instructions. With device: what applies to it in order (organization, Segment, Policy, Group, Device), its Policy's agent and person levels, and its agent_notes; answers handle, which connect requires (unchanged, under an hour old).",
 		args: []arg{s("device", "A Device, by name or id.")},
 		run: func(t *turn, a Args, m *common.Row) (any, error) {
 			if m == nil {
@@ -809,7 +792,7 @@ var toolOrder = []*tool{
 	},
 	{
 		name:   "connect",
-		desc:   `GET /api/devices/:id/connect?connection= for an agent: holds the Device on the instructions this window read, on connection, by id or name; default its daemon, or its first connection. connect prompt asks at the computer, up to a minute, unless an agent was let in this session. Refusals: "User refused." (declined), "User did not respond." (no_answer), "Approval unavailable: no user is signed in." (nobody_signed_in), "Not allowed by Policy: agent_connect is off." (not_allowed)`,
+		desc:   `GET /api/devices/:id/connect?connection= for an agent: holds the Device on the instructions handle read, on connection, by id or name; default its daemon, or its first connection. connect prompt asks at the computer, up to a minute, unless an agent was let in this session. Refusals: "User refused." (declined), "User did not respond." (no_answer), "Approval unavailable: no user is signed in." (nobody_signed_in), "Not allowed by Policy: agent_connect is off." (not_allowed)`,
 		args:   []arg{deviceArg, s("connection", "A connection of the Device, by id or name.")},
 		writes: true,
 		run:    connectTool,
@@ -899,18 +882,24 @@ var toolOrder = []*tool{
 	},
 	{
 		name: "screen_read",
-		desc: "screen.read: the whole screen at its own size, image/jpeg.",
+		desc: "screen.read: visible UI elements on the screen as structured text with normalized 0..1 center coordinates (x, y) for screen_use.",
 		args: []arg{deviceArg},
 		held: true,
 		run:  askHeld("view", "screen.read"),
 	},
 	{
+		name: "screen_view",
+		desc: "screen.view: the whole screen at its own size, image/jpeg.",
+		args: []arg{deviceArg},
+		held: true,
+		run:  askHeld("view", "screen.view"),
+	},
+	{
 		name: "screen_use",
-		desc: "screen.use: pointer and keyboard events in order, then the whole screen, image/jpeg.",
+		desc: "screen.use: pointer and keyboard events in order.",
 		args: []arg{
 			deviceArg,
 			{"actions", "object[]", "Events, in order.", true},
-			n("settle_ms", "Wait before the frame, 0 to 5000. Default 400."),
 		},
 		scope: "devices:run",
 		held:  true,
@@ -920,12 +909,11 @@ var toolOrder = []*tool{
 			if err := t.agentMay(m, "control"); err != nil {
 				return nil, err
 			}
-			settle := min(max(common.Whole(orDefault(a["settle_ms"], json.Number("400")), 400), 0), 5000)
 			actions, ok := a["actions"].([]any)
 			if !ok {
 				actions = []any{}
 			}
-			return t.ask(m, "screen.use", map[string]any{"actions": actions, "settle_ms": settle})
+			return t.ask(m, "screen.use", map[string]any{"actions": actions})
 		},
 	},
 	{
@@ -1250,6 +1238,11 @@ var tools = map[string]*tool{}
 
 func init() {
 	for _, tl := range toolOrder {
+		if tl.name == "connect" || tl.held {
+			args := make([]arg, 0, len(tl.args)+1)
+			args = append(args, tl.args[0], handleArg)
+			tl.args = append(args, tl.args[1:]...)
+		}
 		tools[tl.name] = tl
 	}
 }
@@ -1307,7 +1300,7 @@ func policyRead(t *turn, m *common.Row) (map[string]any, error) {
 }
 
 // instructionsRead hands over the Device's instructions, its Policy and its
-// notes for agents, and writes on the window what was read, which connect
+// notes for agents, and mints a handle recording what was read, which connect
 // holds it to. Notes are not in the hash: they change constantly and are not
 // what was read to come in.
 func instructionsRead(t *turn, _ Args, m *common.Row) (any, error) {
@@ -1319,16 +1312,14 @@ func instructionsRead(t *turn, _ Args, m *common.Row) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	t.m.Sweep(t.ctx)
 	id, _ := m.String("id")
-	now := common.Now()
-	if err := data.MCPInstructionsRead(t.ctx, t.m.DB, t.w.ID, id, hash, now); err != nil {
+	handle, now := common.NewID("mcs"), common.Now()
+	if err := data.MCPInstructionsRead(t.ctx, t.m.DB, handle, t.c.Session.ID, id, hash, now); err != nil {
 		return nil, err
 	}
-	t.w.InstructionsDevice = sql.NullString{String: id, Valid: true}
-	t.w.InstructionsHash = sql.NullString{String: hash, Valid: true}
-	t.w.InstructionsAt = sql.NullInt64{Int64: now, Valid: true}
-	t.w.LastUsedAt = now
 	rules["device_id"] = id
+	rules["handle"] = handle
 	rules["policy"] = policy
 	rules["agent_notes"], _ = m.Get("agent_notes")
 	return rules, nil
@@ -1357,6 +1348,9 @@ func connectTool(t *turn, a Args, _ *common.Row) (any, error) {
 	if err := t.agentMay(seen, "connect"); err != nil {
 		return nil, err
 	}
+	if t.w == nil {
+		return nil, notConnected(seen, "its instructions were not read")
+	}
 	_, _, picked, online, err := carrier(seen, mcpText(a["connection"]))
 	if err != nil {
 		return nil, err
@@ -1379,7 +1373,7 @@ func connectTool(t *turn, a Args, _ *common.Row) (any, error) {
 	}
 	id, _ := held.String("id")
 	name, _ := held.String("name")
-	return map[string]any{"device_id": id, "name": name, "connected": true}, nil
+	return map[string]any{"device_id": id, "name": name, "handle": t.w.ID, "connected": true}, nil
 }
 
 // elevationCreate is elevation.create. Checked here first, in the Device's own

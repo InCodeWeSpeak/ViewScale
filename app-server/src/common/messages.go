@@ -211,8 +211,6 @@ var (
 	ErrDeclined = Fail(http.StatusUnauthorized, "Invalid email or password.")
 	// ErrCrossOrigin is a write another site sent.
 	ErrCrossOrigin = Fail(http.StatusForbidden, "Cross-origin request rejected.")
-	// ErrMCPSession is a window that is not there.
-	ErrMCPSession = Fail(http.StatusNotFound, "Mcp-Session-Id not found. Send initialize again.")
 	// ErrChallengeMethod is an OAuth challenge other than S256.
 	ErrChallengeMethod = Fail(http.StatusBadRequest, "code_challenge_method must be S256.")
 	// ErrRedirectURI is a redirect_uri the client did not register.
@@ -225,8 +223,8 @@ func ControlAboveView(who string) error {
 	return Fail(http.StatusBadRequest, who+"_screen_control cannot exceed "+who+"_screen_view.")
 }
 
-// NotConnected is an agent's call on a Device its window does not hold, with
+// NotConnected is an agent's call on a Device its handle does not hold, with
 // the two calls that fix it.
 func NotConnected(device, why string) error {
-	return Fail(http.StatusForbidden, fmt.Sprintf("Not connected to %s: %s. Call instructions_list with device %s, then connect.", device, why, device))
+	return Fail(http.StatusForbidden, fmt.Sprintf("Not connected to %s: %s. Call instructions_list with device %s, then connect with the handle it answers.", device, why, device))
 }

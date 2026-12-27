@@ -82,15 +82,12 @@ func (w *world) signIn(scope string) (string, map[string]any) {
 	return client, token
 }
 
-// agentCall is one JSON-RPC call with a bearer token.
-func (w *world) rpc(token, window string, body map[string]any) (*httptest.ResponseRecorder, map[string]any) {
+// rpc is one JSON-RPC call with a bearer token.
+func (w *world) rpc(token string, body map[string]any) (*httptest.ResponseRecorder, map[string]any) {
 	w.t.Helper()
 	b, _ := json.Marshal(body)
 	r := httptest.NewRequest("POST", "/api/mcp", bytes.NewReader(b))
 	r.Header.Set("Authorization", "Bearer "+token)
-	if window != "" {
-		r.Header.Set("Mcp-Session-Id", window)
-	}
 	rec := httptest.NewRecorder()
 	w.h.ServeHTTP(rec, r)
 	var out map[string]any
@@ -98,20 +95,10 @@ func (w *world) rpc(token, window string, body map[string]any) (*httptest.Respon
 	return rec, out
 }
 
-func (w *world) window(token string) string {
-	w.t.Helper()
-	rec, _ := w.rpc(token, "", map[string]any{"id": 1, "method": "initialize"})
-	id := rec.Header().Get("Mcp-Session-Id")
-	if id == "" {
-		w.t.Fatalf("initialize: %d %s", rec.Code, rec.Body)
-	}
-	return id
-}
-
 // tool is a tool's answer, and whether it was an error.
-func (w *world) tool(token, window, name string, args map[string]any) (map[string]any, bool) {
+func (w *world) tool(token, name string, args map[string]any) (map[string]any, bool) {
 	w.t.Helper()
-	_, out := w.rpc(token, window, map[string]any{"id": 2, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args}})
+	_, out := w.rpc(token, map[string]any{"id": 2, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args}})
 	result, _ := out["result"].(map[string]any)
 	content, _ := result["content"].([]any)
 	if len(content) == 0 {
@@ -141,7 +128,7 @@ func TestOAuthAndItsTokens(t *testing.T) {
 	if again := form(w, "", "/api/mcp/oauth/token", refresh); again.Code != 400 {
 		t.Fatalf("a refresh token used twice: %d", again.Code)
 	}
-	if old, _ := w.rpc(access, "", map[string]any{"id": 1, "method": "initialize"}); old.Code != 401 {
+	if old, _ := w.rpc(access, map[string]any{"id": 1, "method": "initialize"}); old.Code != 401 {
 		t.Fatalf("the replaced token: %d", old.Code)
 	}
 
@@ -150,7 +137,7 @@ func TestOAuthAndItsTokens(t *testing.T) {
 	if rec := form(w, "", "/api/mcp/oauth/revoke", url.Values{"token": {next["refresh_token"].(string)}}); rec.Code != 200 {
 		t.Fatalf("revoked: %d", rec.Code)
 	}
-	if gone, _ := w.rpc(fresh, "", map[string]any{"id": 1, "method": "initialize"}); gone.Code != 401 || !strings.Contains(gone.Header().Get("WWW-Authenticate"), "resource_metadata=") {
+	if gone, _ := w.rpc(fresh, map[string]any{"id": 1, "method": "initialize"}); gone.Code != 401 || !strings.Contains(gone.Header().Get("WWW-Authenticate"), "resource_metadata=") {
 		t.Fatalf("a revoked token: %d %v", gone.Code, gone.Header())
 	}
 }
@@ -180,42 +167,40 @@ func TestToolsGoThroughTheRoutes(t *testing.T) {
 	w := newWorld(t)
 	_, token := w.signIn("devices:read settings:manage")
 	access := token["access_token"].(string)
-	win := w.window(access)
 
-	// A window unused for an hour is swept by the next initialize, its row
-	// gone; one in use stays.
-	stale := w.window(access)
-	w.exec("UPDATE mcp_sessions SET last_used_at=? WHERE id=?", time.Now().Unix()-2*3600, stale)
-	w.window(access)
-	var left int
-	w.db.QueryRow("SELECT COUNT(*) FROM mcp_sessions WHERE id IN (?,?)", stale, win).Scan(&left)
-	if left != 1 {
-		t.Fatalf("%d of the stale and the live window left", left)
+	// Stateless Streamable HTTP: initialize answers with no Mcp-Session-Id,
+	// and calls work without one.
+	if rec, _ := w.rpc(access, map[string]any{"id": 1, "method": "initialize"}); rec.Code != 200 || rec.Header().Get("Mcp-Session-Id") != "" {
+		t.Fatalf("initialize: %d %q", rec.Code, rec.Header().Get("Mcp-Session-Id"))
 	}
-	if rec, _ := w.rpc(access, stale, map[string]any{"id": 1, "method": "tools/list"}); rec.Code != 404 {
-		t.Fatalf("the swept window: %d", rec.Code)
+	if rec, _ := w.rpc(access, map[string]any{"id": 1, "method": "ping"}); rec.Code != 200 {
+		t.Fatalf("ping: %d", rec.Code)
+	}
+	// DELETE is not allowed on the stateless endpoint.
+	r := httptest.NewRequest(http.MethodDelete, "/api/mcp", nil)
+	r.Header.Set("Authorization", "Bearer "+access)
+	rec := httptest.NewRecorder()
+	w.h.ServeHTTP(rec, r)
+	if rec.Code != 405 {
+		t.Fatalf("DELETE /api/mcp: %d", rec.Code)
 	}
 
-	// No window is no call.
-	if rec, _ := w.rpc(access, "", map[string]any{"id": 1, "method": "tools/list"}); rec.Code != 404 {
-		t.Fatalf("no window: %d", rec.Code)
-	}
-	_, listed := w.rpc(access, win, map[string]any{"id": 1, "method": "tools/list"})
+	_, listed := w.rpc(access, map[string]any{"id": 1, "method": "tools/list"})
 	tools := listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 51 {
+	if len(tools) != 52 {
 		t.Fatalf("%d tools", len(tools))
 	}
-	// Each is <resource>_<verb>, or connect; a _list and a _read are
+	// Each is <resource>_<verb>, or connect; a _list, _read and _view are
 	// read-only, and a _delete destructive.
 	for _, x := range tools {
 		tl := x.(map[string]any)
 		name := tl["name"].(string)
 		hints := tl["annotations"].(map[string]any)
 		verb := name[strings.LastIndex(name, "_")+1:]
-		if name != "connect" && !slices.Contains([]string{"list", "read", "create", "update", "delete", "type", "run", "use"}, verb) {
+		if name != "connect" && !slices.Contains([]string{"list", "read", "view", "create", "update", "delete", "type", "run", "use"}, verb) {
 			t.Fatalf("tool %s", name)
 		}
-		if hints["readOnlyHint"] != (verb == "list" || verb == "read") || hints["destructiveHint"] != (verb == "delete") {
+		if hints["readOnlyHint"] != (verb == "list" || verb == "read" || verb == "view") || hints["destructiveHint"] != (verb == "delete") {
 			t.Fatalf("%s hints %v", name, hints)
 		}
 		if _, there := tl["inputSchema"].(map[string]any)["properties"].(map[string]any)["action"]; there {
@@ -225,7 +210,7 @@ func TestToolsGoThroughTheRoutes(t *testing.T) {
 
 	// A tool makes a record as the route does, and it is on the trail by
 	// tool and argument names alone.
-	made, failed := w.tool(access, win, "groups_create", map[string]any{"name": "From an agent", "description": "secret words"})
+	made, failed := w.tool(access, "groups_create", map[string]any{"name": "From an agent", "description": "secret words"})
 	if failed || made["name"] != "From an agent" {
 		t.Fatalf("group: %v", made)
 	}
@@ -238,7 +223,7 @@ func TestToolsGoThroughTheRoutes(t *testing.T) {
 	// An id is one part of a path, whatever it holds: it never reaches another
 	// route.
 	for _, id := range []string{"../members/" + w.member, "..", "x/../../members/" + w.member} {
-		said, failed := w.tool(access, win, "groups_delete", map[string]any{"id": id})
+		said, failed := w.tool(access, "groups_delete", map[string]any{"id": id})
 		if !failed || said["error"] != "Group not found." {
 			t.Fatalf("group %q: %v", id, said)
 		}
@@ -250,26 +235,26 @@ func TestToolsGoThroughTheRoutes(t *testing.T) {
 	}
 
 	// What the token was not lent is refused by name.
-	if said, failed := w.tool(access, win, "policies_update", map[string]any{"id": "pol_x", "agent_commands": "allow"}); !failed || said["error"] != "Insufficient permissions." {
+	if said, failed := w.tool(access, "policies_update", map[string]any{"id": "pol_x", "agent_commands": "allow"}); !failed || said["error"] != "Insufficient permissions." {
 		t.Fatalf("policy: %v", said)
 	}
 	// Never over MCP.
-	if said, failed := w.tool(access, win, "settings_update", map[string]any{"key": "sign_in", "value": signIn("password")}); !failed || said["error"] != "Cannot change sign_in over MCP." {
+	if said, failed := w.tool(access, "settings_update", map[string]any{"key": "sign_in", "value": signIn("password")}); !failed || said["error"] != "Cannot change sign_in over MCP." {
 		t.Fatalf("settings: %v", said)
 	}
-	if said, failed := w.tool(access, win, "settings_update", map[string]any{"key": "two_factor", "value": map[string]any{"method": "off"}}); !failed || said["error"] != "Cannot change two_factor over MCP." {
+	if said, failed := w.tool(access, "settings_update", map[string]any{"key": "two_factor", "value": map[string]any{"method": "off"}}); !failed || said["error"] != "Cannot change two_factor over MCP." {
 		t.Fatalf("settings: %v", said)
 	}
-	if said, failed := w.tool(access, win, "settings_update", map[string]any{"key": "mail", "value": map[string]any{"host": ""}}); !failed || said["error"] != "Cannot change mail over MCP." {
+	if said, failed := w.tool(access, "settings_update", map[string]any{"key": "mail", "value": map[string]any{"host": ""}}); !failed || said["error"] != "Cannot change mail over MCP." {
 		t.Fatalf("settings: %v", said)
 	}
-	if said, failed := w.tool(access, win, "members_update", map[string]any{"id": w.member, "role": "owner"}); !failed || said["error"] != "Cannot change role to owner over MCP." {
+	if said, failed := w.tool(access, "members_update", map[string]any{"id": w.member, "role": "owner"}); !failed || said["error"] != "Cannot change role to owner over MCP." {
 		t.Fatalf("member: %v", said)
 	}
-	if said, failed := w.tool(access, win, "settings_list", map[string]any{}); failed || said["retention_limit"] != float64(3650) || said["total"] != float64(6) {
+	if said, failed := w.tool(access, "settings_list", map[string]any{}); failed || said["retention_limit"] != float64(3650) || said["total"] != float64(6) {
 		t.Fatalf("settings: %v", said)
 	}
-	if said, failed := w.tool(access, win, "settings_update", map[string]any{"key": "retention_days", "value": 9}); failed {
+	if said, failed := w.tool(access, "settings_update", map[string]any{"key": "retention_days", "value": 9}); failed {
 		t.Fatalf("settings: %v", said)
 	}
 	if days, _ := w.setting(w.owner, "retention_days"); days != float64(9) {
@@ -277,22 +262,9 @@ func TestToolsGoThroughTheRoutes(t *testing.T) {
 	}
 	// The old names are gone, with no aliases.
 	for _, old := range []string{"describe_settings", "list_devices", "group", "member", "settings", "connection", "api_key", "instructions"} {
-		if said, failed := w.tool(access, win, old, map[string]any{}); !failed || said["error"] != "Unknown tool: "+old+"." {
+		if said, failed := w.tool(access, old, map[string]any{}); !failed || said["error"] != "Unknown tool: "+old+"." {
 			t.Fatalf("%s is still a tool: %v", old, said)
 		}
-	}
-
-	// Ending the window ends it.
-	r := httptest.NewRequest(http.MethodDelete, "/api/mcp", nil)
-	r.Header.Set("Authorization", "Bearer "+access)
-	r.Header.Set("Mcp-Session-Id", win)
-	rec := httptest.NewRecorder()
-	w.h.ServeHTTP(rec, r)
-	if rec.Code != 204 {
-		t.Fatalf("ending the window: %d", rec.Code)
-	}
-	if rec, _ := w.rpc(access, win, map[string]any{"id": 1, "method": "ping"}); rec.Code != 404 {
-		t.Fatalf("an ended window: %d", rec.Code)
 	}
 }
 
@@ -308,30 +280,52 @@ func TestAnAgentOnADevice(t *testing.T) {
 	d.next("policy.set")
 	_, token := w.signIn("devices:read devices:run settings:manage")
 	access := token["access_token"].(string)
-	win := w.window(access)
 
 	// Not held, a call is told what to do.
-	if said, failed := w.tool(access, win, "terminal_type", map[string]any{"device": id, "text": "true"}); !failed || !strings.Contains(said["error"].(string), "no connection is held") {
+	if said, failed := w.tool(access, "terminal_type", map[string]any{"device": id, "text": "true"}); !failed || !strings.Contains(said["error"].(string), "no connection is held") {
 		t.Fatalf("not held: %v", said)
 	}
 	// Connecting before the instructions are read is refused, and nothing
 	// is opened on the Device.
-	if said, failed := w.tool(access, win, "connect", map[string]any{"device": id}); !failed || !strings.Contains(said["error"].(string), "its instructions were not read") {
+	if said, failed := w.tool(access, "connect", map[string]any{"device": id}); !failed || !strings.Contains(said["error"].(string), "its instructions were not read") {
 		t.Fatalf("connect unread: %v", said)
 	}
-	// The instructions first, written on the window; then coming in opens
-	// the channel, on the Device.
-	if rules, failed := w.tool(access, win, "instructions_list", map[string]any{"device": id}); failed || rules["device_id"] != id || rules["policy"] == nil {
+	// The instructions first, minting a handle; stale handles are swept when
+	// a new one is made, while live ones stay.
+	staleRules, failed := w.tool(access, "instructions_list", map[string]any{"device": id})
+	if failed || staleRules["handle"] == nil {
+		t.Fatalf("stale instructions: %v", staleRules)
+	}
+	stale := staleRules["handle"].(string)
+	w.exec("UPDATE mcp_sessions SET last_used_at=? WHERE id=?", time.Now().Unix()-2*3600, stale)
+
+	rules, failed := w.tool(access, "instructions_list", map[string]any{"device": id})
+	if failed || rules["device_id"] != id || rules["policy"] == nil || rules["handle"] == nil {
 		t.Fatalf("instructions: %v", rules)
 	}
+	handle := rules["handle"].(string)
+	var left int
+	w.db.QueryRow("SELECT COUNT(*) FROM mcp_sessions WHERE id IN (?,?)", stale, handle).Scan(&left)
+	if left != 1 {
+		t.Fatalf("%d of the stale and the live handle left", left)
+	}
+	if said, failed := w.tool(access, "connect", map[string]any{"device": id, "handle": stale}); !failed || !strings.Contains(said["error"].(string), "its instructions were not read") {
+		t.Fatalf("connect with swept handle: %v", said)
+	}
 	var read sql.NullString
-	w.db.QueryRow("SELECT instructions_device_id FROM mcp_sessions WHERE id=?", win).Scan(&read)
+	w.db.QueryRow("SELECT instructions_device_id FROM mcp_sessions WHERE id=?", handle).Scan(&read)
 	if read.String != id {
-		t.Fatalf("the window read %q", read.String)
+		t.Fatalf("the handle read %q", read.String)
+	}
+	// Another OAuth Session cannot use this handle.
+	_, otherToken := w.signIn("devices:read devices:run")
+	otherAccess := otherToken["access_token"].(string)
+	if said, failed := w.tool(otherAccess, "connect", map[string]any{"device": id, "handle": handle}); !failed || !strings.Contains(said["error"].(string), "its instructions were not read") {
+		t.Fatalf("other session connect with handle: %v", said)
 	}
 	done := make(chan map[string]any, 1)
 	go func() {
-		said, _ := w.tool(access, win, "connect", map[string]any{"device": id})
+		said, _ := w.tool(access, "connect", map[string]any{"device": id, "handle": handle})
 		done <- said
 	}()
 	open := d.next("channel.open")
@@ -339,14 +333,34 @@ func TestAnAgentOnADevice(t *testing.T) {
 		t.Fatalf("opened with %v", open.Params)
 	}
 	d.openAgent(open)
-	if said := <-done; said["connected"] != true || said["name"] != "desk" || said["device_id"] != id {
+	if said := <-done; said["connected"] != true || said["name"] != "desk" || said["device_id"] != id || said["handle"] != handle {
 		t.Fatalf("connect: %v", said)
 	}
+	// Another OAuth Session cannot act on this handle either.
+	if said, failed := w.tool(otherAccess, "terminal_type", map[string]any{"device": id, "handle": handle, "text": "true"}); !failed || !strings.Contains(said["error"].(string), "no connection is held") {
+		t.Fatalf("other session terminal_type with handle: %v", said)
+	}
+
+	// Reading instructions for a second handle does not overwrite or clobber
+	// the first handle's instructions or held connection, and refreshing the
+	// OAuth token keeps the same handle working.
+	otherRules, failed := w.tool(access, "instructions_list", map[string]any{"device": id})
+	if failed || otherRules["handle"] == nil || otherRules["handle"] == handle {
+		t.Fatalf("second handle: %v", otherRules)
+	}
+	refresh := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {token["refresh_token"].(string)}}
+	refRec := form(w, "", "/api/mcp/oauth/token", refresh)
+	var nextTok map[string]any
+	json.Unmarshal(refRec.Body.Bytes(), &nextTok)
+	if refRec.Code != 200 || nextTok["access_token"] == nil {
+		t.Fatalf("refresh: %d %s", refRec.Code, refRec.Body)
+	}
+	access = nextTok["access_token"].(string)
 
 	// A call is one ask on the channel, answered as it came. A channel the
 	// Device no longer has is the hold gone.
 	go func() {
-		said, _ := w.tool(access, win, "terminal_type", map[string]any{"device": id, "text": "uptime"})
+		said, _ := w.tool(access, "terminal_type", map[string]any{"device": id, "handle": handle, "text": "uptime"})
 		done <- said
 	}()
 	ask := d.nextAsk()
@@ -362,7 +376,7 @@ func TestAnAgentOnADevice(t *testing.T) {
 	}
 	// A key is how Ctrl+C arrives, with no Return after it unless asked.
 	go func() {
-		said, _ := w.tool(access, win, "terminal_type", map[string]any{"device": id, "key": "ctrl+c"})
+		said, _ := w.tool(access, "terminal_type", map[string]any{"device": id, "handle": handle, "key": "ctrl+c"})
 		done <- said
 	}()
 	ask = d.nextAsk()
@@ -371,11 +385,11 @@ func TestAnAgentOnADevice(t *testing.T) {
 	}
 	d.answerAsk(ask, map[string]any{"typed": true})
 	<-done
-	if said, _ := w.tool(access, win, "terminal_type", map[string]any{"device": id}); !strings.Contains(serverText(said["error"]), "text or key is required.") {
+	if said, _ := w.tool(access, "terminal_type", map[string]any{"device": id, "handle": handle}); !strings.Contains(serverText(said["error"]), "text or key is required.") {
 		t.Fatalf("neither text nor key: %v", said)
 	}
 	go func() {
-		said, _ := w.tool(access, win, "terminal_type", map[string]any{"device": id, "text": "uptime"})
+		said, _ := w.tool(access, "terminal_type", map[string]any{"device": id, "handle": handle, "text": "uptime"})
 		done <- said
 	}()
 	ask = d.nextAsk()
@@ -384,7 +398,7 @@ func TestAnAgentOnADevice(t *testing.T) {
 		t.Fatalf("a channel gone: %v", said)
 	}
 	var held any
-	w.db.QueryRow("SELECT held_device_id FROM mcp_sessions WHERE id=?", win).Scan(&held)
+	w.db.QueryRow("SELECT held_device_id FROM mcp_sessions WHERE id=?", handle).Scan(&held)
 	if held != nil {
 		t.Fatalf("the hold is still %v", held)
 	}
@@ -392,7 +406,7 @@ func TestAnAgentOnADevice(t *testing.T) {
 	// An instruction changing throws the agent out of its hold, and connect
 	// refuses until they are read again.
 	go func() {
-		said, _ := w.tool(access, win, "connect", map[string]any{"device": id})
+		said, _ := w.tool(access, "connect", map[string]any{"device": id, "handle": handle})
 		done <- said
 	}()
 	open = d.next("channel.open")
@@ -400,16 +414,17 @@ func TestAnAgentOnADevice(t *testing.T) {
 	<-done
 	w.want(204, "", w.owner, "PATCH", w.path("/instructions/settings"), map[string]any{"agent_instruction": "Ask first."})
 	// The settings as read by the next call carry the new instruction.
-	if said, failed := w.tool(access, win, "terminal_type", map[string]any{"device": id, "text": "true"}); !failed || !strings.Contains(said["error"].(string), "its instructions changed") {
+	if said, failed := w.tool(access, "terminal_type", map[string]any{"device": id, "handle": handle, "text": "true"}); !failed || !strings.Contains(said["error"].(string), "its instructions changed") {
 		t.Fatalf("after an instruction changed: %v", said)
 	}
-	if said, failed := w.tool(access, win, "connect", map[string]any{"device": id}); !failed || !strings.Contains(said["error"].(string), "its instructions changed") {
+	if said, failed := w.tool(access, "connect", map[string]any{"device": id, "handle": handle}); !failed || !strings.Contains(said["error"].(string), "its instructions changed") {
 		t.Fatalf("connect after an instruction changed: %v", said)
 	}
 	// Read over an hour ago is read no longer.
-	w.tool(access, win, "instructions_list", map[string]any{"device": id})
-	w.db.Exec("UPDATE mcp_sessions SET instructions_at=instructions_at-3601 WHERE id=?", win)
-	if said, failed := w.tool(access, win, "connect", map[string]any{"device": id}); !failed || !strings.Contains(said["error"].(string), "over an hour ago") {
+	freshRules, _ := w.tool(access, "instructions_list", map[string]any{"device": id})
+	freshHandle := freshRules["handle"].(string)
+	w.db.Exec("UPDATE mcp_sessions SET instructions_at=instructions_at-3601 WHERE id=?", freshHandle)
+	if said, failed := w.tool(access, "connect", map[string]any{"device": id, "handle": freshHandle}); !failed || !strings.Contains(said["error"].(string), "over an hour ago") {
 		t.Fatalf("connect on old instructions: %v", said)
 	}
 }
@@ -440,13 +455,14 @@ func TestAnAgentOnAJumpDevice(t *testing.T) {
 
 	_, token := w.signIn("devices:read devices:run")
 	access := token["access_token"].(string)
-	win := w.window(access)
-	if _, failed := w.tool(access, win, "instructions_list", map[string]any{"device": "switch"}); failed {
-		t.Fatal("instructions not read")
+	rules, failed := w.tool(access, "instructions_list", map[string]any{"device": "switch"})
+	if failed || rules["handle"] == nil {
+		t.Fatalf("instructions not read: %v", rules)
 	}
+	handle := rules["handle"].(string)
 	done := make(chan map[string]any, 1)
 	go func() {
-		said, _ := w.tool(access, win, "connect", map[string]any{"device": "switch"})
+		said, _ := w.tool(access, "connect", map[string]any{"device": "switch", "handle": handle})
 		done <- said
 	}()
 	open := d.next("channel.open")
@@ -458,11 +474,11 @@ func TestAnAgentOnAJumpDevice(t *testing.T) {
 		t.Fatalf("connect: %v", said)
 	}
 
-	if said, failed := w.tool(access, win, "sign_in_create", map[string]any{"device": "switch", "user": "admin"}); !failed || !strings.Contains(serverText(said["error"]), "password or key is required.") {
+	if said, failed := w.tool(access, "sign_in_create", map[string]any{"device": "switch", "handle": handle, "user": "admin"}); !failed || !strings.Contains(serverText(said["error"]), "password or key is required.") {
 		t.Fatalf("no password: %v", said)
 	}
 	go func() {
-		said, _ := w.tool(access, win, "sign_in_create", map[string]any{"device": "switch", "user": "admin", "password": "hunter2"})
+		said, _ := w.tool(access, "sign_in_create", map[string]any{"device": "switch", "handle": handle, "user": "admin", "password": "hunter2"})
 		done <- said
 	}()
 	ask := d.nextAsk()
@@ -480,7 +496,7 @@ func TestAnAgentOnAJumpDevice(t *testing.T) {
 	}
 
 	go func() {
-		said, _ := w.tool(access, win, "terminal_type", map[string]any{"device": id, "text": "show version"})
+		said, _ := w.tool(access, "terminal_type", map[string]any{"device": id, "handle": handle, "text": "show version"})
 		done <- said
 	}()
 	ask = d.nextAsk()
@@ -510,15 +526,14 @@ func TestAConnectOutlastsItsCaller(t *testing.T) {
 	d.next("policy.set")
 	_, token := w.signIn("devices:read devices:run settings:manage")
 	access := token["access_token"].(string)
-	win := w.window(access)
 
 	// The client gives up while the person at the computer is being asked.
-	w.tool(access, win, "instructions_list", map[string]any{"device": id})
-	body, _ := json.Marshal(map[string]any{"id": 2, "method": "tools/call", "params": map[string]any{"name": "connect", "arguments": map[string]any{"device": id}}})
+	rules, _ := w.tool(access, "instructions_list", map[string]any{"device": id})
+	handle := rules["handle"].(string)
+	body, _ := json.Marshal(map[string]any{"id": 2, "method": "tools/call", "params": map[string]any{"name": "connect", "arguments": map[string]any{"device": id, "handle": handle}}})
 	ctx, cancel := context.WithCancel(context.Background())
 	r := httptest.NewRequest("POST", "/api/mcp", bytes.NewReader(body)).WithContext(ctx)
 	r.Header.Set("Authorization", "Bearer "+access)
-	r.Header.Set("Mcp-Session-Id", win)
 	done := make(chan struct{})
 	go func() {
 		w.h.ServeHTTP(httptest.NewRecorder(), r)
@@ -529,12 +544,12 @@ func TestAConnectOutlastsItsCaller(t *testing.T) {
 	d.openAgent(open)
 	<-done
 
-	// The person said Allow: the channel is on the window, and revoking the
+	// The person said Allow: the channel is on the handle, and revoking the
 	// agent closes it at once.
 	var held sql.NullString
-	w.db.QueryRow("SELECT held_channel_id FROM mcp_sessions WHERE id=?", win).Scan(&held)
+	w.db.QueryRow("SELECT held_channel_id FROM mcp_sessions WHERE id=?", handle).Scan(&held)
 	if held.String != open.Params["channel_id"] {
-		t.Fatalf("the window holds %q, the Device opened %v", held.String, open.Params["channel_id"])
+		t.Fatalf("the handle holds %q, the Device opened %v", held.String, open.Params["channel_id"])
 	}
 	form(w, "", "/api/mcp/oauth/revoke", url.Values{"token": {access}})
 	if c := d.next("channel.close"); c.Params["channel_id"] != open.Params["channel_id"] {
@@ -549,18 +564,17 @@ func TestToolsForTheirRoutes(t *testing.T) {
 	w := newWorld(t)
 	_, token := w.signIn("devices:read settings:manage")
 	access := token["access_token"].(string)
-	win := w.window(access)
 
-	if said, failed := w.tool(access, win, "devices_create", map[string]any{"name": "x", "jump_server_id": "mch_none", "address": "10.0.0.5", "protocol": "gopher"}); !failed || said["error"] != "protocol must be one of ssh, http, https or rdp." {
+	if said, failed := w.tool(access, "devices_create", map[string]any{"name": "x", "jump_server_id": "mch_none", "address": "10.0.0.5", "protocol": "gopher"}); !failed || said["error"] != "protocol must be one of ssh, http, https or rdp." {
 		t.Fatalf("devices_create: %v", said)
 	}
-	if said, failed := w.tool(access, win, "devices_install_create", map[string]any{"device": "no-such-device"}); !failed || said["error"] != "Device not found." {
+	if said, failed := w.tool(access, "devices_install_create", map[string]any{"device": "no-such-device"}); !failed || said["error"] != "Device not found." {
 		t.Fatalf("devices_install_create: %v", said)
 	}
 
 	// The member signed in from a browser is signed out of it.
 	w.want(200, "", w.member, "GET", "/api/me", nil)
-	if said, failed := w.tool(access, win, "members_sessions_delete", map[string]any{"id": w.member}); failed {
+	if said, failed := w.tool(access, "members_sessions_delete", map[string]any{"id": w.member}); failed {
 		t.Fatalf("members_sessions_delete: %v", said)
 	}
 	w.want(401, "", w.member, "GET", "/api/me", nil)

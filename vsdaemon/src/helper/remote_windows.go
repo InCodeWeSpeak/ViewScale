@@ -31,6 +31,10 @@ func (r Remote) WriteClipboard(text string) (bool, error) {
 	return clipboardToSession(r.s.screenConn(), text)
 }
 
+func (r Remote) ReadScreen() (wire.ScreenReadResult, error) {
+	return readScreenFromSession(r.s.screenConn())
+}
+
 // Screens is what is attached to the session being drawn.
 func (r Remote) Screens() []wire.ScreenInfo {
 	answer, err := r.s.screenConn().ask(askScreens, nil, 0)

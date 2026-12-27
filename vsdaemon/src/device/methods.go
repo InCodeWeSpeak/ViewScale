@@ -163,23 +163,29 @@ func methodTable() map[string]method {
 			}
 			d.screen.Start(c.seat, p, reply)
 		}},
-		// An agent's look at the screen, and its driving of it: one picture each.
+		// An agent's text read of the screen, picture of it, and driving of it.
 		// On a Web Jump Device it is its page; on an RDP one its desktop, once
 		// somebody signed in to it.
 		"screen.read": {jumpDevice: true, needs: need(wire.KindScreenView), ask: func(d *Daemon, c *Side, _ json.RawMessage) (any, error) {
 			if c.JumpDevice != nil {
-				return d.lookJumpDevice(c, nil, 0)
+				return d.readJumpDevice(c)
 			}
-			return d.screen.Look(c.seat, nil, 0)
+			return d.screen.Read()
+		}},
+		"screen.view": {jumpDevice: true, needs: need(wire.KindScreenView), ask: func(d *Daemon, c *Side, _ json.RawMessage) (any, error) {
+			if c.JumpDevice != nil {
+				return d.viewJumpDevice(c)
+			}
+			return d.screen.View(c.seat)
 		}},
 		"screen.use": {jumpDevice: true, needs: actionsNeed, ask: onAsk(func(d *Daemon, c *Side, a wire.ScreenUseAsk) (any, error) {
 			if len(a.Actions) == 0 {
 				return nil, wire.RefusedBy(wire.Required("nothing_to_do", "actions"))
 			}
 			if c.JumpDevice != nil {
-				return d.lookJumpDevice(c, a.Actions, a.SettleMS)
+				return d.useJumpDevice(c, a.Actions)
 			}
-			return d.screen.Look(c.seat, a.Actions, a.SettleMS)
+			return d.screen.Use(c.seat, a.Actions)
 		})},
 		"screen.control": {priority: priorityUse, needs: need(wire.KindScreenControl), channel: Call(func(d *Daemon, c *Side, _ struct{}) (any, error) { return d.screen.Control(c.seat) })},
 		"screen.stop":    {priority: priorityUse, jumpDevice: true, needs: needsNothing, channel: func(d *Daemon, c *Side, _ wire.ChannelMessage) { d.screen.Stop(c.seat) }},

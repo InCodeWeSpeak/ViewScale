@@ -109,11 +109,13 @@
       ({text:t,key,enter})=>ask('terminal.type',{text:text(t),key:text(key),enter:enter??!key}),acts);
     tool('terminal_read','terminal.read: the Shell\'s screen as text.',
       {},()=>ask('terminal.read'),read);
-    tool('screen_read','screen.read: the whole screen at its own size, image/jpeg in base64.',
+    tool('screen_read','screen.read: visible UI elements on the screen as structured text with normalized 0..1 center coordinates (x, y) for screen_use.',
       {},()=>ask('screen.read'),read);
-    tool('screen_use','screen.use: pointer and keyboard events in order, then the whole screen, image/jpeg in base64.',
-      {actions:{type:'array',items:{type:'object'}},settle_ms:{type:'number'}},
-      ({actions,settle_ms})=>ask('screen.use',{actions:actions||[],settle_ms:Math.min(Math.max(Number(settle_ms??400)||0,0),5000)}),acts,['actions']);
+    tool('screen_view','screen.view: the whole screen at its own size, image/jpeg in base64.',
+      {},()=>ask('screen.view'),read);
+    tool('screen_use','screen.use: pointer and keyboard events in order.',
+      {actions:{type:'array',items:{type:'object'}}},
+      ({actions})=>ask('screen.use',{actions:actions||[]}),acts,['actions']);
     tool('screens_list','screens.list: the Device\'s screens and the one shown.',
       {},()=>ask('screens.list'),read);
     tool('screens_update','screens.update: the screen shown, for everybody watching.',

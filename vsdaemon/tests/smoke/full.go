@@ -607,15 +607,11 @@ func (x *target) terminalAndFiles() {
 
 func (x *target) mcp() {
 	const group = "MCP"
-	agentIn := func(window string) (caller, error) {
-		agent, err := x.acc.agentOf()
-		return agent.inWindow(window + "-" + x.v.Name), err
-	}
 	x.check(group, "connect is refused until the instructions are read", []string{"device"}, func() error {
 		if err := x.allowed("agent_connect"); err != nil {
 			return err
 		}
-		agent, err := agentIn("instructions")
+		agent, err := x.acc.agentOf()
 		if err != nil {
 			return err
 		}
@@ -624,10 +620,15 @@ func (x *target) mcp() {
 		} else if _, refused := err.(toolRefusal); !refused {
 			return err
 		}
-		if _, err := agent.tool("instructions_list", map[string]any{"device": x.id}); err != nil {
+		rules, err := agent.tool("instructions_list", map[string]any{"device": x.id})
+		if err != nil {
 			return err
 		}
-		if _, err := agent.tool("connect", map[string]any{"device": x.id}); err != nil {
+		handle, _ := rules["handle"].(string)
+		if handle == "" {
+			return fmt.Errorf("instructions_list answered no handle: %v", rules)
+		}
+		if _, err := agent.tool("connect", map[string]any{"device": x.id, "handle": handle}); err != nil {
 			return fmt.Errorf("connect after instructions_list: %v", err)
 		}
 		return nil
@@ -639,22 +640,24 @@ func (x *target) mcp() {
 				return err
 			}
 		}
-		agent, err := agentIn("screen")
+		agent, err := x.acc.agentOf()
 		if err != nil {
 			return err
 		}
-		if _, err := agent.tool("instructions_list", map[string]any{"device": x.id}); err != nil {
+		rules, err := agent.tool("instructions_list", map[string]any{"device": x.id})
+		if err != nil {
 			return err
 		}
-		if _, err := agent.tool("connect", map[string]any{"device": x.id}); err != nil {
+		handle, _ := rules["handle"].(string)
+		if _, err := agent.tool("connect", map[string]any{"device": x.id, "handle": handle}); err != nil {
 			return fmt.Errorf("connect: %v", err)
 		}
-		got, err := agent.tool("screen_read", map[string]any{"device": x.id})
+		got, err := agent.tool("screen_view", map[string]any{"device": x.id, "handle": handle})
 		if err != nil {
 			return err
 		}
 		if got["image"] != true {
-			return fmt.Errorf("screen_read answered %v", got)
+			return fmt.Errorf("screen_view answered %v", got)
 		}
 		return nil
 	})

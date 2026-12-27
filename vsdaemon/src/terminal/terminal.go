@@ -357,6 +357,7 @@ type Page interface {
 	Pointer() input.Injector
 	Selected() (string, error)
 	Paste(text string)
+	Elements() (wire.ScreenReadResult, error)
 }
 
 // Go sends the Web page this channel is on to an address, or back or forward.

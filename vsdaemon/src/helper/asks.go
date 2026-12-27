@@ -27,6 +27,7 @@ const (
 	askInject
 	askClipboard
 	askSetClipboard
+	askReadScreen
 	askSoundOpen
 	askSoundRead
 	askSoundClose
@@ -70,6 +71,7 @@ var asks = map[byte]ask{
 	askInject:           {laneKeys, (*end).inject},
 	askClipboard:        {laneKeys, (*end).clipboard},
 	askSetClipboard:     {laneKeys, (*end).setClipboard},
+	askReadScreen:       {laneKeys, (*end).readScreen},
 	askSoundOpen:        {laneSound, (*end).soundOpen},
 	askSoundRead:        {laneSound, (*end).soundRead},
 	askSoundClose:       {laneSound, (*end).soundClose},
@@ -312,6 +314,21 @@ func (e *end) setClipboard(c *Conn, body []byte) ([]byte, error) {
 	}
 	_, err := e.desktop.WriteClipboard(string(body))
 	return nil, err
+}
+
+func (e *end) readScreen(_ *Conn, _ []byte) ([]byte, error) {
+	e.onKeys()
+	d := e.desktop
+	if d == nil {
+		// On Linux Xorg the copy runs in the signed-in user's session without
+		// OfferScreen, so its session bus is still reachable via Local.
+		d = desktop.Local{}
+	}
+	res, err := d.ReadScreen()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(res)
 }
 
 // ---- the sound ----

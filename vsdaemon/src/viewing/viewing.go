@@ -45,6 +45,7 @@ type Page interface {
 	Pointer() input.Injector
 	Selected() (string, error)
 	Paste(text string)
+	Elements() (wire.ScreenReadResult, error)
 }
 
 // OnPage is a channel's place on a Web Jump Device's page or an RDP Jump
@@ -320,45 +321,24 @@ func (v *Viewing) Input(s *Seat, raw json.RawMessage) {
 
 // ---- an agent's look ----
 
-// How long an agent's look at the screen waits for a picture.
+// How long an agent's view of the screen waits for a picture.
 const lookWait = 15 * time.Second
 
-// Look is an agent's one picture of this computer's screen, taken after
-// driving it when there are actions: done with the seat's own pointer and
-// keyboard where it has them, or with ones made for this look and let go
-// with it, and given settleMS to show. The agent joins the one capture
-// everybody watching shares, as one more viewer, and the first picture after
-// joining is always the whole screen. The Policy has been asked already. A
-// Jump Device's channel looks at its page or desktop instead (device).
-func (v *Viewing) Look(s *Seat, actions json.RawMessage, settleMS int) (any, error) {
-	if actions != nil {
-		events, err := Events(actions)
-		if err != nil {
-			return nil, wire.RefusedBy(err)
-		}
-		if len(events) == 0 {
-			return nil, wire.RefusedBy(wire.Required("nothing_to_do", "actions"))
-		}
-		s.mu.Lock()
-		injector := s.injector
-		s.mu.Unlock()
-		if injector == nil {
-			// One made for this look goes with it, letting go of whatever its
-			// actions left held; one the seat already has stays the seat's.
-			made, err := v.desktop.Injector()
-			if err != nil {
-				return nil, wire.RefusedBy(err)
-			}
-			defer made.Close()
-			injector = made
-		}
-		if err := injector.Inject(events); err != nil {
-			return nil, wire.RefusedBy(err)
-		}
-		// Long enough for what was done to show.
-		time.Sleep(time.Duration(wire.Clamp(settleMS, 0, 5000)) * time.Millisecond)
+// Read is an agent's text read of this computer's screen: visible UI elements
+// from the OS accessibility tree with normalized 0..1 center coordinates.
+func (v *Viewing) Read() (wire.ScreenReadResult, error) {
+	out, err := v.desktop.ReadScreen()
+	if err != nil {
+		return wire.ScreenReadResult{}, wire.RefusedBy(err)
 	}
+	return out, nil
+}
 
+// View is an agent's one picture of this computer's screen. The agent joins
+// the one capture everybody watching shares, as one more viewer, and the first
+// picture after joining is always the whole screen. The Policy has been asked
+// already. A Jump Device's channel views its page or desktop instead (device).
+func (v *Viewing) View(s *Seat) (any, error) {
 	picture := make(chan []byte, 1)
 	s.view.SendTo(picture)
 	defer func() {
@@ -377,6 +357,36 @@ func (v *Viewing) Look(s *Seat, actions json.RawMessage, settleMS int) (any, err
 	case <-time.After(lookWait):
 		return nil, wire.RefusedBy(wire.Failed("no_picture", "Screenshot", fmt.Sprintf("no frame in %d seconds", int(lookWait.Seconds()))))
 	}
+}
+
+// Use injects pointer and keyboard events on this computer's screen, using the
+// seat's own injector where it has one or one made for this call and released
+// afterwards.
+func (v *Viewing) Use(s *Seat, actions json.RawMessage) (any, error) {
+	events, err := Events(actions)
+	if err != nil {
+		return nil, wire.RefusedBy(err)
+	}
+	if len(events) == 0 {
+		return nil, wire.RefusedBy(wire.Required("nothing_to_do", "actions"))
+	}
+	s.mu.Lock()
+	injector := s.injector
+	s.mu.Unlock()
+	if injector == nil {
+		// One made for this call goes with it, letting go of whatever its
+		// actions left held; one the seat already has stays the seat's.
+		made, err := v.desktop.Injector()
+		if err != nil {
+			return nil, wire.RefusedBy(err)
+		}
+		defer made.Close()
+		injector = made
+	}
+	if err := injector.Inject(events); err != nil {
+		return nil, wire.RefusedBy(err)
+	}
+	return map[string]any{"ok": true}, nil
 }
 
 // ---- which screen ----

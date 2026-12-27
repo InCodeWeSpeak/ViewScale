@@ -278,6 +278,14 @@ func (s *Supervisor) screenConn() *Conn {
 	return s.conn
 }
 
+// seatConn is the copy's connection on the active seat regardless of whether
+// it offers screen capture (both Xorg and Wayland).
+func (s *Supervisor) seatConn() *Conn {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.conn
+}
+
 // soundConn is none: the service records the seat's sound itself.
 func (s *Supervisor) soundConn() *Conn { return nil }
 

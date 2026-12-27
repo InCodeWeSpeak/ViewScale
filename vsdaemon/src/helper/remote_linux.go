@@ -135,5 +135,12 @@ func (r Remote) WriteClipboard(text string) (bool, error) {
 	return false, input.X11SetClipboard(true, text)
 }
 
+func (r Remote) ReadScreen() (wire.ScreenReadResult, error) {
+	if r.None() {
+		return wire.ScreenReadResult{}, screen.ErrNoDesktop
+	}
+	return readScreenFromSession(r.s.seatConn())
+}
+
 // Sound is the seat's PipeWire output, recorded as whoever is signed in there.
 func (Remote) Sound() (sound.Source, error) { return sound.OpenSeat() }

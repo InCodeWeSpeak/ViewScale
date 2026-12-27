@@ -52,14 +52,13 @@ type caller struct {
 	who    string
 	cookie string
 	bearer string
-	// The chat window an agent's calls come from: each is its own MCP session,
-	// holding its own Device.
-	window string
+	// The handle instructions_list answered for this chat's Device hold.
+	handle string
 }
 
-// inWindow is the same agent in another chat window.
-func (c caller) inWindow(name string) caller {
-	c.window = name
+// withHandle is the same agent carrying handle on its Device calls.
+func (c caller) withHandle(handle string) caller {
+	c.handle = handle
 	return c
 }
 
@@ -350,31 +349,13 @@ func (a *account) apiKey(name string) (caller, string, error) {
 
 var rpcID atomic.Int64
 
-// mcpSessions is the MCP session each agent token is on, made by initialize
-// on its first call.
-var mcpSessions sync.Map
-
 // rpc is one JSON-RPC call to the agent endpoint.
 func (c caller) rpc(method string, params any) (answer, error) {
-	key := c.bearer + "\x00" + c.window
-	id, ok := mcpSessions.Load(key)
-	if !ok {
-		a, err := c.do("POST", "/api/mcp", map[string]any{"jsonrpc": "2.0", "id": rpcID.Add(1), "method": "initialize",
-			"params": map[string]any{"protocolVersion": "2025-06-18", "capabilities": map[string]any{}, "clientInfo": map[string]any{"name": "smoke", "version": "1"}}})
-		if err != nil || a.status != 200 {
-			return a, err
-		}
-		got := a.header.Get("Mcp-Session-Id")
-		if got == "" {
-			return a, errors.New("initialize named no Mcp-Session-Id")
-		}
-		id, _ = mcpSessions.LoadOrStore(key, got)
-	}
 	call := map[string]any{"jsonrpc": "2.0", "id": rpcID.Add(1), "method": method}
 	if params != nil {
 		call["params"] = params
 	}
-	return c.do("POST", "/api/mcp", call, "Mcp-Session-Id", id.(string))
+	return c.do("POST", "/api/mcp", call)
 }
 
 // toolRefusal is a tool's refusal, in its words.

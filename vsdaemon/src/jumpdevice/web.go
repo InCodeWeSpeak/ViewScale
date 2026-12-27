@@ -611,6 +611,70 @@ func (s *webSession) Selected() (string, error) {
 	return r.Result.Value, nil
 }
 
+// Elements reads the page's visible interactive and labeled DOM elements over
+// CDP, returning normalized 0..1 center coordinates ready for screen.use.
+func (s *webSession) Elements() (wire.ScreenReadResult, error) {
+	raw, err := s.call("Runtime.evaluate", map[string]any{"returnByValue": true, "expression": `(()=>{
+		const vw=window.innerWidth||0,vh=window.innerHeight||0,max=400,clip=s=>String(s||'').replace(/\s+/g,' ').trim().slice(0,200);
+		const r4=v=>Math.round(v*10000)/10000;
+		const roleOf=el=>{
+			const r=el.getAttribute('role');if(r)return r.toLowerCase();
+			const t=el.tagName.toLowerCase();
+			if(t==='a')return 'link';
+			if(t==='button'||t==='summary')return 'button';
+			if(t==='textarea')return 'textbox';
+			if(t==='select')return 'combobox';
+			if(t==='input'){const ty=(el.type||'text').toLowerCase();if(ty==='checkbox')return 'checkbox';if(ty==='radio')return 'radio';if(ty==='password')return 'password';if(ty==='button'||ty==='submit'||ty==='reset')return 'button';return 'textbox';}
+			if(/^h[1-6]$/.test(t))return 'heading';
+			if(t==='label')return 'label';
+			return 'text';
+		};
+		const sel='a[href],button,input,textarea,select,summary,[role],h1,h2,h3,h4,h5,h6,label,[tabindex]';
+		const out=[];let truncated=false;const active=document.activeElement;
+		for(const el of document.querySelectorAll(sel)){
+			if(out.length>=max){truncated=true;break;}
+			const st=getComputedStyle(el);
+			if(st.display==='none'||st.visibility==='hidden'||parseFloat(st.opacity)===0)continue;
+			const b=el.getBoundingClientRect();
+			if(b.width<=0||b.height<=0||vw<=0||vh<=0)continue;
+			const cx=(b.left+b.width/2)/vw,cy=(b.top+b.height/2)/vh;
+			if(cx<0||cx>1||cy<0||cy>1)continue;
+			const role=roleOf(el);
+			const name=clip(el.getAttribute('aria-label')||el.getAttribute('title')||el.getAttribute('placeholder')||(el.tagName==='INPUT'?el.value&&role==='button'?el.value:'':el.innerText));
+			let value='';
+			if(role==='textbox'||role==='combobox')value=clip(el.value);
+			if(value===name)value='';
+			if(!name&&!value&&role==='text')continue;
+			const item={role,x:r4(cx),y:r4(cy),w:r4(b.width/vw),h:r4(b.height/vh)};
+			if(name)item.name=name;
+			if(value)item.value=value;
+			if(el===active)item.focused=true;
+			if(role==='checkbox'||role==='radio')item.checked=Boolean(el.checked);
+			out.push(item);
+		}
+		return JSON.stringify({width:vw,height:vh,elements:out,truncated});
+	})()`})
+	if err != nil {
+		return wire.ScreenReadResult{}, err
+	}
+	var r struct {
+		Result struct {
+			Value string `json:"value"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return wire.ScreenReadResult{}, err
+	}
+	var out wire.ScreenReadResult
+	if err := json.Unmarshal([]byte(r.Result.Value), &out); err != nil {
+		return wire.ScreenReadResult{}, err
+	}
+	if out.Elements == nil {
+		out.Elements = []wire.ScreenElement{}
+	}
+	return out, nil
+}
+
 // Paste is text pasted onto the page, where whatever has the keyboard takes it.
 func (s *webSession) Paste(text string) { s.typeText(text) }
 

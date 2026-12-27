@@ -107,7 +107,6 @@ var routeList = []route{
 	{method: "GET", path: "/api/mcp/oauth/jwks"},
 	{method: "POST", path: "/api/mcp/oauth/revoke", body: "{\n  \"token\": \"\"\n}"},
 	{method: "POST", path: "/api/mcp", body: "{\n  \"jsonrpc\": \"2.0\",\n  \"id\": 1,\n  \"method\": \"tools/list\"\n}"},
-	{method: "DELETE", path: "/api/mcp"},
 	{method: "POST", path: "/api/daemon", body: "{\n  \"code\": \"123-456\",\n  \"publicKey\": \"\",\n  \"hostname\": \"lab-vm-02\",\n  \"os\": \"windows\",\n  \"osVersion\": \"10.0.26200\",\n  \"arch\": \"amd64\",\n  \"vsdaemonVersion\": \"0.52.0\",\n  \"installed\": true,\n  \"runAs\": \"system\"\n}"},
 	{method: "GET", path: "/api/daemon/{{deviceId}}/connect"},
 	{method: "GET", path: "/join.ps1", query: []string{"code"}},

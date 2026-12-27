@@ -37,9 +37,9 @@ func TestJumpDeviceChannelReachesNothingHere(t *testing.T) {
 		t.Error("a file's bytes were taken")
 	}
 	for _, method := range []string{"session.open", "session.size", "session.leave", "session.clear", "screen.start", "screen.stop", "screen.ask", "screen.full", "channel.input", "clipboard.read", "clipboard.update", "channel.heartbeat",
-		// An agent's look at the Jump Device's own page or desktop, asked on the
-		// channel as a page may ask it.
-		"screen.read", "screen.use"} {
+		// An agent's read, view, and use of the Jump Device's own page or
+		// desktop, asked on the channel as a page may ask it.
+		"screen.read", "screen.view", "screen.use"} {
 		frame, _ := wire.Message(wire.AudiencePerson, method, map[string]any{})
 		d.Heard(c, frame)
 		if in, ok := c.Inbox.Get(); !ok || in.M.Method != method {
@@ -96,6 +96,7 @@ func TestAgentAsksOnJumpDeviceNeverReachThisComputer(t *testing.T) {
 		{ID: "mch_off", Protocol: "ssh", Name: "Locked", Policy: wire.PolicyForDevice{AgentConnect: wire.LevelAllow}}}, true)
 	asks := []struct{ jumpDevice, method, params, code string }{
 		{"mch_rdp", "screen.read", ``, "sign_in"},
+		{"mch_rdp", "screen.view", ``, "sign_in"},
 		{"mch_rdp", "screen.use", `{"actions":[{"type":"move","x":0.5,"y":0.5}]}`, "sign_in"},
 		{"mch_rdp", "clipboard.read", `{}`, "sign_in"},
 		{"mch_rdp", "screens.list", `{}`, "on_jump_device"},
@@ -104,6 +105,7 @@ func TestAgentAsksOnJumpDeviceNeverReachThisComputer(t *testing.T) {
 		{"mch_ssh", "terminal.type", `{"text":"ls"}`, "sign_in"},
 		{"mch_ssh", "terminal.read", ``, "sign_in"},
 		{"mch_ssh", "screen.read", ``, "on_jump_device"},
+		{"mch_ssh", "screen.view", ``, "on_jump_device"},
 		{"mch_ssh", "sign_in.create", `{"user":"root"}`, "no_secret"},
 		{"mch_ssh", "sign_in.create", `{"password":"x"}`, "no_user"},
 		{"mch_web", "sign_in.create", `{"user":"root","password":"x"}`, "no_sign_in"},

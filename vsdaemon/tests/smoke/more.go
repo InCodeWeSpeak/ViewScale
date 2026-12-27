@@ -20,7 +20,7 @@ func (x *target) mcpTools() {
 		if err != nil {
 			return fmt.Errorf("connect: %v", err)
 		}
-		people, err := agent.tool("people_list", map[string]any{"device": x.id})
+		people, err := agent.tool("people_list", map[string]any{"device": x.id, "handle": agent.handle})
 		if err != nil {
 			return fmt.Errorf("people_list: %v", err)
 		}
@@ -28,10 +28,10 @@ func (x *target) mcpTools() {
 			return fmt.Errorf("people_list does not name the agent's account: %.200s", raw)
 		}
 		line := "smoke chat " + lower(6)
-		if _, err := agent.tool("chat_create", map[string]any{"device": x.id, "text": line}); err != nil {
+		if _, err := agent.tool("chat_create", map[string]any{"device": x.id, "handle": agent.handle, "text": line}); err != nil {
 			return fmt.Errorf("chat_create: %v", err)
 		}
-		if _, err := agent.tool("chat_list", map[string]any{"device": x.id}); err != nil {
+		if _, err := agent.tool("chat_list", map[string]any{"device": x.id, "handle": agent.handle}); err != nil {
 			return fmt.Errorf("chat_list: %v", err)
 		}
 		list, err := agent.tool("devices_list", map[string]any{"id": x.id})
@@ -44,7 +44,7 @@ func (x *target) mcpTools() {
 		return nil
 	})
 
-	x.check(group, "the screen's tools: screens_list, screen_use, the clipboard both ways", []string{"device", "desktop"}, func() error {
+	x.check(group, "the screen's tools: screens_list, screen_read, screen_use, the clipboard both ways", []string{"device", "desktop"}, func() error {
 		for _, f := range []string{"agent_connect", "agent_screen_view", "agent_screen_control"} {
 			if err := x.allowed(f); err != nil {
 				return err
@@ -54,26 +54,33 @@ func (x *target) mcpTools() {
 		if err != nil {
 			return fmt.Errorf("connect: %v", err)
 		}
-		screens, err := agent.tool("screens_list", map[string]any{"device": x.id})
+		screens, err := agent.tool("screens_list", map[string]any{"device": x.id, "handle": agent.handle})
 		if err != nil {
 			return fmt.Errorf("screens_list: %v", err)
 		}
 		if list, _ := screens["screens"].([]any); len(list) == 0 {
 			return fmt.Errorf("screens_list answered %v", screens)
 		}
-		used, err := agent.tool("screen_use", map[string]any{"device": x.id, "actions": []any{map[string]any{"type": "move", "x": 0.5, "y": 0.5}}})
-		if err != nil || used["image"] != true {
+		tree, err := agent.tool("screen_read", map[string]any{"device": x.id, "handle": agent.handle})
+		if err != nil {
+			return fmt.Errorf("screen_read: %v", err)
+		}
+		if elems, _ := tree["elements"].([]any); len(elems) == 0 {
+			return fmt.Errorf("screen_read answered no elements: %v", tree)
+		}
+		used, err := agent.tool("screen_use", map[string]any{"device": x.id, "handle": agent.handle, "actions": []any{map[string]any{"type": "move", "x": 0.5, "y": 0.5}}})
+		if err != nil || used["ok"] != true {
 			return fmt.Errorf("screen_use answered %v %v", used, err)
 		}
 		mark := "smoke-agent-clip-" + lower(6)
-		before, _ := agent.tool("clipboard_read", map[string]any{"device": x.id})
-		if _, err := agent.tool("clipboard_update", map[string]any{"device": x.id, "text": mark}); err != nil {
+		before, _ := agent.tool("clipboard_read", map[string]any{"device": x.id, "handle": agent.handle})
+		if _, err := agent.tool("clipboard_update", map[string]any{"device": x.id, "handle": agent.handle, "text": mark}); err != nil {
 			return fmt.Errorf("clipboard_update: %v", err)
 		}
 		if was, _ := before["text"].(string); was != "" {
-			defer agent.tool("clipboard_update", map[string]any{"device": x.id, "text": was})
+			defer agent.tool("clipboard_update", map[string]any{"device": x.id, "handle": agent.handle, "text": was})
 		}
-		read, err := agent.tool("clipboard_read", map[string]any{"device": x.id})
+		read, err := agent.tool("clipboard_read", map[string]any{"device": x.id, "handle": agent.handle})
 		if err != nil {
 			return fmt.Errorf("clipboard_read: %v", err)
 		}

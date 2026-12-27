@@ -110,14 +110,18 @@ func daemonChecks(t *table, acc *account) {
 		if err != nil {
 			return err
 		}
-		agent = agent.inWindow("smoke-sealed-" + lower(4))
-		if _, err := agent.tool("instructions_list", map[string]any{"device": d.id}); err != nil {
+		rules, err := agent.tool("instructions_list", map[string]any{"device": d.id})
+		if err != nil {
 			return err
 		}
-		if _, err := agent.tool("connect", map[string]any{"device": d.id}); err != nil {
+		handle, _ := rules["handle"].(string)
+		if handle == "" {
+			return fmt.Errorf("instructions_list answered no handle: %v", rules)
+		}
+		if _, err := agent.tool("connect", map[string]any{"device": d.id, "handle": handle}); err != nil {
 			return fmt.Errorf("connect: %w", err)
 		}
-		_, err = agent.tool("chat_list", map[string]any{"device": d.id})
+		_, err = agent.tool("chat_list", map[string]any{"device": d.id, "handle": handle})
 		return err
 	})
 

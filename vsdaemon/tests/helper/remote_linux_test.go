@@ -50,6 +50,9 @@ func (s *session) ReadClipboard() (string, error) {
 	return s.clip, s.clipErr
 }
 func (s *session) WriteClipboard(string) (bool, error) { return false, nil }
+func (s *session) ReadScreen() (wire.ScreenReadResult, error) {
+	return wire.ScreenReadResult{Width: s.width, Height: 800, Elements: []wire.ScreenElement{{Role: "button", Name: "OK", X: 0.5, Y: 0.5}}}, nil
+}
 
 type sessionScreen struct{ s *session }
 

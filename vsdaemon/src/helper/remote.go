@@ -234,6 +234,25 @@ func clipboardFromSession(c *Conn) (string, error) {
 	return string(answer), nil
 }
 
+// readScreenFromSession asks the copy for its session's accessibility tree.
+func readScreenFromSession(c *Conn) (wire.ScreenReadResult, error) {
+	if c == nil {
+		return wire.ScreenReadResult{}, wire.NobodySignedIn("Screen read")
+	}
+	answer, err := c.ask(askReadScreen, nil, screen.ReadLimit)
+	if err != nil {
+		return wire.ScreenReadResult{}, err
+	}
+	var out wire.ScreenReadResult
+	if err := json.Unmarshal(answer, &out); err != nil {
+		return wire.ScreenReadResult{}, err
+	}
+	if out.Elements == nil {
+		out.Elements = []wire.ScreenElement{}
+	}
+	return out, nil
+}
+
 // linkedSound is the session's sound, read from the copy a little at a time.
 type linkedSound struct{ conn *Conn }
 

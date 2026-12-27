@@ -375,6 +375,11 @@ func (s *rdpSession) Selected() (string, error) {
 // Paste is text pasted onto the desktop, typed where the keyboard is.
 func (s *rdpSession) Paste(text string) { s.typeText(text) }
 
+// Elements is unavailable over RDP, which carries only pixels.
+func (s *rdpSession) Elements() (wire.ScreenReadResult, error) {
+	return wire.ScreenReadResult{}, wire.FeatureUnavailable("on_jump_device", "screen.read", "RDP Jump Device has no accessibility tree; use screen.view")
+}
+
 // ScanKey is a key as RDP sends it: its set-1 scancode, 0xE0 in the high byte
 // for an extended key, and whether Shift is held for it.
 type ScanKey struct {

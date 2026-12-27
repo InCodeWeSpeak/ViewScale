@@ -30,6 +30,8 @@ type Desktop interface {
 	ReadClipboard() (string, error)
 	// WriteClipboard says typed when the text went in as keys instead.
 	WriteClipboard(text string) (typed bool, err error)
+	// ReadScreen reads visible UI elements from the session's accessibility tree.
+	ReadScreen() (wire.ScreenReadResult, error)
 	Sound() (sound.Source, error)
 	// SessionChanged is closed the next time the session is reached another
 	// way: a copy linked, or gone. Anything opened before it is stale. Nil,
@@ -64,4 +66,11 @@ func (l Local) WriteClipboard(text string) (bool, error) {
 		return false, screen.ErrNoDesktop
 	}
 	return false, input.SetClipboardText(text)
+}
+
+func (l Local) ReadScreen() (wire.ScreenReadResult, error) {
+	if l.None() {
+		return wire.ScreenReadResult{}, screen.ErrNoDesktop
+	}
+	return screen.Read()
 }

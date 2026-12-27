@@ -103,30 +103,34 @@ func (x *target) policyCLI(words string) (string, error) {
 	return x.v.ssh(fmt.Sprintf("sudo -n %s policy %s", x.program(), words))
 }
 
-// agentOn is the run's agent in a window of its own, holding a Device after
+// agentOn is the run's agent holding a Device on a handle of its own after
 // reading its instructions.
-func (x *target) agentOn(device, window string) (caller, error) {
+func (x *target) agentOn(device, _ string) (caller, error) {
 	agent, err := x.acc.agentOf()
 	if err != nil {
 		return caller{}, err
 	}
-	agent = agent.inWindow(window + "-" + x.v.Name + "-" + lower(4))
-	if _, err := agent.tool("instructions_list", map[string]any{"device": device}); err != nil {
+	rules, err := agent.tool("instructions_list", map[string]any{"device": device})
+	if err != nil {
 		return agent, err
 	}
-	_, err = agent.tool("connect", map[string]any{"device": device})
-	return agent, err
+	handle, _ := rules["handle"].(string)
+	if handle == "" {
+		return agent, fmt.Errorf("instructions_list answered no handle: %v", rules)
+	}
+	_, err = agent.tool("connect", map[string]any{"device": device, "handle": handle})
+	return agent.withHandle(handle), err
 }
 
 // agentRuns has an agent holding device type a command and waits to read
 // what it printed; windows is PowerShell's shell rather than a POSIX one.
 func agentRuns(agent caller, device string, windows bool) error {
 	mark := "smoke-agent-" + lower(6)
-	if _, err := agent.tool("terminal_type", map[string]any{"device": device, "text": "echo " + mark}); err != nil {
+	if _, err := agent.tool("terminal_type", map[string]any{"device": device, "handle": agent.handle, "text": "echo " + mark}); err != nil {
 		return fmt.Errorf("terminal_type: %w", err)
 	}
 	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(time.Second) {
-		read, err := agent.tool("terminal_read", map[string]any{"device": device})
+		read, err := agent.tool("terminal_read", map[string]any{"device": device, "handle": agent.handle})
 		if err != nil {
 			return fmt.Errorf("terminal_read: %w", err)
 		}
@@ -146,7 +150,7 @@ func agentRunsOnce(agent caller, device string, windows bool) error {
 	if windows {
 		command = "echo " + mark + "; cmd /c exit 3"
 	}
-	ran, err := agent.tool("terminal_run", map[string]any{"device": device, "command": command})
+	ran, err := agent.tool("terminal_run", map[string]any{"device": device, "handle": agent.handle, "command": command})
 	if err != nil {
 		return fmt.Errorf("terminal_run: %w", err)
 	}
@@ -281,13 +285,13 @@ func (x *target) policySwap(group string, names []string) {
 		if err != nil {
 			return fmt.Errorf("connect: %v", err)
 		}
-		_, err = agent.tool("terminal_type", map[string]any{"device": x.id, "text": "echo nothing"})
+		_, err = agent.tool("terminal_type", map[string]any{"device": x.id, "handle": agent.handle, "text": "echo nothing"})
 		if why := refusedAs(err, "Not allowed by Policy: agent_commands is off."); why != nil {
 			return fmt.Errorf("terminal_type %v", why)
 		}
-		_, err = agent.tool("screen_read", map[string]any{"device": x.id})
+		_, err = agent.tool("screen_view", map[string]any{"device": x.id, "handle": agent.handle})
 		if why := refusedAs(err, "Not allowed by Policy: agent_screen_view is off."); why != nil {
-			return fmt.Errorf("screen_read %v", why)
+			return fmt.Errorf("screen_view %v", why)
 		}
 		return x.open(func(c *channel) error { return c.terminalOn(80, 24) })
 	})
@@ -341,8 +345,8 @@ func (x *target) policySwap(group string, names []string) {
 			return err
 		}
 		if x.v.Desktop {
-			if got, err := agent.tool("screen_read", map[string]any{"device": x.id}); err != nil || got["image"] != true {
-				return fmt.Errorf("screen_read answered %v %v", got, err)
+			if got, err := agent.tool("screen_view", map[string]any{"device": x.id, "handle": agent.handle}); err != nil || got["image"] != true {
+				return fmt.Errorf("screen_view answered %v %v", got, err)
 			}
 		}
 		return nil
@@ -476,9 +480,9 @@ func (x *target) policyPrompts() {
 				return fmt.Errorf("connect: %v", err)
 			}
 			return allow(func() error {
-				got, err := agent.tool("screen_read", map[string]any{"device": t.id})
+				got, err := agent.tool("screen_view", map[string]any{"device": t.id, "handle": agent.handle})
 				if err == nil && got["image"] != true {
-					err = fmt.Errorf("screen_read answered %v", got)
+					err = fmt.Errorf("screen_view answered %v", got)
 				}
 				return err
 			}, "wants to see the screen.", "v", "View")

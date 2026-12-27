@@ -48,22 +48,19 @@ func MCPSessionOf(ctx context.Context, db *sql.DB, id, sessionID string) (*MCPSe
 	return &s, nil
 }
 
-// MCPSessionAdd writes a new window on the Connection sessionID.
-func MCPSessionAdd(ctx context.Context, db *sql.DB, id, sessionID string, now int64) error {
-	_, err := db.ExecContext(ctx, "INSERT INTO mcp_sessions (id,session_id,created_at,last_used_at) VALUES (?,?,?,?)", id, sessionID, now, now)
-	return err
-}
-
-// MCPSessionUsed moves a window's last use forward to now.
+// MCPSessionUsed moves a handle's last use forward to now.
 func MCPSessionUsed(ctx context.Context, db *sql.DB, id string, now int64) error {
 	_, err := db.ExecContext(ctx, "UPDATE mcp_sessions SET last_used_at=? WHERE id=?", now, id)
 	return err
 }
 
-// MCPInstructionsRead writes onto a window the Device whose instructions it
-// was handed, their hash and now, which connect holds the Device on.
-func MCPInstructionsRead(ctx context.Context, db *sql.DB, id, deviceID, hash string, now int64) error {
-	_, err := db.ExecContext(ctx, "UPDATE mcp_sessions SET instructions_device_id=?,instructions_hash=?,instructions_at=?,last_used_at=? WHERE id=?", deviceID, hash, now, now, id)
+// MCPInstructionsRead writes a new handle on the Connection sessionID,
+// recording the Device whose instructions it was handed, their hash and now,
+// which connect holds the Device on.
+func MCPInstructionsRead(ctx context.Context, db *sql.DB, id, sessionID, deviceID, hash string, now int64) error {
+	_, err := db.ExecContext(ctx,
+		"INSERT INTO mcp_sessions (id,session_id,instructions_device_id,instructions_hash,instructions_at,created_at,last_used_at) VALUES (?,?,?,?,?,?,?)",
+		id, sessionID, deviceID, hash, now, now, now)
 	return err
 }
 

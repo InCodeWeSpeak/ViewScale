@@ -92,27 +92,27 @@ func (d *Daemon) agentAsk(c *Channel, p wire.AgentAsk) (any, error) {
 	return method.ask(d, s, p.Params)
 }
 
-// lookJumpDevice is an agent's one picture of a Web Jump Device's page or an
-// RDP Jump Device's desktop, taken after driving it when there are actions,
-// given settleMS to show: the last picture it drew, the one whoever joins
-// next is sent.
-func (d *Daemon) lookJumpDevice(c *Side, actions json.RawMessage, settleMS int) (any, error) {
-	h, page, err := c.line.Desktop()
+// readJumpDevice reads visible UI elements from a Web Jump Device's page;
+// RDP Jump Devices have no accessibility tree.
+func (d *Daemon) readJumpDevice(c *Side) (any, error) {
+	_, page, err := c.line.Desktop()
 	if err != nil {
 		return nil, err
 	}
-	if actions != nil {
-		events, err := viewing.Events(actions)
-		if err != nil {
-			return nil, wire.RefusedBy(err)
-		}
-		if len(events) == 0 {
-			return nil, wire.RefusedBy(wire.Required("nothing_to_do", "actions"))
-		}
-		if err := page.Pointer().Inject(events); err != nil {
-			return nil, wire.RefusedBy(err)
-		}
-		time.Sleep(time.Duration(wire.Clamp(settleMS, 0, 5000)) * time.Millisecond)
+	out, err := page.Elements()
+	if err != nil {
+		return nil, wire.RefusedBy(err)
+	}
+	return out, nil
+}
+
+// viewJumpDevice is an agent's one picture of a Web Jump Device's page or an
+// RDP Jump Device's desktop: the last picture it drew, the one whoever joins
+// next is sent.
+func (d *Daemon) viewJumpDevice(c *Side) (any, error) {
+	h, _, err := c.line.Desktop()
+	if err != nil {
+		return nil, err
 	}
 	// A desktop just signed in to may not have drawn yet.
 	for waited := time.Duration(0); ; waited += lookStep {
@@ -124,6 +124,26 @@ func (d *Daemon) lookJumpDevice(c *Side, actions json.RawMessage, settleMS int) 
 		}
 		time.Sleep(lookStep)
 	}
+}
+
+// useJumpDevice injects pointer and keyboard events onto a Web Jump Device's
+// page or an RDP Jump Device's desktop.
+func (d *Daemon) useJumpDevice(c *Side, actions json.RawMessage) (any, error) {
+	_, page, err := c.line.Desktop()
+	if err != nil {
+		return nil, err
+	}
+	events, err := viewing.Events(actions)
+	if err != nil {
+		return nil, wire.RefusedBy(err)
+	}
+	if len(events) == 0 {
+		return nil, wire.RefusedBy(wire.Required("nothing_to_do", "actions"))
+	}
+	if err := page.Pointer().Inject(events); err != nil {
+		return nil, wire.RefusedBy(err)
+	}
+	return map[string]any{"ok": true}, nil
 }
 
 // jumpDeviceClipboard is an agent's clipboard on a Web Jump Device's page or

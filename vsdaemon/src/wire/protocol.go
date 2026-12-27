@@ -472,8 +472,31 @@ type AgentAsk struct {
 // What an agent's asks carry, where it is not what the same message carries on
 // a channel.
 type ScreenUseAsk struct {
-	Actions  json.RawMessage `json:"actions"`
-	SettleMS int             `json:"settle_ms"`
+	Actions json.RawMessage `json:"actions"`
+}
+
+// ScreenElement is one visible UI element on the screen, read from the OS
+// accessibility tree or a Web Jump Device's page, with its center in 0..1
+// coordinates ready for screen.use.
+type ScreenElement struct {
+	Role    string  `json:"role"`
+	Name    string  `json:"name,omitempty"`
+	Value   string  `json:"value,omitempty"`
+	X       float64 `json:"x"`
+	Y       float64 `json:"y"`
+	W       float64 `json:"w,omitempty"`
+	H       float64 `json:"h,omitempty"`
+	Focused bool    `json:"focused,omitempty"`
+	Checked *bool   `json:"checked,omitempty"`
+}
+
+// ScreenReadResult is screen.read's answer: the screen's dimensions and its
+// visible UI elements, in tree order.
+type ScreenReadResult struct {
+	Width     int             `json:"width,omitempty"`
+	Height    int             `json:"height,omitempty"`
+	Elements  []ScreenElement `json:"elements"`
+	Truncated bool            `json:"truncated,omitempty"`
 }
 
 type SayAsk struct {
