@@ -6,13 +6,12 @@ const defined=o=>Object.fromEntries(Object.entries(o).filter(([,v])=>v!==undefin
 // A new Policy starts as the app server's own column defaults do, so what is shown
 // before anything is changed is what is made.
 const blankPolicy=()=>({id:NEW_ID('policy'),name:'',desc:'',
-  connect:'allow',commands:'prompt',view:'prompt',control:'prompt',files:'prompt',elevate:'prompt',jumpServer:'off',
-  agentConnect:'allow',agentCommands:'prompt',agentView:'prompt',agentControl:'off',agentElevate:'off'});
+  connect:'allow',commands:'prompt',view:'prompt',control:'prompt',files:'prompt',elevate:'prompt',jumpServer:'disabled',
+  agentConnect:'allow',agentCommands:'prompt',agentView:'prompt',agentControl:'disabled',agentFiles:'disabled',agentElevate:'disabled'});
 
 // Every setting a Policy holds, for each audience and for the Device itself:
-// the record's key, the field the app server takes, and its label. Agents have
-// no Files: they work on files through commands. Jump Server is the Device's, on
-// Details: whether Jump Devices can be added through it.
+// the record's key, the field the app server takes, and its label. Jump Server
+// is the Device's, on Details: whether Jump Devices can be added through it.
 const POLICY_LEVELS={
   person:[
     ['connect','person_connect','Connect'],
@@ -27,6 +26,7 @@ const POLICY_LEVELS={
     ['agentCommands','agent_commands','Commands'],
     ['agentView','agent_screen_view','Screen View'],
     ['agentControl','agent_screen_control','Screen Control'],
+    ['agentFiles','agent_files','Files'],
     ['agentElevate','agent_elevate','Elevate'],
   ],
   device:[
@@ -37,8 +37,8 @@ const ALL_LEVELS=[...POLICY_LEVELS.person,...POLICY_LEVELS.agent,...POLICY_LEVEL
 
 // How many of a Policy's settings stand at each level, all of them together.
 function levelCounts(p){
-  const n={off:0,prompt:0,allow:0};
-  for(const [key] of ALL_LEVELS)n[p[key] in n?p[key]:'off']++;
+  const n={disabled:0,prompt:0,allow:0};
+  for(const [key] of ALL_LEVELS)n[p[key] in n?p[key]:'disabled']++;
   return n;
 }
 
@@ -49,7 +49,7 @@ S.policy=()=>listPage({view:'policy',total:TOTALS.policies,
     const n=levelCounts(p);
     return `<tr class="link" onclick="${open(p.id)}">
         <td><div class="row">${esc(p.name)}</div><span class="sub">${esc(p.desc)}</span></td>
-        <td>${n.allow?b(n.allow+' allow','ok'):''} ${n.prompt?b(n.prompt+' prompt','warn'):''} ${n.off?b(n.off+' off','bad'):''}</td></tr>`;
+        <td>${n.allow?b(n.allow+' allow','ok'):''} ${n.prompt?b(n.prompt+' prompt','warn'):''} ${n.disabled?b(n.disabled+' disabled','bad'):''}</td></tr>`;
   })});
 
 F.policy=id=>{
@@ -84,25 +84,25 @@ F.policy=id=>{
 };
 
 
-// Every setting takes the same three levels. Off refuses, Prompt asks the
+// Every setting takes the same three levels. Disabled refuses, Prompt asks the
 // person at the computer, Allow goes ahead.
 const LEVELS=[
-  ['off','Off',''],
+  ['disabled','Disabled',''],
   ['prompt','Prompt','Asked at the computer.'],
   ['allow','Allow',''],
 ];
-const RANK={off:0,prompt:1,allow:2};
+const RANK={disabled:0,prompt:1,allow:2};
 // Elevate's Prompt is Windows' own question at the computer, and its Allow
 // adds an administrator's name and password from the viewer.
 const ELEVATE_LEVELS=[
-  ['off','Off',''],
+  ['disabled','Disabled',''],
   ['prompt','Prompt','Windows asks at the computer.'],
   ['allow','Allow',''],
 ];
-// Jump Server is on or off: it is the Device's, and a Jump Server is
+// Jump Server is disabled or allow: it is the Device's, and a Jump Server is
 // usually a box nobody sits at to answer.
 const JUMP_LEVELS=[
-  ['off','Off',''],
+  ['disabled','Disabled',''],
   ['allow','Allow',''],
 ];
 

@@ -184,14 +184,14 @@ func TestSegmentsGroupsPolicies(t *testing.T) {
 	// A Policy, made by an admin and refused below; Control above View is
 	// refused; its hash is made when it is.
 	w.want(403, "Insufficient permissions.", m, "POST", w.path("/policies"), map[string]any{"name": "P"})
-	w.want(400, "agent_screen_control cannot exceed agent_screen_view.", o, "POST", w.path("/policies"), map[string]any{"name": "P", "agent_screen_view": "off", "agent_screen_control": "prompt"})
+	w.want(400, "agent_screen_control cannot exceed agent_screen_view.", o, "POST", w.path("/policies"), map[string]any{"name": "P", "agent_screen_view": "disabled", "agent_screen_control": "prompt"})
 	p := w.want(201, "", o, "POST", w.path("/policies"), map[string]any{"name": "P", "agent_commands": "allow"})
 	pol := p["id"].(string)
 	if p["hash"] == nil {
 		t.Fatal("a new Policy has no hash")
 	}
 	w.want(409, "Policy name already exists.", o, "POST", w.path("/policies"), map[string]any{"name": "P"})
-	w.want(400, "agent_commands must be one of off, prompt or allow.", o, "PATCH", w.path("/policies/"+pol), map[string]any{"agent_commands": "always"})
+	w.want(400, "agent_commands must be one of disabled, prompt or allow.", o, "PATCH", w.path("/policies/"+pol), map[string]any{"agent_commands": "always"})
 
 	// A rule change changes the Policy's hash; a name change does not.
 	hash := func() string {

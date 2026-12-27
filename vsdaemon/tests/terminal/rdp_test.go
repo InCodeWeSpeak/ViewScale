@@ -79,7 +79,7 @@ func TestRDPHeldToScreenControl(t *testing.T) {
 	err := answer(t, func(done func(error)) {
 		line.OpenPage(wire.ScreenStartParams{User: "u", Password: "p"}, done)
 	})
-	if !errors.Is(err, wire.Coded(wire.CodeNotAllowed, "")) || err.Error() != "Not allowed by Policy: person_screen_control is off." {
+	if !errors.Is(err, wire.Coded(wire.CodeNotAllowed, "")) || err.Error() != "Not allowed by Policy: person_screen_control is disabled." {
 		t.Fatalf("Screen with Screen Control off answered %v", err)
 	}
 }

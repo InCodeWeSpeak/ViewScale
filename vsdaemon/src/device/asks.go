@@ -143,26 +143,11 @@ func (d *Daemon) useJumpDevice(c *Side, actions json.RawMessage) (any, error) {
 	if err := page.Pointer().Inject(events); err != nil {
 		return nil, wire.RefusedBy(err)
 	}
+	time.Sleep(300 * time.Millisecond)
+	if out, err := page.Elements(); err == nil {
+		return out, nil
+	}
 	return map[string]any{"ok": true}, nil
-}
-
-// jumpDeviceClipboard is an agent's clipboard on a Web Jump Device's page or
-// an RDP Jump Device's desktop, as a person's is: text pasted by typing it, or
-// with none, what is selected on the page or the last text the host copied.
-func (d *Daemon) jumpDeviceClipboard(c *Side, text *string) (any, error) {
-	_, page, err := c.line.Desktop()
-	if err != nil {
-		return nil, err
-	}
-	if text != nil {
-		page.Paste(*text)
-		return map[string]any{"typed": true}, nil
-	}
-	copied, err := page.Selected()
-	if err != nil {
-		return nil, wire.RefusedBy(err)
-	}
-	return map[string]any{"text": copied}, nil
 }
 
 // How long a look at a Jump Device's desktop waits for its first picture, and

@@ -2,6 +2,7 @@ package device
 
 import (
 	"encoding/json"
+	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/files"
 	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/wire"
 	"sync"
 	"time"
@@ -203,34 +204,6 @@ func methodTable() map[string]method {
 		// is driving it.
 		"page.update": {priority: priorityUse, jumpDevice: true, needs: need(wire.KindScreenControl),
 			channel: Call(func(d *Daemon, c *Side, p wire.PageUpdateParams) (any, error) { return nil, c.line.Go(p.To) })},
-		// Copying and pasting are driving the screen, as Ctrl+C and a paste are on
-		// the page.
-		"clipboard.read": {priority: priorityUse, jumpDevice: true, needs: need(wire.KindScreenControl),
-			channel: Call(func(d *Daemon, c *Side, _ struct{}) (any, error) {
-				return d.screen.ChannelClipboard(c.seat, wire.ChannelClipboardParams{})
-			}),
-			ask: func(d *Daemon, c *Side, _ json.RawMessage) (any, error) {
-				if c.JumpDevice != nil {
-					return d.jumpDeviceClipboard(c, nil)
-				}
-				return d.screen.AskClipboard(c.seat, nil)
-			}},
-		"clipboard.update": {priority: priorityUse, jumpDevice: true, needs: need(wire.KindScreenControl),
-			channel: Call(func(d *Daemon, c *Side, p wire.ClipboardUpdateParams) (any, error) {
-				if p.Text == "" {
-					return nil, wire.RefusedBy(wire.Required("no_text", "text"))
-				}
-				return d.screen.ChannelClipboard(c.seat, wire.ChannelClipboardParams{Text: p.Text})
-			}),
-			ask: onAsk(func(d *Daemon, c *Side, p wire.ClipboardUpdateParams) (any, error) {
-				if p.Text == "" {
-					return nil, wire.RefusedBy(wire.Required("no_text", "text"))
-				}
-				if c.JumpDevice != nil {
-					return d.jumpDeviceClipboard(c, &p.Text)
-				}
-				return d.screen.AskClipboard(c.seat, &p.Text)
-			})},
 		// What the client types into its session, and a file's bytes on their way
 		// in, are raw frames, which carry no audience: they belong to the side
 		// whose call opened the session or the upload.
@@ -286,6 +259,28 @@ func methodTable() map[string]method {
 		"files.get":    {priority: priorityBulk, needs: need(wire.KindFiles), channel: CallLater(func(_ *Daemon, c *Side, p wire.FilesGetParams, reply wire.Reply) { c.Files.Get(p, reply) })},
 		"files.put":    {priority: priorityBulk, needs: need(wire.KindFiles), channel: Call(func(_ *Daemon, c *Side, p wire.FilesPutParams) (any, error) { c.frames.Store(c); return c.Files.Put(p) })},
 		"files.delete": {priority: priorityBulk, needs: need(wire.KindFiles), channel: Call(func(_ *Daemon, c *Side, p wire.FilesDeleteParams) (any, error) { return c.Files.Remove(p) })},
+		// Agent text file tools: gated by Files.
+		"files.read": {priority: priorityUse, needs: need(wire.KindFiles), ask: onAsk(func(_ *Daemon, _ *Side, p wire.FilesReadAsk) (any, error) {
+			out, err := files.ReadText(p)
+			if err != nil {
+				return nil, wire.RefusedBy(err)
+			}
+			return out, nil
+		})},
+		"files.update": {priority: priorityUse, needs: need(wire.KindFiles), ask: onAsk(func(_ *Daemon, c *Side, p wire.FilesUpdateAsk) (any, error) {
+			out, err := files.UpdateText(c.Who(), p)
+			if err != nil {
+				return nil, wire.RefusedBy(err)
+			}
+			return out, nil
+		})},
+		"files.create": {priority: priorityUse, needs: need(wire.KindFiles), ask: onAsk(func(_ *Daemon, c *Side, p wire.FilesCreateAsk) (any, error) {
+			out, err := files.CreateText(c.Who(), p)
+			if err != nil {
+				return nil, wire.RefusedBy(err)
+			}
+			return out, nil
+		})},
 		// The word that the client has switched, taken in order with the bulk
 		// around it: what arrived directly and was held for the word joins the
 		// queue behind it.

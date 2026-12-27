@@ -22,12 +22,12 @@ func (a Audience) Valid() bool { return a == AudiencePerson || a == AudienceAgen
 // ErrAudience is a call that says neither audience.
 var ErrAudience = MustBe("bad_audience", "audience", "person or agent")
 
-// Level is what one Policy setting says for one audience: off refuses, prompt
-// asks the person at the computer, allow goes ahead with no question.
+// Level is what one Policy setting says for one audience: disabled refuses,
+// prompt asks the person at the computer, allow goes ahead with no question.
 type Level string
 
 const (
-	LevelOff    Level = "off"
+	LevelOff    Level = "disabled"
 	LevelPrompt Level = "prompt"
 	LevelAllow  Level = "allow"
 )
@@ -70,9 +70,9 @@ type PolicyForDevice struct {
 	// The pointer, the keyboard and the clipboard; never above Screen View.
 	PersonScreenControl Level `json:"person_screen_control"`
 	AgentScreenControl  Level `json:"agent_screen_control"`
-	// The computer's files are people's alone: an agent works on files through
-	// commands.
+	// The computer's files: listing, transfer, and text file tools.
 	PersonFiles Level `json:"person_files"`
+	AgentFiles  Level `json:"agent_files"`
 	// Raising this Device to administrator. Prompt is a UAC prompt at the
 	// computer; allow is that, or an administrator's own name and password.
 	PersonElevate Level `json:"person_elevate"`
@@ -499,6 +499,39 @@ type ScreenReadResult struct {
 	Truncated bool            `json:"truncated,omitempty"`
 }
 
+// FilesReadAsk is an agent's text read of one file, by 1-indexed line range.
+type FilesReadAsk struct {
+	Path      string `json:"path"`
+	StartLine int    `json:"start_line,omitempty"`
+	EndLine   int    `json:"end_line,omitempty"`
+}
+
+// FilesReadResult is files.read's answer.
+type FilesReadResult struct {
+	Path       string `json:"path"`
+	StartLine  int    `json:"start_line"`
+	EndLine    int    `json:"end_line"`
+	TotalLines int    `json:"total_lines"`
+	Truncated  bool   `json:"truncated,omitempty"`
+	Content    string `json:"content"`
+}
+
+// FilesUpdateAsk is an exact search-and-replace edit of a text file.
+type FilesUpdateAsk struct {
+	Path        string `json:"path"`
+	Target      string `json:"target"`
+	Replacement string `json:"replacement"`
+	All         bool   `json:"all,omitempty"`
+}
+
+// FilesCreateAsk writes a text file, refusing to clobber an existing one unless
+// Overwrite is true.
+type FilesCreateAsk struct {
+	Path      string `json:"path"`
+	Content   string `json:"content"`
+	Overwrite bool   `json:"overwrite,omitempty"`
+}
+
 type SayAsk struct {
 	Text string `json:"text"`
 }
@@ -513,11 +546,6 @@ type ScreensUpdateParams struct {
 // own address.
 type PageUpdateParams struct {
 	To string `json:"to"`
-}
-
-// clipboard.update: text on the clipboard.
-type ClipboardUpdateParams struct {
-	Text string `json:"text"`
 }
 
 // What the client may use now, so it can show what is there: each setting's
@@ -724,18 +752,6 @@ type ChannelSizeParams struct {
 	Height int `json:"height"`
 }
 
-// clipboard.read and clipboard.update: with text, that goes on this computer's clipboard;
-// asked without, it is answered with what is on it.
-type ChannelClipboardParams struct {
-	Text string `json:"text,omitempty"`
-	// Said back when text was put on this computer's clipboard, so whoever asked
-	// knows it is there before pressing paste at this end.
-	Written bool `json:"written,omitempty"`
-	// Said instead of written when the text was typed: the lock screen and a
-	// UAC prompt take no paste, so there is nothing for paste to press.
-	Typed bool `json:"typed,omitempty"`
-}
-
 // channel.close, both ways between this Device and the app server, which reads
 // which channel it is.
 type ChannelCloseParams struct {
@@ -909,10 +925,7 @@ func (p *PolicyForDevice) Level(a Audience, k Kind) Level {
 			l = view
 		}
 	case KindFiles:
-		if a != AudiencePerson {
-			return LevelOff
-		}
-		l = p.PersonFiles
+		l = pair[Level]{p.PersonFiles, p.AgentFiles}.of(a)
 	case KindElevate:
 		l = pair[Level]{p.PersonElevate, p.AgentElevate}.of(a)
 	case KindJumpServer:

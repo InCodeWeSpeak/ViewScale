@@ -23,13 +23,13 @@ import (
 )
 
 // session is a copy's own session as the test makes it: a screen width
-// wide, asleep or not, a clipboard holding clip, and keys that count what
-// they are asked to type.
+// wide, asleep or not, a label reported by ReadScreen, and keys that count
+// what they are asked to type.
 type session struct {
 	width    int
 	asleep   bool
-	clip     string
-	clipErr  error
+	label    string
+	readErr  error
 	hold     chan struct{}
 	injected *atomic.Int32
 }
@@ -43,15 +43,18 @@ func (s *session) Capturer() (screen.Capturer, error) {
 	return &sessionScreen{s}, nil
 }
 func (s *session) Injector() (input.Injector, error) { return sessionKeys{s}, nil }
-func (s *session) ReadClipboard() (string, error) {
+func (s *session) ReadScreen() (wire.ScreenReadResult, error) {
 	if s.hold != nil {
 		<-s.hold
 	}
-	return s.clip, s.clipErr
-}
-func (s *session) WriteClipboard(string) (bool, error) { return false, nil }
-func (s *session) ReadScreen() (wire.ScreenReadResult, error) {
-	return wire.ScreenReadResult{Width: s.width, Height: 800, Elements: []wire.ScreenElement{{Role: "button", Name: "OK", X: 0.5, Y: 0.5}}}, nil
+	if s.readErr != nil {
+		return wire.ScreenReadResult{}, s.readErr
+	}
+	name := s.label
+	if name == "" {
+		name = "OK"
+	}
+	return wire.ScreenReadResult{Width: s.width, Height: 800, Elements: []wire.ScreenElement{{Role: "button", Name: name, X: 0.5, Y: 0.5}}}, nil
 }
 
 type sessionScreen struct{ s *session }
@@ -133,7 +136,7 @@ func TestWaylandOn(t *testing.T) {
 func TestSeatThroughCopy(t *testing.T) {
 	seat := seatWithDesktop(t)
 	remote := seat.Remote()
-	link(t, seat, helper.Copy{Desktop: &session{width: 1280, clip: "from the copy"}})
+	link(t, seat, helper.Copy{Desktop: &session{width: 1280, label: "from the copy"}})
 
 	c, err := remote.Capturer()
 	if _, linked := c.(*helper.LinkedCapturer); err != nil || !linked {
@@ -146,8 +149,8 @@ func TestSeatThroughCopy(t *testing.T) {
 		t.Fatalf("the copy's picture came back %q, %v", picture, err)
 	}
 	c.Close()
-	if text, err := remote.ReadClipboard(); err != nil || text != "from the copy" {
-		t.Fatalf("the clipboard read %q, %v, not the copy's", text, err)
+	if tree, err := remote.ReadScreen(); err != nil || len(tree.Elements) != 1 || tree.Elements[0].Name != "from the copy" {
+		t.Fatalf("ReadScreen answered %+v, %v, not the copy's", tree, err)
 	}
 
 	// Xorg, or nobody signed in: no copy offers a screen, and the service
@@ -168,7 +171,7 @@ func TestCopyReplacedMidSession(t *testing.T) {
 	seat := seatWithDesktop(t)
 	remote := seat.Remote()
 	var first, second atomic.Int32
-	link(t, seat, helper.Copy{Desktop: &session{width: 1280, asleep: true, clip: "first copy", injected: &first}})
+	link(t, seat, helper.Copy{Desktop: &session{width: 1280, asleep: true, label: "first copy", injected: &first}})
 	before, err := remote.Capturer()
 	if err != nil {
 		t.Fatal(err)
@@ -196,7 +199,7 @@ func TestCopyReplacedMidSession(t *testing.T) {
 	// copy links in its place. Whoever waits on the session hears it moved.
 	moved := remote.SessionChanged()
 	seat.Unlink()
-	link(t, seat, helper.Copy{Desktop: &session{width: 1920, clip: "second copy", injected: &second}})
+	link(t, seat, helper.Copy{Desktop: &session{width: 1920, label: "second copy", injected: &second}})
 	select {
 	case <-moved:
 	default:
@@ -212,8 +215,8 @@ func TestCopyReplacedMidSession(t *testing.T) {
 	if w, _, err := after.Open(80); err != nil || w != 1920 {
 		t.Fatalf("the screen opened again at %d, %v, not on the new copy", w, err)
 	}
-	if text, err := remote.ReadClipboard(); err != nil || text != "second copy" {
-		t.Fatalf("the clipboard read %q, %v, not the new copy's", text, err)
+	if tree, err := remote.ReadScreen(); err != nil || len(tree.Elements) != 1 || tree.Elements[0].Name != "second copy" {
+		t.Fatalf("ReadScreen answered %+v, %v, not the new copy's", tree, err)
 	}
 	// The keys of a channel that stayed open go to the new copy.
 	typed := first.Load()
@@ -230,13 +233,13 @@ func TestCopyReplacedMidSession(t *testing.T) {
 // words.
 func TestErrorsCrossAsSentinels(t *testing.T) {
 	seat := seatWithDesktop(t)
-	copy := &session{clipErr: wire.ErrNoSound}
+	copy := &session{readErr: wire.ErrNoSound}
 	link(t, seat, helper.Copy{Desktop: copy})
-	if _, err := seat.Remote().ReadClipboard(); !errors.Is(err, wire.ErrNoSound) {
+	if _, err := seat.Remote().ReadScreen(); !errors.Is(err, wire.ErrNoSound) {
 		t.Fatalf("a coded error crossed as %v", err)
 	}
-	copy.clipErr = errors.New("plain words")
-	if _, err := seat.Remote().ReadClipboard(); err == nil || err.Error() != "plain words" || wire.CodeOf(err) != "" {
+	copy.readErr = errors.New("plain words")
+	if _, err := seat.Remote().ReadScreen(); err == nil || err.Error() != "plain words" || wire.CodeOf(err) != "" {
 		t.Fatalf("an uncoded error crossed as %v", err)
 	}
 }
@@ -251,7 +254,7 @@ func TestUnansweredAskClosesTheLink(t *testing.T) {
 	link(t, seat, helper.Copy{Desktop: &session{width: 640, hold: held}})
 	failed := make(chan error, 1)
 	go func() {
-		_, err := remote.ReadClipboard()
+		_, err := remote.ReadScreen()
 		failed <- err
 	}()
 	time.Sleep(100 * time.Millisecond)
@@ -260,14 +263,14 @@ func TestUnansweredAskClosesTheLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	if w, _, err := c.Open(80); err != nil || w != 640 {
-		t.Fatalf("the screen waited behind the clipboard: %d, %v", w, err)
+		t.Fatalf("the screen waited behind ReadScreen: %d, %v", w, err)
 	}
 	select {
 	case err := <-failed:
 		if err == nil {
 			t.Fatal("an ask never answered succeeded")
 		}
-	case <-time.After(helper.Limit + 2*time.Second):
+	case <-time.After(helper.Limit + screen.ReadLimit + 2*time.Second):
 		t.Fatal("an ask never answered was waited on past its limit")
 	}
 	if _, _, err := c.Next(); err == nil {
@@ -306,7 +309,7 @@ func TestCrossedAnswerClosesTheLink(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if _, err := seat.Remote().ReadClipboard(); err == nil {
+	if _, err := seat.Remote().ReadScreen(); err == nil {
 		t.Fatal("a crossed answer was taken")
 	}
 	time.Sleep(100 * time.Millisecond)

@@ -11,8 +11,7 @@ import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/wire"
 )
 
-// Desktop is the screen, the keys, the clipboard and the sound of the
-// session being drawn.
+// Desktop is the screen, the keys and the sound of the session being drawn.
 type Desktop interface {
 	// None is a computer with nothing graphical to share -- a server run from
 	// a shell -- whose screen is refused outright rather than tried and failed
@@ -27,9 +26,6 @@ type Desktop interface {
 	// Injector is one channel's pointer and keyboard, so each lets go of what
 	// its own input held.
 	Injector() (input.Injector, error)
-	ReadClipboard() (string, error)
-	// WriteClipboard says typed when the text went in as keys instead.
-	WriteClipboard(text string) (typed bool, err error)
 	// ReadScreen reads visible UI elements from the session's accessibility tree.
 	ReadScreen() (wire.ScreenReadResult, error)
 	Sound() (sound.Source, error)
@@ -53,20 +49,6 @@ func (Local) Screens() []wire.ScreenInfo        { return screen.Monitors() }
 func (Local) Injector() (input.Injector, error) { return input.NewLocalInjector() }
 func (Local) Sound() (sound.Source, error)      { return sound.OpenLocal() }
 func (Local) SessionChanged() <-chan struct{}   { return nil }
-
-func (l Local) ReadClipboard() (string, error) {
-	if l.None() {
-		return "", screen.ErrNoDesktop
-	}
-	return input.ClipboardText()
-}
-
-func (l Local) WriteClipboard(text string) (bool, error) {
-	if l.None() {
-		return false, screen.ErrNoDesktop
-	}
-	return false, input.SetClipboardText(text)
-}
 
 func (l Local) ReadScreen() (wire.ScreenReadResult, error) {
 	if l.None() {

@@ -15,7 +15,7 @@ import (
 )
 
 // PolicyLevels are what each setting can be.
-var PolicyLevels = []string{"off", "prompt", "allow"}
+var PolicyLevels = []string{"disabled", "prompt", "allow"}
 
 // Handed is every level a Device is handed, in the order it is hashed.
 var Handed = []string{
@@ -28,13 +28,14 @@ var Handed = []string{
 	"person_screen_control",
 	"agent_screen_control",
 	"person_files",
+	"agent_files",
 	"person_elevate",
 	"agent_elevate",
 	"jump_server",
 }
 
 // ForDevice is the Policy as a Device is handed it: its id, its name, and
-// each level in Handed, a level with no known name being off.
+// each level in Handed, a level with no known name being disabled.
 type ForDevice struct {
 	ID     string
 	Name   string
@@ -49,7 +50,7 @@ func PolicyOf(row *Row) ForDevice {
 	for _, col := range Handed {
 		v, _ := row.String(col)
 		if !slices.Contains(PolicyLevels, v) {
-			v = "off"
+			v = "disabled"
 		}
 		p.Levels[col] = v
 	}
@@ -59,7 +60,7 @@ func PolicyOf(row *Row) ForDevice {
 // Canonical is the text a Policy's rules are hashed as.
 func Canonical(p ForDevice) string {
 	var b strings.Builder
-	b.WriteString("viewscale-policy-4\nid=" + p.ID + "\n")
+	b.WriteString("viewscale-policy-5\nid=" + p.ID + "\n")
 	for _, col := range Handed {
 		b.WriteString(col + "=" + p.Levels[col] + "\n")
 	}
@@ -72,7 +73,7 @@ func PolicyHash(p ForDevice) string {
 }
 
 // PolicyCols are a Policy's columns, as its route answers them.
-const PolicyCols = "id,name,description,hash,person_connect,agent_connect,person_commands,agent_commands,person_screen_view,agent_screen_view,person_screen_control,agent_screen_control,person_files,person_elevate,agent_elevate,jump_server,updated_at"
+const PolicyCols = "id,name,description,hash,person_connect,agent_connect,person_commands,agent_commands,person_screen_view,agent_screen_view,person_screen_control,agent_screen_control,person_files,agent_files,person_elevate,agent_elevate,jump_server,updated_at"
 
 // Rehash works the Policy's hash out again and keeps it, whenever its rules
 // change. Its name and description are not in it, so renaming changes nothing a Device

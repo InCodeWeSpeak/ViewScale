@@ -24,9 +24,9 @@ func TestJumpDevice(t *testing.T) {
 			policy = row["policy_id"].(string)
 		}
 	}
-	w.want(400, "jump_server must be one of off or allow.", o, "PATCH", w.path("/policies/"+policy), map[string]any{"jump_server": "maybe"})
-	// A Device carries nothing while its Policy's Jump Server is Off.
-	w.want(403, "Not allowed by Policy: jump_server is off.", o, "POST", w.path("/devices"), add("switch", "10.0.0.5"))
+	w.want(400, "jump_server must be one of disabled or allow.", o, "PATCH", w.path("/policies/"+policy), map[string]any{"jump_server": "maybe"})
+	// A Device carries nothing while its Policy's Jump Server is Disabled.
+	w.want(403, "Not allowed by Policy: jump_server is disabled.", o, "POST", w.path("/devices"), add("switch", "10.0.0.5"))
 	// A Device that cannot carry one is not offered as a Jump Server.
 	if n := len(w.want(200, "", o, "GET", w.path("/devices?jump_server=true"), nil)["devices"].([]any)); n != 0 {
 		t.Errorf("%d Jump Servers while Jump Server is Off", n)
@@ -181,8 +181,8 @@ func TestJumpDevicePushed(t *testing.T) {
 	if list := carried(); len(list) != 1 || list[0].(map[string]any)["id"] != w.firstConnection(o, id)["id"] {
 		t.Fatalf("carries %v once added", list)
 	}
-	w.want(204, "", o, "PATCH", w.path("/policies/"+other), map[string]any{"person_commands": "off"})
-	if list := carried(); len(list) != 1 || list[0].(map[string]any)["policy"].(map[string]any)["person_commands"] != "off" {
+	w.want(204, "", o, "PATCH", w.path("/policies/"+other), map[string]any{"person_commands": "disabled"})
+	if list := carried(); len(list) != 1 || list[0].(map[string]any)["policy"].(map[string]any)["person_commands"] != "disabled" {
 		t.Fatalf("carries %v once its Policy changed", list)
 	}
 	w.want(204, "", o, "DELETE", w.path("/devices/"+id), nil)
@@ -249,7 +249,7 @@ func TestJumpDeviceHoldsWhatItsJumpServerSays(t *testing.T) {
 	settled(1)
 
 	// Edited while its Jump Server takes no updates: offered, kept, stale.
-	w.want(204, "", o, "PATCH", w.path("/policies/"+other), map[string]any{"person_commands": "off"})
+	w.want(204, "", o, "PATCH", w.path("/policies/"+other), map[string]any{"person_commands": "disabled"})
 	if hash := d.next("jump_devices.set").Params["devices"].([]any)[0].(map[string]any)["hash"]; hash == first {
 		t.Fatal("offered under the same hash once edited")
 	}

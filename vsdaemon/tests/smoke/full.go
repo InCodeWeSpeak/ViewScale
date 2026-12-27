@@ -51,7 +51,6 @@ func (x *target) run() {
 	x.lifecycle()
 	x.whichScreen()
 	x.screen()
-	x.clipboard()
 	x.sound()
 	x.elevation()
 	x.terminalAndFiles()
@@ -414,46 +413,6 @@ func (x *target) screen() {
 
 }
 
-// ---- Clipboard ----
-
-func (x *target) clipboard() {
-	const group = "Clipboard"
-	x.check(group, "written and read back on the desktop", []string{"device", "desktop"}, func() error {
-		if err := x.allowed("person_screen_control"); err != nil {
-			return err
-		}
-		return x.open(func(c *channel) error {
-			ask := func(params map[string]any) (map[string]any, error) {
-				method := "clipboard.read"
-				if _, ok := params["text"]; ok {
-					method = "clipboard.update"
-				}
-				return c.request(method, params, 15*time.Second)
-			}
-			before, _ := ask(map[string]any{})
-			mark := "smoke clipboard " + lower(8)
-			written, err := ask(map[string]any{"text": mark})
-			if err != nil {
-				return fmt.Errorf("writing: %v", err)
-			}
-			if written["written"] != true {
-				return fmt.Errorf("writing answered %v", written)
-			}
-			if was, _ := before["text"].(string); was != "" {
-				defer ask(map[string]any{"text": was})
-			}
-			read, err := ask(map[string]any{})
-			if err != nil {
-				return fmt.Errorf("reading back: %v", err)
-			}
-			if read["text"] != mark {
-				return fmt.Errorf("read back %q, wrote %q", read["text"], mark)
-			}
-			return nil
-		})
-	})
-}
-
 // ---- Elevation ----
 
 func (x *target) elevation() {
@@ -477,8 +436,8 @@ func (x *target) elevation() {
 			}
 			_, err := c.request("elevation.create", map[string]any{"mode": "prompt"}, 20*time.Second)
 			want := "Session is already elevated."
-			if level == "off" {
-				want = "Not allowed by Policy: person_elevate is off."
+			if level == "disabled" {
+				want = "Not allowed by Policy: person_elevate is disabled."
 			}
 			if err == nil || err.Error() != want {
 				return fmt.Errorf("elevation.create answered %v, wanted %q", err, want)

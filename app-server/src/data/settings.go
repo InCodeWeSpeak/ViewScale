@@ -104,8 +104,8 @@ func SettingsCreate(ctx context.Context, db *sql.DB, email, passwordHash string)
 			// Policy added later starts from the column defaults instead.
 			{`INSERT INTO policies (id,name,description,
 			    person_connect,person_commands,person_screen_view,person_screen_control,person_files,person_elevate,person_instruction,
-			    agent_connect,agent_commands,agent_screen_view,agent_screen_control,agent_elevate,agent_instruction,updated_at)
-			  VALUES (?,'Default Policy',NULL,'allow','allow','allow','allow','allow','allow',NULL,'allow','allow','allow','allow','allow',NULL,?)`,
+			    agent_connect,agent_commands,agent_screen_view,agent_screen_control,agent_files,agent_elevate,agent_instruction,updated_at)
+			  VALUES (?,'Default Policy',NULL,'allow','allow','allow','allow','allow','allow',NULL,'allow','allow','allow','allow','allow','allow',NULL,?)`,
 				[]any{policyID, t}},
 			{"INSERT INTO segments (id,name,created_at,updated_at) VALUES (?,'Default Segment',?,?)", []any{segmentID, t, t}},
 		} {

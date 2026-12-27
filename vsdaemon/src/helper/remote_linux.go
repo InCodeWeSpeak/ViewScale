@@ -113,28 +113,6 @@ func (s *seatInjector) Close() {
 	}
 }
 
-// ReadClipboard is the person's clipboard: the one the copy reads on a Wayland
-// seat, the seat's X server's otherwise.
-func (r Remote) ReadClipboard() (string, error) {
-	if r.None() {
-		return "", screen.ErrNoDesktop
-	}
-	if conn := r.s.screenConn(); conn != nil {
-		return clipboardFromSession(conn)
-	}
-	return input.X11ClipboardText(true)
-}
-
-func (r Remote) WriteClipboard(text string) (bool, error) {
-	if r.None() {
-		return false, screen.ErrNoDesktop
-	}
-	if conn := r.s.screenConn(); conn != nil {
-		return clipboardToSession(conn, text)
-	}
-	return false, input.X11SetClipboard(true, text)
-}
-
 func (r Remote) ReadScreen() (wire.ScreenReadResult, error) {
 	if r.None() {
 		return wire.ScreenReadResult{}, screen.ErrNoDesktop

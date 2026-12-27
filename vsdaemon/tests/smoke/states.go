@@ -328,13 +328,11 @@ func (x *target) consoleStates() {
 	})
 
 	// Signing the console's account out, then in again: the screen the open
-	// channel shows as it goes, the sign-in screen on a channel opened there,
-	// and the clipboard there.
+	// channel shows as it goes, and the sign-in screen on a channel opened there.
 	type signedOut struct{ name, group string }
 	steps := []signedOut{
 		{"after logout", group},
 		{"the login screen", group},
-		{"at the login screen", "Clipboard"},
 	}
 	var why error
 	switch {
@@ -352,7 +350,7 @@ func (x *target) consoleStates() {
 			x.t.check(s.group, s.name, func() error { return why })
 		}
 	} else {
-		x.signOutAndIn(steps[0].name, steps[1].name, steps[2].name)
+		x.signOutAndIn(steps[0].name, steps[1].name)
 	}
 
 	if x.v.windows() {
@@ -397,51 +395,12 @@ func (x *target) consoleStates() {
 				return nil
 			})
 		})
-		x.check("Clipboard", "during a UAC prompt", append(desk, "uac"), func() (err error) {
-			if err := x.allowed("person_screen_control"); err != nil {
-				return err
-			}
-			// The built-in Administrator runs elevated with no prompt unless
-			// Admin Approval Mode is on for it.
-			if strings.EqualFold(x.v.SSHUser, "Administrator") {
-				out, _ := x.v.powershell(`(Get-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System -ErrorAction SilentlyContinue).FilterAdministratorToken`)
-				if strings.TrimSpace(out) != "1" {
-					return skip("lab: the console's account is the built-in Administrator, which Windows never asks: no UAC prompt to put the clipboard on")
-				}
-			}
-			defer x.putBack(&err)
-			return x.open(func(c *channel) error {
-				shot, err := before(c)
-				if err != nil {
-					return err
-				}
-				// Asked to run as administrator, Windows puts its prompt on the
-				// secure desktop, and the program asking waits on it.
-				// The prompt stays up whatever becomes of the program that asked.
-				x.v.inSession(x.v.SSHUser, `Start-Process cmd.exe -ArgumentList '/c','exit' -Verb RunAs`, 15*time.Second)
-				secure := false
-				if _, err := c.watch(45*time.Second, func(p *image.RGBA) bool { secure = changed(shot, p) > 0.2; return secure }); err != nil {
-					return fmt.Errorf("no picture of the UAC prompt: %v", err)
-				}
-				mark := "smoke" + lower(6)
-				got, err := c.request("clipboard.update", map[string]any{"text": mark}, 20*time.Second)
-				// Answered, the prompt is let go: Escape is No.
-				c.input(map[string]any{"type": "key", "key": "ctrl+a"}, map[string]any{"type": "key", "key": "backspace"}, map[string]any{"type": "key", "key": "escape"})
-				if err != nil {
-					return fmt.Errorf("clipboard.update on the UAC prompt: %v", err)
-				}
-				if got["typed"] != true {
-					return fmt.Errorf("clipboard.update on the UAC prompt answered %v, wanted typed", got)
-				}
-				return nil
-			})
-		})
 	}
 }
 
 // signOutAndIn signs the console's account out and back in, checking the
 // screen on the way.
-func (x *target) signOutAndIn(afterLogout, loginScreen, clipboard string) {
+func (x *target) signOutAndIn(afterLogout, loginScreen string) {
 	signedOut := false
 	var desktop *image.RGBA
 	x.t.check("Screen", afterLogout, func() error {
@@ -485,40 +444,6 @@ func (x *target) signOutAndIn(afterLogout, loginScreen, clipboard string) {
 				return waylandLimit(err)
 			}
 			return note(fmt.Sprintf("%dx%d", s.Bounds().Dx(), s.Bounds().Dy()))
-		})
-	})
-	x.t.check("Clipboard", clipboard, func() error {
-		if !signedOut {
-			return skip("the console was not signed out")
-		}
-		if err := x.allowed("person_screen_control"); err != nil {
-			return err
-		}
-		return x.open(func(c *channel) error {
-			if _, _, err := c.screen(1, 20*time.Second); err != nil {
-				return waylandLimit(err)
-			}
-			mark := "smoke" + lower(6)
-			got, err := c.request("clipboard.update", map[string]any{"text": mark}, 20*time.Second)
-			if err != nil {
-				return fmt.Errorf("writing: %v", err)
-			}
-			if got["typed"] == true {
-				// Typed into the field that had the keyboard: take it out again.
-				c.input(map[string]any{"type": "key", "key": "ctrl+a"}, map[string]any{"type": "key", "key": "backspace"})
-				return note("typed: the sign-in screen takes no paste")
-			}
-			if got["written"] != true {
-				return fmt.Errorf("writing answered %v", got)
-			}
-			read, err := c.request("clipboard.read", map[string]any{}, 20*time.Second)
-			if err != nil {
-				return fmt.Errorf("reading back: %v", err)
-			}
-			if read["text"] != mark {
-				return fmt.Errorf("read back %q, wrote %q", read["text"], mark)
-			}
-			return nil
 		})
 	})
 	if signedOut {

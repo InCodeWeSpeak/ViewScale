@@ -400,9 +400,9 @@ func TestADeviceFromJoinToGone(t *testing.T) {
 	// A Policy edited is offered at once.
 	_, list := w.as(w.owner, "GET", w.path("/devices?id="+id), nil)
 	policy := list["devices"].([]any)[0].(map[string]any)["policy_id"].(string)
-	w.want(204, "", w.owner, "PATCH", w.path("/policies/"+policy), map[string]any{"agent_elevate": "off"})
+	w.want(204, "", w.owner, "PATCH", w.path("/policies/"+policy), map[string]any{"agent_elevate": "disabled"})
 	edited := d.next("policy.set")
-	if edited.Params["hash"] == hash || edited.Params["policy"].(map[string]any)["agent_elevate"] != "off" {
+	if edited.Params["hash"] == hash || edited.Params["policy"].(map[string]any)["agent_elevate"] != "disabled" {
 		t.Fatalf("offered %v", edited.Params)
 	}
 

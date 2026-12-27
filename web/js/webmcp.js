@@ -109,21 +109,26 @@
       ({text:t,key,enter})=>ask('terminal.type',{text:text(t),key:text(key),enter:enter??!key}),acts);
     tool('terminal_read','terminal.read: the Shell\'s screen as text.',
       {},()=>ask('terminal.read'),read);
+    tool('files_read','files.read: read lines of a text file (1-indexed, inclusive, up to 500 lines / 64 KiB).',
+      {path:{type:'string'},start_line:{type:'number'},end_line:{type:'number'}},
+      ({path,start_line,end_line})=>ask('files.read',{path:text(path),...(start_line!=null?{start_line:Number(start_line)}:{}),...(end_line!=null?{end_line:Number(end_line)}:{})}),read,['path']);
+    tool('files_update','files.update: exact search-and-replace in a text file.',
+      {path:{type:'string'},target:{type:'string'},replacement:{type:'string'},all:{type:'boolean'}},
+      ({path,target,replacement,all})=>ask('files.update',{path:text(path),target:text(target),replacement:text(replacement),all:Boolean(all)}),acts,['path','target','replacement']);
+    tool('files_create','files.create: create or overwrite a text file (at most 512 KiB).',
+      {path:{type:'string'},content:{type:'string'},overwrite:{type:'boolean'}},
+      ({path,content,overwrite})=>ask('files.create',{path:text(path),content:text(content),overwrite:Boolean(overwrite)}),acts,['path','content']);
     tool('screen_read','screen.read: visible UI elements on the screen as structured text with normalized 0..1 center coordinates (x, y) for screen_use.',
       {},()=>ask('screen.read'),read);
     tool('screen_view','screen.view: the whole screen at its own size, image/jpeg in base64.',
       {},()=>ask('screen.view'),read);
-    tool('screen_use','screen.use: pointer and keyboard events in order.',
+    tool('screen_use','screen.use: pointer and keyboard events in order, then the updated screen_read elements (or ok when accessibility is unavailable).',
       {actions:{type:'array',items:{type:'object'}}},
       ({actions})=>ask('screen.use',{actions:actions||[]}),acts,['actions']);
     tool('screens_list','screens.list: the Device\'s screens and the one shown.',
       {},()=>ask('screens.list'),read);
     tool('screens_update','screens.update: the screen shown, for everybody watching.',
       {chosen:{type:'string'}},({chosen})=>ask('screens.update',{chosen:text(chosen)}),acts,['chosen']);
-    tool('clipboard_read','clipboard.read: the Device\'s clipboard text.',
-      {},()=>ask('clipboard.read'),acts);
-    tool('clipboard_update','clipboard.update: text onto the Device\'s clipboard.',
-      {text:{type:'string'}},({text:t})=>ask('clipboard.update',{text:text(t)}),acts,['text']);
     tool('elevation_create','elevation.create: a temporary session raised to administrator; the computer asks whoever is at it, on its secure desktop.',
       {},()=>ask('elevation.create',{mode:'prompt'}),acts);
     tool('elevation_delete','elevation.delete: the raised session ended.',

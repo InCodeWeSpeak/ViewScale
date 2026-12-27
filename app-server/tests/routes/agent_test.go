@@ -187,7 +187,7 @@ func TestToolsGoThroughTheRoutes(t *testing.T) {
 
 	_, listed := w.rpc(access, map[string]any{"id": 1, "method": "tools/list"})
 	tools := listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 52 {
+	if len(tools) != 53 {
 		t.Fatalf("%d tools", len(tools))
 	}
 	// Each is <resource>_<verb>, or connect; a _list, _read and _view are

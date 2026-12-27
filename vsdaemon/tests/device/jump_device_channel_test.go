@@ -36,7 +36,7 @@ func TestJumpDeviceChannelReachesNothingHere(t *testing.T) {
 	if _, ok := c.Inbox.Get(); ok {
 		t.Error("a file's bytes were taken")
 	}
-	for _, method := range []string{"session.open", "session.size", "session.leave", "session.clear", "screen.start", "screen.stop", "screen.ask", "screen.full", "channel.input", "clipboard.read", "clipboard.update", "channel.heartbeat",
+	for _, method := range []string{"session.open", "session.size", "session.leave", "session.clear", "screen.start", "screen.stop", "screen.ask", "screen.full", "channel.input", "channel.heartbeat",
 		// An agent's read, view, and use of the Jump Device's own page or
 		// desktop, asked on the channel as a page may ask it.
 		"screen.read", "screen.view", "screen.use"} {
@@ -98,7 +98,6 @@ func TestAgentAsksOnJumpDeviceNeverReachThisComputer(t *testing.T) {
 		{"mch_rdp", "screen.read", ``, "sign_in"},
 		{"mch_rdp", "screen.view", ``, "sign_in"},
 		{"mch_rdp", "screen.use", `{"actions":[{"type":"move","x":0.5,"y":0.5}]}`, "sign_in"},
-		{"mch_rdp", "clipboard.read", `{}`, "sign_in"},
 		{"mch_rdp", "screens.list", `{}`, "on_jump_device"},
 		{"mch_rdp", "terminal.type", `{"text":"ls"}`, "on_jump_device"},
 		{"mch_rdp", "chat.create", `{"text":"hi"}`, "on_jump_device"},

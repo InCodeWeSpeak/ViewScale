@@ -324,7 +324,7 @@ func TestCallAndReply(t *testing.T) {
 		t.Fatalf("replied %+v", in)
 	}
 	device.Answer(json.RawMessage(`2`), nil, wire.RefusedBy(wire.Forbidden(wire.AudiencePerson, wire.KindFiles, wire.LevelOff)))
-	if in := received(); in.ID != 2 || in.Result != nil || in.Error == nil || in.Error.Code != wire.CodeRefused || in.Error.Reason != wire.CodeNotAllowed || in.Error.Message != "Not allowed by Policy: person_files is off." {
+	if in := received(); in.ID != 2 || in.Result != nil || in.Error == nil || in.Error.Code != wire.CodeRefused || in.Error.Reason != wire.CodeNotAllowed || in.Error.Message != "Not allowed by Policy: person_files is disabled." {
 		t.Fatalf("refused %+v", in)
 	}
 	device.Say("chat.said", map[string]string{"text": "hi"})

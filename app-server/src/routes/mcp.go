@@ -267,14 +267,14 @@ func (t *turn) ask(m *common.Row, method string, params map[string]any) (Args, e
 }
 
 // levelOf is what one Policy setting says for one audience. No Policy, a
-// setting the audience does not have, or a value with no name is off.
+// setting the audience does not have, or a value with no name is disabled.
 func levelOf(p *common.Row, audience, what string) string {
 	if p != nil {
 		if v, _ := p.String(audience + "_" + what); slices.Contains(common.PolicyLevels, v) {
 			return v
 		}
 	}
-	return "off"
+	return "disabled"
 }
 
 // policyOf is a Device's Policy row, or nil for a Device with none.
@@ -296,8 +296,8 @@ func (t *turn) agentMay(m *common.Row, need string) error {
 	}
 	if need == "elevate" || need == "credentials" {
 		level := levelOf(p, "agent", "elevate")
-		if level == "off" {
-			return common.PolicyForbids("agent_elevate", "off")
+		if level == "disabled" {
+			return common.PolicyForbids("agent_elevate", "disabled")
 		}
 		if need == "credentials" && level != "allow" {
 			return common.PolicyForbids("agent_elevate", "prompt")
@@ -308,8 +308,8 @@ func (t *turn) agentMay(m *common.Row, need string) error {
 	if setting == "" {
 		setting = need
 	}
-	if levelOf(p, "agent", setting) == "off" {
-		return common.PolicyForbids("agent_"+setting, "off")
+	if levelOf(p, "agent", setting) == "disabled" {
+		return common.PolicyForbids("agent_"+setting, "disabled")
 	}
 	return nil
 }
@@ -669,19 +669,16 @@ func rulesFor(who string) []arg {
 	if who == "person" {
 		them = "people"
 	}
-	level := func(field, what string) arg { return s(who+"_"+field, what+" for "+them+": off, prompt or allow.") }
+	level := func(field, what string) arg { return s(who+"_"+field, what+" for "+them+": disabled, prompt or allow.") }
 	out := []arg{
 		level("connect", "Connecting, the gate before every other setting"),
 		level("commands", "The Shell"),
 		level("screen_view", "Seeing the screen and hearing the sound"),
-		level("screen_control", "The pointer, the keyboard and the clipboard, never above screen_view"),
-	}
-	// Files are people's alone: an agent works on files through commands.
-	if who == "person" {
-		out = append(out, level("files", "The computer's files"))
+		level("screen_control", "The pointer and the keyboard, never above screen_view"),
+		level("files", "The computer's files"),
 	}
 	return append(out,
-		s(who+"_elevate", "Raising the Device to administrator for "+them+": off, prompt (Windows asks at the computer) or allow (that, or an administrator's name and password)."),
+		s(who+"_elevate", "Raising the Device to administrator for "+them+": disabled, prompt (Windows asks at the computer) or allow (that, or an administrator's name and password)."),
 	)
 }
 
@@ -792,7 +789,7 @@ var toolOrder = []*tool{
 	},
 	{
 		name:   "connect",
-		desc:   `GET /api/devices/:id/connect?connection= for an agent: holds the Device on the instructions handle read, on connection, by id or name; default its daemon, or its first connection. connect prompt asks at the computer, up to a minute, unless an agent was let in this session. Refusals: "User refused." (declined), "User did not respond." (no_answer), "Approval unavailable: no user is signed in." (nobody_signed_in), "Not allowed by Policy: agent_connect is off." (not_allowed)`,
+		desc:   `GET /api/devices/:id/connect?connection= for an agent: holds the Device on the instructions handle read, on connection, by id or name; default its daemon, or its first connection. connect prompt asks at the computer, up to a minute, unless an agent was let in this session. Refusals: "User refused." (declined), "User did not respond." (no_answer), "Approval unavailable: no user is signed in." (nobody_signed_in), "Not allowed by Policy: agent_connect is disabled." (not_allowed)`,
 		args:   []arg{deviceArg, s("connection", "A connection of the Device, by id or name.")},
 		writes: true,
 		run:    connectTool,
@@ -881,6 +878,85 @@ var toolOrder = []*tool{
 		run:   askHeld("commands", "terminal.read"),
 	},
 	{
+		name: "files_read",
+		desc: "files.read: read lines of a text file on the Device (1-indexed, inclusive, up to 500 lines / 64 KiB). Gated by agent_files.",
+		args: []arg{
+			deviceArg,
+			must("path", "Absolute path to the file."),
+			n("start_line", "First line to read, 1-indexed. Default 1."),
+			n("end_line", "Last line to read, 1-indexed inclusive. Default start_line + 499."),
+		},
+		scope: "devices:run",
+		held:  true,
+		run: func(t *turn, a Args, m *common.Row) (any, error) {
+			if err := t.agentMay(m, "files"); err != nil {
+				return nil, err
+			}
+			params := map[string]any{"path": mcpText(a["path"])}
+			if a.Has("start_line") {
+				params["start_line"] = common.Whole(a["start_line"], 1)
+			}
+			if a.Has("end_line") {
+				params["end_line"] = common.Whole(a["end_line"], 0)
+			}
+			return t.ask(m, "files.read", params)
+		},
+	},
+	{
+		name: "files_update",
+		desc: "files.update: exact search-and-replace in a text file on the Device. Refuses if target matches more than once unless all is true. Gated by agent_files.",
+		args: []arg{
+			deviceArg,
+			must("path", "Absolute path to the file."),
+			must("target", "Exact existing text to replace."),
+			s("replacement", "Replacement text (empty string deletes target)."),
+			b("all", "Replace every occurrence instead of requiring a unique match. Default false."),
+		},
+		scope: "devices:run",
+		held:  true,
+		run: func(t *turn, a Args, m *common.Row) (any, error) {
+			if err := t.agentMay(m, "files"); err != nil {
+				return nil, err
+			}
+			if !a.Has("replacement") || a["replacement"] == nil {
+				return nil, common.Required("replacement")
+			}
+			all, _ := a["all"].(bool)
+			return t.ask(m, "files.update", map[string]any{
+				"path":        mcpText(a["path"]),
+				"target":      mcpText(a["target"]),
+				"replacement": mcpText(a["replacement"]),
+				"all":         all,
+			})
+		},
+	},
+	{
+		name: "files_create",
+		desc: "files.create: create or overwrite a text file on the Device (at most 512 KiB). Creates parent directories; refuses existing files unless overwrite is true. Gated by agent_files.",
+		args: []arg{
+			deviceArg,
+			must("path", "Absolute path to the file."),
+			s("content", "File contents."),
+			b("overwrite", "Replace an existing file. Default false."),
+		},
+		scope: "devices:run",
+		held:  true,
+		run: func(t *turn, a Args, m *common.Row) (any, error) {
+			if err := t.agentMay(m, "files"); err != nil {
+				return nil, err
+			}
+			if !a.Has("content") || a["content"] == nil {
+				return nil, common.Required("content")
+			}
+			overwrite, _ := a["overwrite"].(bool)
+			return t.ask(m, "files.create", map[string]any{
+				"path":      mcpText(a["path"]),
+				"content":   mcpText(a["content"]),
+				"overwrite": overwrite,
+			})
+		},
+	},
+	{
 		name: "screen_read",
 		desc: "screen.read: visible UI elements on the screen as structured text with normalized 0..1 center coordinates (x, y) for screen_use.",
 		args: []arg{deviceArg},
@@ -896,7 +972,7 @@ var toolOrder = []*tool{
 	},
 	{
 		name: "screen_use",
-		desc: "screen.use: pointer and keyboard events in order.",
+		desc: "screen.use: pointer and keyboard events in order, then the updated screen_read elements (or ok when accessibility is unavailable).",
 		args: []arg{
 			deviceArg,
 			{"actions", "object[]", "Events, in order.", true},
@@ -937,31 +1013,6 @@ var toolOrder = []*tool{
 				return nil, err
 			}
 			return t.ask(m, "screens.update", map[string]any{"chosen": a["chosen"]})
-		},
-	},
-	{
-		name: "clipboard_read",
-		desc: "clipboard.read: the Device's clipboard text.",
-		args: []arg{deviceArg},
-		// Copying and pasting are driving the screen, as they are on the page.
-		scope: "devices:run",
-		held:  true,
-		run:   askHeld("control", "clipboard.read"),
-	},
-	{
-		name:  "clipboard_update",
-		desc:  "clipboard.update: text on the Device's clipboard.",
-		args:  []arg{deviceArg, must("text", "text, at most 64 KiB.")},
-		scope: "devices:run",
-		held:  true,
-		run: func(t *turn, a Args, m *common.Row) (any, error) {
-			if err := t.agentMay(m, "control"); err != nil {
-				return nil, err
-			}
-			if common.Length(mcpText(a["text"])) > 64<<10 {
-				return nil, common.Exceeds("text", "64 KiB")
-			}
-			return t.ask(m, "clipboard.update", map[string]any{"text": a["text"]})
 		},
 	},
 	{
@@ -1128,7 +1179,7 @@ var toolOrder = []*tool{
 	createOf("segments_create", "/segments", "POST /api/segments.", "settings:manage", namedFields...),
 	updateOf("segments_update", "/segments", "PATCH /api/segments/:id.", "settings:manage", namedFields...),
 	deleteOf("segments_delete", "/segments", "DELETE /api/segments/:id. Refused while a Device or join code names it.", "settings:manage"),
-	listOf("policies_list", "/policies", "GET /api/policies: every one from Power User up; below that, those on Devices you reach. Each level is off, prompt or allow.", "", s("id", "One Policy.")),
+	listOf("policies_list", "/policies", "GET /api/policies: every one from Power User up; below that, those on Devices you reach. Each level is disabled, prompt or allow.", "", s("id", "One Policy.")),
 	withScopes(createOf("policies_create", "/policies", "POST /api/policies. Levels left out take the column defaults.", "", policyFields...), policyScopes),
 	withScopes(updateOf("policies_update", "/policies", "PATCH /api/policies/:id. screen_control never above screen_view.", "", policyFields...), policyScopes),
 	deleteOf("policies_delete", "/policies", "DELETE /api/policies/:id. Refused while a Device or join code names it.", "settings:manage"),
@@ -1290,9 +1341,6 @@ func policyRead(t *turn, m *common.Row) (map[string]any, error) {
 	out := map[string]any{"id": id, "name": name, "agent_instruction": says}
 	for _, who := range []string{"agent", "person"} {
 		for _, what := range []string{"connect", "commands", "screen_view", "screen_control", "files", "elevate"} {
-			if who == "agent" && what == "files" {
-				continue
-			}
 			out[who+"_"+what] = levelOf(p, who, what)
 		}
 	}

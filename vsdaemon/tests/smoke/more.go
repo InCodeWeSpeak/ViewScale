@@ -44,7 +44,7 @@ func (x *target) mcpTools() {
 		return nil
 	})
 
-	x.check(group, "the screen's tools: screens_list, screen_read, screen_use, the clipboard both ways", []string{"device", "desktop"}, func() error {
+	x.check(group, "the screen's tools: screens_list, screen_read, screen_use", []string{"device", "desktop"}, func() error {
 		for _, f := range []string{"agent_connect", "agent_screen_view", "agent_screen_control"} {
 			if err := x.allowed(f); err != nil {
 				return err
@@ -69,23 +69,8 @@ func (x *target) mcpTools() {
 			return fmt.Errorf("screen_read answered no elements: %v", tree)
 		}
 		used, err := agent.tool("screen_use", map[string]any{"device": x.id, "handle": agent.handle, "actions": []any{map[string]any{"type": "move", "x": 0.5, "y": 0.5}}})
-		if err != nil || used["ok"] != true {
+		if _, hasElems := used["elements"].([]any); err != nil || (!hasElems && used["ok"] != true) {
 			return fmt.Errorf("screen_use answered %v %v", used, err)
-		}
-		mark := "smoke-agent-clip-" + lower(6)
-		before, _ := agent.tool("clipboard_read", map[string]any{"device": x.id, "handle": agent.handle})
-		if _, err := agent.tool("clipboard_update", map[string]any{"device": x.id, "handle": agent.handle, "text": mark}); err != nil {
-			return fmt.Errorf("clipboard_update: %v", err)
-		}
-		if was, _ := before["text"].(string); was != "" {
-			defer agent.tool("clipboard_update", map[string]any{"device": x.id, "handle": agent.handle, "text": was})
-		}
-		read, err := agent.tool("clipboard_read", map[string]any{"device": x.id, "handle": agent.handle})
-		if err != nil {
-			return fmt.Errorf("clipboard_read: %v", err)
-		}
-		if read["text"] != mark {
-			return fmt.Errorf("clipboard_read answered %v, wrote %q", read, mark)
 		}
 		return nil
 	})
@@ -150,15 +135,15 @@ func (x *target) network2() {
 
 func (x *target) elevationLinux() {
 	const group = "Elevation"
-	x.check(group, "from a standard user: Elevate is off, and Install asks for root", []string{"device", "ssh"}, func() error {
+	x.check(group, "from a standard user: Elevate is disabled, and Install asks for root", []string{"device", "ssh"}, func() error {
 		t, err := x.startTemp(x.person(), fmt.Sprint(x.row["policy_id"]))
 		if err != nil {
 			return err
 		}
 		defer t.end()
 		err = t.open(func(c *channel) error {
-			if c.ch.Elevate != "off" {
-				return fmt.Errorf("the channel opened with Elevate %q, wanted off", c.ch.Elevate)
+			if c.ch.Elevate != "disabled" {
+				return fmt.Errorf("the channel opened with Elevate %q, wanted disabled", c.ch.Elevate)
 			}
 			if _, err := c.request("elevation.create", map[string]any{"mode": "prompt"}, 20*time.Second); err == nil {
 				return errors.New("elevation.create was let in on Linux")

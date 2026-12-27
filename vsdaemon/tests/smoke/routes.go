@@ -89,7 +89,7 @@ var routeList = []route{
 	{method: "GET", path: "/api/instructions", query: []string{"device_id"}},
 	{method: "PATCH", path: "/api/instructions/{{policyId}}", body: "{\n  \"person_instruction\": \"\",\n  \"agent_instruction\": \"\"\n}"},
 	{method: "GET", path: "/api/policies", query: []string{"q", "sort", "dir", "page", "limit", "resolve"}},
-	{method: "POST", path: "/api/policies", body: "{\n  \"name\": \"Locked down\",\n  \"description\": \"\",\n  \"person_connect\": \"allow\",\n  \"agent_connect\": \"prompt\",\n  \"person_commands\": \"prompt\",\n  \"agent_commands\": \"off\",\n  \"person_screen_view\": \"allow\",\n  \"agent_screen_view\": \"off\",\n  \"person_screen_control\": \"prompt\",\n  \"agent_screen_control\": \"off\",\n  \"person_files\": \"off\",\n  \"person_elevate\": \"prompt\",\n  \"agent_elevate\": \"off\"\n}"},
+	{method: "POST", path: "/api/policies", body: "{\n  \"name\": \"Locked down\",\n  \"description\": \"\",\n  \"person_connect\": \"allow\",\n  \"agent_connect\": \"prompt\",\n  \"person_commands\": \"prompt\",\n  \"agent_commands\": \"disabled\",\n  \"person_screen_view\": \"allow\",\n  \"agent_screen_view\": \"disabled\",\n  \"person_screen_control\": \"prompt\",\n  \"agent_screen_control\": \"disabled\",\n  \"person_files\": \"disabled\",\n  \"agent_files\": \"disabled\",\n  \"person_elevate\": \"prompt\",\n  \"agent_elevate\": \"disabled\"\n}"},
 	{method: "PATCH", path: "/api/policies/{{policyId}}", body: "{\n  \"person_commands\": \"allow\"\n}"},
 	{method: "DELETE", path: "/api/policies/{{policyId}}"},
 	{method: "GET", path: "/api/sessions", query: []string{"user_id", "kind", "revoked_at", "expires_at_from", "q", "sort", "dir", "page", "limit", "resolve"}},

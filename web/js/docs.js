@@ -84,7 +84,7 @@ const DOCS=[
 <div class="tw"><table><thead><tr><th>Panel</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Chat</td><td>Message the person at the computer.</td></tr>
   <tr><td>Files</td><td>Browse, upload and download files. Drag files in to upload.</td></tr>
-  <tr><td>Tools</td><td>Shortcuts like Ctrl + Alt + Del. <b>Type</b> types text on the Device; <b>Copy from Device</b> pastes its clipboard into the box.</td></tr>
+  <tr><td>Tools</td><td>Shortcuts like Ctrl + Alt + Del (on Screen) and <b>Type</b> to type or paste text into the Screen or Shell.</td></tr>
   <tr><td>Elevate</td><td>Run the Daemon as administrator to do admin-level tasks. Windows only.</td></tr>
   <tr><td>Pop Out</td><td>Pops out the screen in a window above other apps. Chrome and Edge only.</td></tr>
   <tr><td>Install</td><td>Permanently installs the ViewScale Daemon.</td></tr>
@@ -112,15 +112,15 @@ const DOCS=[
   ['policy','Other Pages','Policy','policy',`
 <p>Policies decide what can be done on a Device, with separate rules for people and agents, such as screen view or shell access. For example, a Policy for servers that lets agents run commands, and one for staff laptops that asks the person first.</p>
 <h3 id="docs-policy-settings">Settings</h3>
-<p><b>Off</b> disables the capability. <b>Prompt</b> requires approval from a person at the Device. <b>Allow</b> works without requiring approval.</p>
+<p><b>Disabled</b> refuses the capability. <b>Prompt</b> requires approval from a person at the Device. <b>Allow</b> works without requiring approval.</p>
 <div class="tw"><table><thead><tr><th>Setting</th><th>What It Covers</th></tr></thead><tbody>
   <tr><td>Connect</td><td>Connecting to the Device.</td></tr>
   <tr><td>Commands</td><td>Running commands in the Shell.</td></tr>
   <tr><td>Screen View</td><td>Viewing the screen and hearing sound.</td></tr>
-  <tr><td>Screen Control</td><td>Using the mouse, keyboard and clipboard. Never above Screen View.</td></tr>
-  <tr><td>Files</td><td>Browsing, uploading, downloading and deleting files. People only.</td></tr>
+  <tr><td>Screen Control</td><td>Using the mouse and keyboard. Never above Screen View.</td></tr>
+  <tr><td>Files</td><td>Browsing, uploading, downloading and deleting files (people), or reading, updating and creating text files (agents).</td></tr>
   <tr><td>Elevate</td><td>Running the Daemon as administrator.*</td></tr>
-  <tr><td>Jump Server</td><td>Reaching Jump Devices through this Device. Off or Allow only.</td></tr>
+  <tr><td>Jump Server</td><td>Reaching Jump Devices through this Device. Disabled or Allow only.</td></tr>
 </tbody></table></div>
 <p class="notes">* Elevate's <b>Prompt</b> is a Windows UAC prompt. <b>Allow</b> also takes an administrator's name and password.</p>
 <h3 id="docs-policy-prompt">Prompt</h3>
@@ -185,7 +185,7 @@ const DOCS=[
   ['security','Reference','Security Model','',`
 <p>The Security Model is how ViewScale keeps your Devices and their traffic private. Devices only connect out to ViewScale. Nothing listens for connections on a Device, and Devices never connect to each other.</p>
 <div class="tw"><table><thead><tr><th>Traffic</th><th>Encrypted End to End</th></tr></thead><tbody>
-  <tr><td>Screen, keys, clipboard, chat, files</td><td>Yes</td></tr>
+  <tr><td>Screen, keys, chat, files</td><td>Yes</td></tr>
   <tr><td>The Shell</td><td>Yes</td></tr>
   <tr><td>Agents over WebMCP</td><td>Yes</td></tr>
   <tr><td>Agents over MCP</td><td class="no">No, only in transit</td></tr>
@@ -195,12 +195,12 @@ const DOCS=[
   ['platforms','Reference','Platforms','',`
 <p>Platforms are the operating systems ViewScale runs on, and what works on each.</p>
 <div class="tw"><table class="matrix">
-  <thead><tr><th></th><th>Screen</th><th>Input</th><th>Clipboard</th><th>Sign-In Screen</th></tr></thead>
+  <thead><tr><th></th><th>Screen</th><th>Input</th><th>Sign-In Screen</th></tr></thead>
   <tbody>
-    <tr><td>Windows</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes*</td></tr>
-    <tr><td>Linux, Xorg</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes*</td></tr>
-    <tr><td>Linux, GNOME Wayland</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
-    <tr><td>Linux, Hyprland and Sway</td><td>Yes</td><td>Yes</td><td class="no">No</td><td class="no">No</td></tr>
+    <tr><td>Windows</td><td>Yes</td><td>Yes</td><td>Yes*</td></tr>
+    <tr><td>Linux, Xorg</td><td>Yes</td><td>Yes</td><td>Yes*</td></tr>
+    <tr><td>Linux, GNOME Wayland</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
+    <tr><td>Linux, Hyprland and Sway</td><td>Yes</td><td>Yes</td><td class="no">No</td></tr>
   </tbody>
 </table></div>
 <p class="notes">* Permanent Devices only.</p>
@@ -213,8 +213,8 @@ const DOCS=[
   <tr><td>Display is asleep.</td><td>The display is off.</td><td>Wake the display.</td></tr>
   <tr><td>User refused. / User did not respond.</td><td>The person at the Device denied it, or did not answer.</td><td>Press <b>Play</b> to ask again.</td></tr>
   <tr><td>Waiting for approval…</td><td>The Policy requires approval.</td><td>Wait up to a minute.</td></tr>
-  <tr><td>Not allowed by Policy: person_connect is off.</td><td>The Policy has this capability off.</td><td>Change the Policy.</td></tr>
-  <tr><td>View only</td><td>Control is off, or was not approved.</td><td>Press <b>Control</b>, or change <b>Screen Control</b>.</td></tr>
+  <tr><td>Not allowed by Policy: person_connect is disabled.</td><td>The Policy has this capability disabled.</td><td>Change the Policy.</td></tr>
+  <tr><td>View only</td><td>Control is disabled, or was not approved.</td><td>Press <b>Control</b>, or change <b>Screen Control</b>.</td></tr>
   <tr><td>Expired or unknown.</td><td>The join code is used up or wrong.</td><td>Make a new code.</td></tr>
   <tr><td>Install requires root.</td><td>The Linux session is not running as root.</td><td>End it and rerun the join command as root.</td></tr>
 </tbody></table></div>`],

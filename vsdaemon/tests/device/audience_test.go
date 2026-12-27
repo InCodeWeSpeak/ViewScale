@@ -30,7 +30,7 @@ func TestEachCallHeldToItsAudience(t *testing.T) {
 		PersonCommands: wire.LevelAllow, AgentCommands: wire.LevelOff})
 	c := &device.Channel{ChannelID: "c", OpenedAs: wire.AudiencePerson}
 	sent := replyingChannel(t, d, c)
-	if m := callAs[struct{}](t, d, c, sent, wire.AudienceAgent, 1, "terminal.read", struct{}{}); m.Error == nil || m.Error.Message != "Not allowed by Policy: agent_commands is off." {
+	if m := callAs[struct{}](t, d, c, sent, wire.AudienceAgent, 1, "terminal.read", struct{}{}); m.Error == nil || m.Error.Message != "Not allowed by Policy: agent_commands is disabled." {
 		t.Fatalf("agent answered %+v", m)
 	}
 	if c.Side(wire.AudienceAgent) == nil {
@@ -64,7 +64,7 @@ func TestAgentLetInAtItsFirstCall(t *testing.T) {
 	d, _ = askingDaemon(false, wire.PolicyForDevice{PersonConnect: wire.LevelAllow, AgentConnect: wire.LevelOff})
 	c = &device.Channel{ChannelID: "c", OpenedAs: wire.AudiencePerson}
 	sent = replyingChannel(t, d, c)
-	if m := callAs[struct{}](t, d, c, sent, wire.AudienceAgent, 1, "channel.ping", struct{}{}); m.Error == nil || m.Error.Message != "Not allowed by Policy: agent_connect is off." {
+	if m := callAs[struct{}](t, d, c, sent, wire.AudienceAgent, 1, "channel.ping", struct{}{}); m.Error == nil || m.Error.Message != "Not allowed by Policy: agent_connect is disabled." {
 		t.Fatalf("answered %+v", m)
 	}
 	if m := callAs[wire.ChannelPongParams](t, d, c, sent, wire.AudiencePerson, 2, "channel.ping", struct{}{}); m.Error != nil {

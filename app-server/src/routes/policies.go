@@ -31,7 +31,7 @@ var madeWith = map[string]string{
 	"person_screen_view":    "prompt",
 	"agent_screen_view":     "prompt",
 	"person_screen_control": "prompt",
-	"agent_screen_control":  "off",
+	"agent_screen_control":  "disabled",
 }
 
 // policyFields are what a Policy write may set. Every level is what a
@@ -59,11 +59,11 @@ func routesPolicyFields(b common.Body) (common.Patch, error) {
 		}
 		v, _ := b[f].(string)
 		if f == "jump_server" {
-			if v != "off" && v != "allow" {
-				return p, common.MustBe(f, common.OneOf("off", "allow"))
+			if v != "disabled" && v != "allow" {
+				return p, common.MustBe(f, common.OneOf("disabled", "allow"))
 			}
 		} else if !slices.Contains(common.PolicyLevels, v) {
-			return p, common.MustBe(f, common.OneOf("off", "prompt", "allow"))
+			return p, common.MustBe(f, common.OneOf("disabled", "prompt", "allow"))
 		}
 		p.Put(f, v)
 	}

@@ -33,7 +33,7 @@ func TestTemplates(t *testing.T) {
 		{wire.Unknown("no_such_key", "key", "F13"), "no_such_key", "Unknown key: F13."},
 		{wire.NotFound(wire.CodeNoSuchChannel, "Channel"), wire.CodeNoSuchChannel, "Channel not found."},
 		{wire.Requires("needs_root", "Install", "root"), "needs_root", "Install requires root."},
-		{wire.Forbidden(wire.AudienceAgent, wire.KindScreenView, wire.LevelOff), wire.CodeNotAllowed, "Not allowed by Policy: agent_screen_view is off."},
+		{wire.Forbidden(wire.AudienceAgent, wire.KindScreenView, wire.LevelOff), wire.CodeNotAllowed, "Not allowed by Policy: agent_screen_view is disabled."},
 		{wire.Forbidden(wire.AudiencePerson, wire.KindJumpServer, wire.LevelPrompt), wire.CodeNotAllowed, "Not allowed by Policy: jump_server is prompt."},
 		{wire.RateLimited("too_fast", 500*time.Millisecond), "too_fast", "Rate limit exceeded. Retry in 0.5 seconds."},
 	} {

@@ -13,7 +13,7 @@ import (
 // The levels a Policy holds for each audience.
 var (
 	personLevels = []string{"person_connect", "person_commands", "person_screen_view", "person_screen_control", "person_files", "person_elevate"}
-	agentLevels  = []string{"agent_connect", "agent_commands", "agent_screen_view", "agent_screen_control", "agent_elevate"}
+	agentLevels  = []string{"agent_connect", "agent_commands", "agent_screen_view", "agent_screen_control", "agent_files", "agent_elevate"}
 )
 
 // levels is every person and agent level at one value, with these changed.
@@ -38,7 +38,7 @@ func (x *target) newPolicy(changed map[string]any) (string, error) {
 	body := map[string]any{"name": "smoke-policy-" + x.v.Name + "-" + lower(4)}
 	for k, v := range own {
 		level := fmt.Sprint(v)
-		if (strings.HasPrefix(k, "person_") || strings.HasPrefix(k, "agent_")) && (level == "off" || level == "prompt" || level == "allow") {
+		if (strings.HasPrefix(k, "person_") || strings.HasPrefix(k, "agent_")) && (level == "disabled" || level == "prompt" || level == "allow") {
 			body[k] = v
 		}
 	}
@@ -224,7 +224,7 @@ func (x *target) policySwap(group string, names []string) {
 	}
 	x.t.check(group, names[0], func() error {
 		var err error
-		if made, err = x.newPolicy(map[string]any{"person_commands": "off", "agent_connect": "allow", "agent_commands": "allow"}); err != nil {
+		if made, err = x.newPolicy(map[string]any{"person_commands": "disabled", "agent_connect": "allow", "agent_commands": "allow"}); err != nil {
 			return err
 		}
 		if _, err := p.want(204, "PATCH", "/api/devices/"+x.id, map[string]any{"policy_id": made}); err != nil {
@@ -256,20 +256,20 @@ func (x *target) policySwap(group string, names []string) {
 	})
 
 	step(names[3], func() error {
-		if err := x.setLevels(made, x.id, map[string]any{"person_commands": "allow", "person_screen_view": "off", "person_screen_control": "off", "person_files": "off"}); err != nil {
+		if err := x.setLevels(made, x.id, map[string]any{"person_commands": "allow", "person_screen_view": "disabled", "person_screen_control": "disabled", "person_files": "disabled"}); err != nil {
 			return err
 		}
 		return x.open(func(c *channel) error {
 			_, err := c.request("screen.start", map[string]any{"fps": 5}, 20*time.Second)
-			if why := refusedAs(err, "Not allowed by Policy: person_screen_view is off."); why != nil {
+			if why := refusedAs(err, "Not allowed by Policy: person_screen_view is disabled."); why != nil {
 				return fmt.Errorf("screen.start %v", why)
 			}
-			_, err = c.request("clipboard.read", map[string]any{}, 20*time.Second)
-			if why := refusedAs(err, "Not allowed by Policy: person_screen_control is off."); why != nil {
-				return fmt.Errorf("clipboard.read %v", why)
+			_, err = c.request("screen.control", map[string]any{}, 20*time.Second)
+			if why := refusedAs(err, "Not allowed by Policy: person_screen_control is disabled."); why != nil {
+				return fmt.Errorf("screen.control %v", why)
 			}
 			_, err = c.request("files.list", map[string]any{"path": x.tempDir()}, 20*time.Second)
-			if why := refusedAs(err, "Not allowed by Policy: person_files is off."); why != nil {
+			if why := refusedAs(err, "Not allowed by Policy: person_files is disabled."); why != nil {
 				return fmt.Errorf("files.list %v", why)
 			}
 			return c.terminalOn(80, 24)
@@ -278,7 +278,7 @@ func (x *target) policySwap(group string, names []string) {
 
 	step(names[4], func() error {
 		if err := x.setLevels(made, x.id, map[string]any{"person_screen_view": "allow", "person_screen_control": "allow", "person_files": "allow",
-			"agent_commands": "off", "agent_screen_view": "off", "agent_screen_control": "off"}); err != nil {
+			"agent_commands": "disabled", "agent_screen_view": "disabled", "agent_screen_control": "disabled", "agent_files": "disabled"}); err != nil {
 			return err
 		}
 		agent, err := x.agentOn(x.id, "policy-off")
@@ -286,29 +286,29 @@ func (x *target) policySwap(group string, names []string) {
 			return fmt.Errorf("connect: %v", err)
 		}
 		_, err = agent.tool("terminal_type", map[string]any{"device": x.id, "handle": agent.handle, "text": "echo nothing"})
-		if why := refusedAs(err, "Not allowed by Policy: agent_commands is off."); why != nil {
+		if why := refusedAs(err, "Not allowed by Policy: agent_commands is disabled."); why != nil {
 			return fmt.Errorf("terminal_type %v", why)
 		}
 		_, err = agent.tool("screen_view", map[string]any{"device": x.id, "handle": agent.handle})
-		if why := refusedAs(err, "Not allowed by Policy: agent_screen_view is off."); why != nil {
+		if why := refusedAs(err, "Not allowed by Policy: agent_screen_view is disabled."); why != nil {
 			return fmt.Errorf("screen_view %v", why)
 		}
 		return x.open(func(c *channel) error { return c.terminalOn(80, 24) })
 	})
 
 	step(names[5], func() error {
-		if err := x.setLevels(made, x.id, map[string]any{"person_connect": "off", "agent_connect": "off"}); err != nil {
+		if err := x.setLevels(made, x.id, map[string]any{"person_connect": "disabled", "agent_connect": "disabled"}); err != nil {
 			return err
 		}
 		err := x.open(func(c *channel) error {
 			_, err := c.request("channel.ping", map[string]any{}, 15*time.Second)
 			return err
 		})
-		if why := refusedAs(err, "Not allowed by Policy: person_connect is off."); why != nil {
+		if why := refusedAs(err, "Not allowed by Policy: person_connect is disabled."); why != nil {
 			return fmt.Errorf("a person's channel %v", why)
 		}
 		_, err = x.agentOn(x.id, "policy-connect")
-		if why := refusedAs(err, "Not allowed by Policy: agent_connect is off."); why != nil {
+		if why := refusedAs(err, "Not allowed by Policy: agent_connect is disabled."); why != nil {
 			return fmt.Errorf("an agent's connect %v", why)
 		}
 		return nil
@@ -328,11 +328,14 @@ func (x *target) policySwap(group string, names []string) {
 			if !x.v.Desktop {
 				return nil
 			}
-			if _, err := c.request("clipboard.read", map[string]any{}, 20*time.Second); err != nil {
-				return fmt.Errorf("clipboard.read: %v", err)
-			}
 			_, _, err := c.screen(1, 20*time.Second)
-			return err
+			if err != nil {
+				return err
+			}
+			if _, err := c.request("screen.control", map[string]any{}, 20*time.Second); err != nil {
+				return fmt.Errorf("screen.control: %v", err)
+			}
+			return nil
 		})
 		if err != nil {
 			return err
@@ -359,7 +362,7 @@ func (x *target) policySwap(group string, names []string) {
 		frozen = true
 		// The Device looks at what the command line wrote every two seconds.
 		time.Sleep(5 * time.Second)
-		if _, err := p.want(204, "PATCH", "/api/policies/"+made, map[string]any{"person_commands": "off"}); err != nil {
+		if _, err := p.want(204, "PATCH", "/api/policies/"+made, map[string]any{"person_commands": "disabled"}); err != nil {
 			return err
 		}
 		time.Sleep(10 * time.Second)
@@ -513,7 +516,7 @@ func (x *target) policyPrompts() {
 		return
 	}
 	var err error
-	made, err = x.newPolicy(levels("prompt", map[string]any{"person_connect": "allow", "agent_connect": "allow", "person_elevate": "off", "agent_elevate": "off"}))
+	made, err = x.newPolicy(levels("prompt", map[string]any{"person_connect": "allow", "agent_connect": "allow", "person_elevate": "disabled", "agent_elevate": "disabled"}))
 	if err == nil {
 		t, err = x.startTemp(x.person(), made)
 	}

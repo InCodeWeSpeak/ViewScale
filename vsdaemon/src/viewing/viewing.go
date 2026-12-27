@@ -43,8 +43,6 @@ func New(d desktop.Desktop, g *gate.Gate) *Viewing {
 // for the Screen beyond showing.
 type Page interface {
 	Pointer() input.Injector
-	Selected() (string, error)
-	Paste(text string)
 	Elements() (wire.ScreenReadResult, error)
 }
 
@@ -321,8 +319,12 @@ func (v *Viewing) Input(s *Seat, raw json.RawMessage) {
 
 // ---- an agent's look ----
 
-// How long an agent's view of the screen waits for a picture.
-const lookWait = 15 * time.Second
+// How long an agent's view of the screen waits for a picture, and how long
+// screen.use pauses after injecting events before reading updated UI elements.
+const (
+	lookWait  = 15 * time.Second
+	useSettle = 300 * time.Millisecond
+)
 
 // Read is an agent's text read of this computer's screen: visible UI elements
 // from the OS accessibility tree with normalized 0..1 center coordinates.
@@ -386,6 +388,10 @@ func (v *Viewing) Use(s *Seat, actions json.RawMessage) (any, error) {
 	if err := injector.Inject(events); err != nil {
 		return nil, wire.RefusedBy(err)
 	}
+	time.Sleep(useSettle)
+	if out, err := v.desktop.ReadScreen(); err == nil {
+		return out, nil
+	}
 	return map[string]any{"ok": true}, nil
 }
 
@@ -404,76 +410,12 @@ func (v *Viewing) Screens(chosen *string) ([]wire.ScreenInfo, string, error) {
 	return v.desktop.Screens(), screen.ChosenScreen(), nil
 }
 
-// ---- the clipboard ----
-
-// Clipboard is the clipboard of the screen a seat is on, which every caller
-// reaches: text put on it, or, with none, what is on it. This computer's
-// answers whether the text went on or was typed instead, as on a lock
-// screen. On a Web Jump Device text is pasted where the page has the keyboard,
-// so it is typed, and what is asked for is what is selected on the page.
-// Copying and pasting are driving the screen, which the Policy has been
-// asked about already.
-func (v *Viewing) Clipboard(s *Seat, text *string) (wire.ChannelClipboardParams, error) {
-	if s.page == nil && text != nil {
-		typed, err := v.desktop.WriteClipboard(*text)
-		return wire.ChannelClipboardParams{Written: err == nil && !typed, Typed: typed}, err
-	}
-	if s.page == nil {
-		got, err := v.desktop.ReadClipboard()
-		return wire.ChannelClipboardParams{Text: got}, err
-	}
-	page := s.page.Page()
-	if page == nil {
-		return wire.ChannelClipboardParams{}, errNotConnected
-	}
-	if text != nil {
-		page.Paste(*text)
-		return wire.ChannelClipboardParams{Typed: true}, nil
-	}
-	selected, err := page.Selected()
-	return wire.ChannelClipboardParams{Text: selected}, err
-}
-
-var errNotConnected = wire.RefusedBy(errNoPage)
-
 // errNoPage is a Web Jump Device's page the channel is not on, or that the
 // Jump Device's own Policy no longer lets it use.
 var errNoPage = wire.InState("not_connected", "Session", "not open")
 
 // errNoControl is input from a seat not given Control, or not watching.
 var errNoControl = wire.InState(wire.CodeNotAllowed, "Control", "not enabled")
-
-// ChannelClipboard is Clipboard asked on a channel: text with the ask means
-// put this on the clipboard rather than tell me what is on it.
-func (v *Viewing) ChannelClipboard(s *Seat, p wire.ChannelClipboardParams) (any, error) {
-	var text *string
-	if p.Text != "" {
-		text = &p.Text
-	}
-	clip, err := v.Clipboard(s, text)
-	switch {
-	case err == errNotConnected:
-		return nil, err
-	case err != nil:
-		return nil, wire.UnavailableBy(err)
-	}
-	return clip, nil
-}
-
-// AskClipboard is Clipboard asked by an agent, of this computer's: an
-// Jump Device's channel has been refused already.
-func (v *Viewing) AskClipboard(s *Seat, text *string) (any, error) {
-	clip, err := v.Clipboard(s, text)
-	switch {
-	case err != nil:
-		return nil, wire.RefusedBy(err)
-	case clip.Typed:
-		return map[string]any{"typed": true}, nil
-	case text != nil:
-		return map[string]any{"written": true}, nil
-	}
-	return map[string]any{"text": clip.Text}, nil
-}
 
 // ---- the sound ----
 

@@ -25,8 +25,6 @@ const (
 	askScreens
 	askClose
 	askInject
-	askClipboard
-	askSetClipboard
 	askReadScreen
 	askSoundOpen
 	askSoundRead
@@ -69,8 +67,6 @@ var asks = map[byte]ask{
 	askScreens:          {laneScreen, (*end).screens},
 	askClose:            {laneScreen, (*end).closeScreen},
 	askInject:           {laneKeys, (*end).inject},
-	askClipboard:        {laneKeys, (*end).clipboard},
-	askSetClipboard:     {laneKeys, (*end).setClipboard},
 	askReadScreen:       {laneKeys, (*end).readScreen},
 	askSoundOpen:        {laneSound, (*end).soundOpen},
 	askSoundRead:        {laneSound, (*end).soundRead},
@@ -263,7 +259,7 @@ func ReadTileList(raw []byte) (tiles []int, whole bool) {
 	return tiles, raw[0] == 1
 }
 
-// ---- the keys and the clipboard ----
+// ---- the keys ----
 
 // The pointer and keyboard are made when first asked for, kept for every
 // channel the service asks for, and closed with the connection.
@@ -280,39 +276,6 @@ func (e *end) inject(_ *Conn, body []byte) ([]byte, error) {
 	if err == nil {
 		err = e.keys.Inject(events)
 	}
-	return nil, err
-}
-
-func (e *end) clipboard(_ *Conn, _ []byte) ([]byte, error) {
-	if e.desktop == nil {
-		return nil, errNotOffered
-	}
-	e.onKeys()
-	text, err := e.desktop.ReadClipboard()
-	return []byte(text), err
-}
-
-// ClipboardTyped is the copy's answer when it typed the text rather than put
-// it on the clipboard.
-const ClipboardTyped = "typed"
-
-func (e *end) setClipboard(c *Conn, body []byte) ([]byte, error) {
-	if e.desktop == nil {
-		return nil, errNotOffered
-	}
-	if e.onKeys() == "Winlogon" {
-		// The sign-in box on Winlogon's desktop ignores a paste, so text meant
-		// for it is typed into it instead.
-		events, err := json.Marshal([]wire.InputEvent{{Type: "type", Text: string(body)}})
-		if err == nil {
-			_, err = e.inject(c, events)
-		}
-		if err != nil {
-			return nil, err
-		}
-		return []byte(ClipboardTyped), nil
-	}
-	_, err := e.desktop.WriteClipboard(string(body))
 	return nil, err
 }
 

@@ -591,26 +591,6 @@ var pageSymbols = func() map[rune]pageSymbol {
 	return keys
 }()
 
-// Selected is what is selected on the page, which is what a computer's
-// clipboard would hold once it was copied: the page's own clipboard is shut
-// in a browser nobody sees.
-func (s *webSession) Selected() (string, error) {
-	raw, err := s.call("Runtime.evaluate", map[string]any{"returnByValue": true, "expression": `(()=>{
-		const a=document.activeElement;
-		if(a&&typeof a.selectionStart==='number'&&typeof a.value==='string')return a.value.slice(a.selectionStart,a.selectionEnd);
-		return String(getSelection())})()`})
-	if err != nil {
-		return "", err
-	}
-	var r struct {
-		Result struct {
-			Value string `json:"value"`
-		} `json:"result"`
-	}
-	json.Unmarshal(raw, &r)
-	return r.Result.Value, nil
-}
-
 // Elements reads the page's visible interactive and labeled DOM elements over
 // CDP, returning normalized 0..1 center coordinates ready for screen.use.
 func (s *webSession) Elements() (wire.ScreenReadResult, error) {
@@ -674,9 +654,6 @@ func (s *webSession) Elements() (wire.ScreenReadResult, error) {
 	}
 	return out, nil
 }
-
-// Paste is text pasted onto the page, where whatever has the keyboard takes it.
-func (s *webSession) Paste(text string) { s.typeText(text) }
 
 // call is a call the browser answers, waited for a few seconds.
 func (s *webSession) call(method string, params any) (json.RawMessage, error) {

@@ -4,7 +4,6 @@ package wayland
 
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/wire"
-	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -90,13 +89,6 @@ type Session struct {
 	width  int
 	height int
 	refs   int
-
-	// The clipboard rides the same RemoteDesktop session: what the operator last
-	// copied over is held here and handed to any app on the Device that pastes.
-	clipMu   sync.Mutex
-	clipText string
-	clipCh   chan *dbus.Signal
-	clipDone chan struct{}
 }
 
 var (
@@ -259,7 +251,6 @@ func (s *Session) start() error {
 			}
 			if n, ok := sig.Body[0].(uint32); ok {
 				s.NodeID = n
-				s.enableClipboard()
 				return nil
 			}
 		case <-deadline:
@@ -269,124 +260,11 @@ func (s *Session) start() error {
 	}
 }
 
-// enableClipboard turns on clipboard integration and starts answering paste
-// requests from apps on the Device with what the operator last copied over.
-func (s *Session) enableClipboard() {
-	rd := s.rd()
-	rd.Call(mutterRD+".Session.EnableClipboard", 0, map[string]dbus.Variant{})
-	s.clipDone = make(chan struct{})
-	s.clipCh = make(chan *dbus.Signal, 16)
-	s.conn.Signal(s.clipCh)
-	s.conn.AddMatchSignal(
-		dbus.WithMatchInterface(mutterRD+".Session"),
-		dbus.WithMatchMember("SelectionTransfer"),
-		dbus.WithMatchObjectPath(rd.Path()),
-	)
-	go s.serveClipboard(rd, s.clipCh, s.clipDone)
-}
-
-func (s *Session) serveClipboard(rd dbus.BusObject, signals chan *dbus.Signal, done chan struct{}) {
-	for {
-		select {
-		case <-done:
-			return
-		case sig := <-signals:
-			if sig == nil || sig.Path != rd.Path() || sig.Name != mutterRD+".Session.SelectionTransfer" {
-				continue
-			}
-			if len(sig.Body) < 2 {
-				continue
-			}
-			mime, _ := sig.Body[0].(string)
-			serial, _ := sig.Body[1].(uint32)
-			s.answerTransfer(rd, mime, serial)
-		}
-	}
-}
-
-// answerTransfer hands our held text to a paste on the Device, over the fd the
-// compositor gives back for this request.
-func (s *Session) answerTransfer(rd dbus.BusObject, mime string, serial uint32) {
-	s.clipMu.Lock()
-	text := s.clipText
-	s.clipMu.Unlock()
-	if !isTextMime(mime) || text == "" {
-		rd.Call(mutterRD+".Session.SelectionWriteDone", 0, serial, false)
-		return
-	}
-	var fd dbus.UnixFD
-	if err := rd.Call(mutterRD+".Session.SelectionWrite", 0, serial).Store(&fd); err != nil {
-		return
-	}
-	f := os.NewFile(uintptr(fd), "clipboard")
-	_, werr := f.WriteString(text)
-	f.Close()
-	rd.Call(mutterRD+".Session.SelectionWriteDone", 0, serial, werr == nil)
-}
-
-// SetSelection puts text on the Device's clipboard: we become the selection
-// owner offering it, and hand it over when something there pastes.
-func (s *Session) SetSelection(text string) error {
-	s.clipMu.Lock()
-	s.clipText = text
-	s.clipMu.Unlock()
-	opts := map[string]dbus.Variant{
-		"mime-types": dbus.MakeVariant([]string{"text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING"}),
-	}
-	rd := s.rd()
-	if rd == nil {
-		return errGone
-	}
-	return rd.Call(mutterRD+".Session.SetSelection", 0, opts).Err
-}
-
-// ReadSelection is whatever text is on the Device's clipboard now, or empty if
-// nothing there offers text.
-func (s *Session) ReadSelection() (string, error) {
-	rd := s.rd()
-	if rd == nil {
-		return "", errGone
-	}
-	for _, mime := range []string{"text/plain;charset=utf-8", "text/plain", "UTF8_STRING"} {
-		var fd dbus.UnixFD
-		if err := rd.Call(mutterRD+".Session.SelectionRead", 0, mime).Store(&fd); err != nil {
-			// Mutter will not have a session read the selection it owns. Ours is
-			// the last text set over this session, and it stays the clipboard until
-			// an app on the Device copies something and takes it.
-			if strings.Contains(err.Error(), "own selection") {
-				s.clipMu.Lock()
-				defer s.clipMu.Unlock()
-				return s.clipText, nil
-			}
-			continue
-		}
-		f := os.NewFile(uintptr(fd), "clipboard")
-		b, err := io.ReadAll(f)
-		f.Close()
-		if err == nil {
-			return string(b), nil
-		}
-	}
-	return "", nil
-}
-
-func isTextMime(mime string) bool {
-	return strings.HasPrefix(mime, "text/") || mime == "UTF8_STRING" || mime == "STRING"
-}
-
 // stop ends the Mutter sessions. The Session can be started again; until it
 // is, its pointer and keyboard go nowhere.
 func (s *Session) stop() {
 	if s.conn == nil {
 		return
-	}
-	if s.clipDone != nil {
-		close(s.clipDone)
-		s.clipDone = nil
-	}
-	if s.clipCh != nil {
-		s.conn.RemoveSignal(s.clipCh)
-		s.clipCh = nil
 	}
 	s.mu.Lock()
 	rdPath, scPath := s.rdPath, s.scPath

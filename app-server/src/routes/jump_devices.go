@@ -88,7 +88,7 @@ func (m *Devices) checkJumpServer(ctx context.Context, c *common.Caller, t jumpT
 		return nil, err
 	}
 	if !isJumpServer {
-		return nil, common.PolicyForbids("jump_server", "off")
+		return nil, common.PolicyForbids("jump_server", "disabled")
 	}
 	return jumpServer, nil
 }

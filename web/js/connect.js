@@ -417,7 +417,7 @@ const metricsShown=()=>CONNECT_OVERLAY==='details'&&DETAILS_TAB==='metrics';
 // people see, and no Screen where it has no desktop.
 const modesOf=(n,pol)=>n.protocol
   ?[shownOnScreen(n)?['screen','screen','Screen']:['terminal','command','Shell']]
-  :[pol.view!=='off'&&n.desktop?['screen','screen','Screen']:null,pol.commands!=='off'?['terminal','command','Shell']:null].filter(Boolean);
+  :[pol.view!=='disabled'&&n.desktop?['screen','screen','Screen']:null,pol.commands!=='disabled'?['terminal','command','Shell']:null].filter(Boolean);
 
 // The rail's buttons. On a phone it is the same four on every connection,
 // Chat, Files, Tools and More, so switching changes only the picture: one
@@ -432,15 +432,15 @@ function rail(n,pol){
   const more=`<button type="button" class="railbtn more${['elevate','screens','more'].includes(CONNECT_OVERLAY)?' on':''}"
       onclick="connectPanel('more')">${I.more}<span>More</span></button>`;
   // A Jump Device has no software on it: nothing to talk in, move files with
-  // or raise. A page or a remote desktop has the Screen's Tools and pop-out.
+  // or raise. Tools (Type) works on both Screen and Shell; Pop Out is for Screen.
   // Who is on it is the faces in the top bar, and Details the i beside them.
   if(n.protocol)return `<nav class="accrail" aria-label="Panels">${greyed('chat','chat')}${greyed('files','folder')}
-    ${shownOnScreen(n)?item('tools','keys'):greyed('tools','keys')}
+    ${item('tools','keys')}
     ${shownOnScreen(n)&&pipShown()?pipButton('railbtn extra'):''}<span class="railgap"></span>${more}${connButtons(n)}</nav>`;
   return `<nav class="accrail" aria-label="Panels">
     ${item('chat','chat',CHAT_UNREAD)}
-    ${pol.files!=='off'?item('files','folder'):greyed('files','folder')}
-    ${sessionShown(n)?greyed('tools','keys'):item('tools','keys')}
+    ${pol.files!=='disabled'?item('files','folder'):greyed('files','folder')}
+    ${pol.view!=='disabled'||pol.commands!=='disabled'?item('tools','keys'):greyed('tools','keys')}
     ${SCREENS.length>1?item('screens','screen',0,true):''}
     ${pipShown()?pipButton('railbtn extra'):''}
     <span class="railgap"></span>
@@ -751,7 +751,7 @@ function page(n){
   // place: sessionMount puts it in.
   const sessioned=sessionShown(n);
   const state=sessioned?sessionState():screenState();
-  const termOff=sessioned&&!n.protocol&&pol.commands==='off';
+  const termOff=sessioned&&!n.protocol&&pol.commands==='disabled';
   const slot=sessioned&&!termOff&&online&&!wall;
   const screen=wall
     ?`<div class="accempty">${ackWall(...wall)}</div>`
@@ -978,7 +978,7 @@ const FILE_CHUNK=64*1024;
 // Whether the folder may be reached, as the Device said when the channel
 // opened: allowed, or asked of the person at the computer at the first file
 // action. It checks again on every ask.
-const filesMay=()=>linkOpen()&&LINK.may.files!=='off';
+const filesMay=()=>linkOpen()&&LINK.may.files!=='disabled';
 // Where the panel goes: back where it was, or to the top. Windows has a drive
 // list there; a Unix device has one root, so it opens on the contents of /
 // rather than a lone "/" row nobody would click first.
@@ -1804,9 +1804,9 @@ const HOTKEYS=[
 // Pause. Control starts on wherever the Policy gives it; off, the screen is
 // watched without a click reaching it.
 function viewControls(n,pol){
-  if(sessionShown(n)||pol.view==='off'||!SCREEN_ON&&!SCREEN_PAUSED)return '';
+  if(sessionShown(n)||pol.view==='disabled'||!SCREEN_ON&&!SCREEN_PAUSED)return '';
   const going=['live','connecting'].includes(screenState());
-  return `${pol.control!=='off'?`<button id="ctrlbtn" type="button" class="btn icon ${CONTROL?'p':''}" aria-pressed="${CONTROL}"
+  return `${pol.control!=='disabled'?`<button id="ctrlbtn" type="button" class="btn icon ${CONTROL?'p':''}" aria-pressed="${CONTROL}"
       onclick="toggleControl();render()" aria-label="Control" title="Control">${I.pointer}</button>`:''}
     ${!n.protocol?`<button id="soundbtn" type="button" class="btn icon ${SOUND_ON?'p':''}" aria-pressed="${SOUND_ON}"
       aria-label="Sound" title="${esc(SOUND_NOTE||'Sound')}" onclick="soundToggle()">${SOUND_ON?I.sound:I.muted}</button>`:''}
@@ -1814,10 +1814,18 @@ function viewControls(n,pol){
 }
 
 function toolsPanel(n,pol){
-  if(pol.view==='off'){
+  if(sessionShown(n)){
+    if(!n.protocol&&pol.commands==='disabled'){
+      return offLink(pol,'does not allow the Shell.');
+    }
+    return field('Type',
+      `<textarea id="toolstext" rows="4" spellcheck="false"></textarea>`)
+      +`<div class="row">${btn('Type','p','sendTyped()')}</div>`;
+  }
+  if(pol.view==='disabled'){
     return offLink(pol,'does not allow watching this screen.');
   }
-  if(pol.control==='off'){
+  if(pol.control==='disabled'){
     return `<div class="empty"><b>Watching Only</b>
       ${policyRef(pol)} allows this
       screen to be watched, not used. Keys and text are refused.</div>`;
@@ -1830,7 +1838,6 @@ function toolsPanel(n,pol){
       `<textarea id="toolstext" rows="4" spellcheck="false"></textarea>`)
     +`<div class="row">
       ${btn('Type','p','sendTyped()')}
-      ${btn('Copy from Device','','copyFromScreen()')}
     </div>
 `;
 }
@@ -1848,10 +1855,10 @@ let ELEVATE_HOW='prompt';
 const elevatedSession=n=>{if(n&&n.installed)ELEVATED=false;return ELEVATED};
 // Elevate is shown while it can be done: a channel open, the Policy not off,
 // and the Device neither elevated already nor running as system.
-const elevateShown=n=>Boolean(n)&&!elevatedSession(n)&&n.runAs!=='system'&&linkOpen()&&LINK.may.elevate!=='off';
+const elevateShown=n=>Boolean(n)&&!elevatedSession(n)&&n.runAs!=='system'&&linkOpen()&&LINK.may.elevate!=='disabled';
 const elevateWithCredentials=()=>linkOpen()&&LINK.may.elevate==='allow'&&ELEVATE_HOW==='credentials';
 function elevatePanel(n){
-  const level=linkOpen()?LINK.may.elevate:'off';
+  const level=linkOpen()?LINK.may.elevate:'disabled';
   const said='<div id="elevatesaid" class="hint"></div>';
   if(!elevateShown(n))return '';
   const how=(k,label)=>`<button type="button" class="${ELEVATE_HOW===k?'on':''}" aria-pressed="${ELEVATE_HOW===k}"
@@ -1906,62 +1913,28 @@ function sendHotkey(key){
   sendInput([{type:'key',key}]);
 }
 
+const MAX_SCREEN_PASTE=8192;
+
 function sendTyped(){
   const box=document.getElementById('toolstext');
   const text=box?box.value:'';
+  if(!text)return;
+  if(DEVICE&&sessionShown(DEVICE)){
+    if(!SESSION.on||!SESSION.term||!linkOpen()){
+      toast('open the Shell first');
+      return;
+    }
+    SESSION.term.paste(text);
+    box.value='';
+    return;
+  }
   if(!toolsReady())return;
+  if(text.length>MAX_SCREEN_PASTE){
+    toast('Text exceeds 8 KB; use Files instead.');
+    return;
+  }
   typeOut(text);
   box.value='';
-}
-
-// Ctrl+V on the screen.
-let COPY_ASK=null;
-// Asks the Device what it has copied.
-// Copy from Device puts what the Device copied in the Type box.
-let COPY_TO_BOX=false;
-function copyFromScreen(){
-  if(!linkOpen())return;
-  COPY_TO_BOX=true;
-  clipboardCall({});
-}
-// The clipboard asked about or written, its reply handled with the rest of
-// what the Device says about the screen.
-function clipboardCall(params){
-  linkCall(params.text!=null?'clipboard.update':'clipboard.read',params).then(q=>screenSaid('clipboard',q),
-    e=>screenSaid('clipboard',{reason:e.message}));
-}
-
-// What the Device copied, on its way into this browser's clipboard.
-async function tookClipboard(text){
-  if(!text)return;
-  try{
-    await navigator.clipboard.writeText(text);
-    return;
-  }catch(e){}
-  // Refused: the text is put where it can be copied by hand, in the Tools
-  // panel, which is opened to show it.
-  if(CONNECT_OVERLAY!=='tools')connectPanel('tools');
-  const box=document.getElementById('toolstext');
-  if(box)box.value=text;
-  toast('Browser denied clipboard read.');
-}
-
-// A paste puts the text on the Device's own clipboard and presses Ctrl+V there
-// once the Device says it has it: whole, in one go, whatever keyboard layout
-// that computer has.
-let PASTING=false;
-async function pasteToScreen(text){
-  if(!CONTROL||!linkOpen()||!text)return;
-  PASTING=true;
-  clipboardCall({text});
-}
-
-// The Device has the text: press paste at its end.
-function pasteLanded(){
-  if(!PASTING)return;
-  PASTING=false;
-  sendInput([{type:'key_up',key:'shift'},{type:'key_up',key:'alt'},
-             {type:'key_down',key:'ctrl'},{type:'key',key:'v'},{type:'key_up',key:'ctrl'}]);
 }
 
 // Split rather than sent whole: one enormous event is one enormous burst of
@@ -1977,7 +1950,7 @@ function typeOut(text){
 }
 
 function consolePanel(n,pol){
-  if(pol.view==='off')
+  if(pol.view==='disabled')
     return `<div class="accempty">${offLink(pol,'does not allow watching this screen.')}</div>`;
   // On a touch screen the picture is a trackpad, so it carries a cursor of its
   // own -- and the phone's keyboard has to be asked for, because there is no
@@ -1985,7 +1958,7 @@ function consolePanel(n,pol){
   const seg=(on,label,go)=>`<button type="button" class="${on?'on':''}" aria-pressed="${on}" onclick="${go}">${label}</button>`;
   if(n.protocol==='rdp'&&RDP.form)return '<div id="rdpslot" class="jumphost"></div>';
   return `<div id="screenwrap" class="screenwrap"></div>
-    ${COARSE&&pol.control!=='off'?`<i id="screencursor" class="screencursor" hidden></i>
+    ${COARSE&&pol.control!=='disabled'?`<i id="screencursor" class="screencursor" hidden></i>
       <input id="screenkeys" class="screenkeys" ${NOT_A_LOGIN} autocomplete="off" autocapitalize="off"
         autocorrect="off" spellcheck="false" aria-label="Type on this Device"
         oninput="softText(this)" onkeydown="softKey(event)">
@@ -2083,7 +2056,7 @@ async function channelAddress(deviceId){
 async function startLink(deviceId){
   const device=DEVICE&&DEVICE.id===deviceId?DEVICE:N(deviceId);
   if(device&&!tryable(device)){LINK_STATE='offline';render();return}
-  const link={ws:null,keys:null,may:{commands:'off',view:'off',control:'off',files:'off',elevate:'off'},feed:null,timer:null,waited:false,
+  const link={ws:null,keys:null,may:{commands:'disabled',view:'disabled',control:'disabled',files:'disabled',elevate:'disabled'},feed:null,timer:null,waited:false,
     ice:[],direct:null,directTries:0,setups:0,again:null,urgent:[],bulk:[],pumping:false,wake:null,calls:new Map(),called:0};
   LINK=link;LINK_STATE='opening';
   const {url,viewer}=await channelAddress(deviceId);
@@ -2133,7 +2106,7 @@ function linkUp(link){
   linkDirect(link);
   // The Policy the Device holds is the one it enforces, whatever the app server's
   // copy says.
-  if(link.may.view==='off'&&!SCREEN_PAUSED&&devicePolicy(DEVICE).view!=='off'){
+  if(link.may.view==='disabled'&&!SCREEN_PAUSED&&devicePolicy(DEVICE).view!=='disabled'){
     SCREEN_PAUSED=true;SCREEN_STOP='Not allowed.';
   }
   if(CONNECT_OVERLAY==='files')filesGo(filesHome());
@@ -2630,7 +2603,7 @@ let SCREEN_RTT=0,SCREEN_PING=null,SCREEN_PINGS=null;
 // and nobody paused it.
 
 const screenWanted=()=>Boolean(DEVICE)&&(!DEVICE.protocol||pageShown())&&modeOf(DEVICE)==='screen'&&connectAllowed(DEVICE)&&!SCREEN_PAUSED&&!SCREEN_STOP
-  &&devicePolicy(DEVICE).view!=='off'&&!RDP.ask;
+  &&devicePolicy(DEVICE).view!=='disabled'&&!RDP.ask;
 
 // An RDP Jump Device with no desktop open asks who to sign in as, in the
 // Screen's place. The form is kept here, as the Shell's is (session.js), so a
@@ -2952,7 +2925,7 @@ function screenSaid(method,q){
       screenAsk();
       // Whether Control is given now. Where the Policy asks first, it is asked
       // for when Control is pressed (askControl).
-      CAN_CONTROL=Boolean(devicePolicy(DEVICE).control!=='off'&&q.input);
+      CAN_CONTROL=Boolean(devicePolicy(DEVICE).control!=='disabled'&&q.input);
       if(CAN_CONTROL)takeControl();
       // Asked as soon as the screen starts rather than when somebody presses the
       // button, because whether the button is there at all is the answer. A
@@ -3007,18 +2980,6 @@ function screenSaid(method,q){
     }
     case 'channel.status':
       if(q.note)toast(q.note);
-      return;
-    case 'clipboard':
-      if(q.written)return pasteLanded();
-      // The lock screen takes no paste, so the Device typed it instead.
-      if(q.typed){PASTING=false;return}
-      if(q.reason)PASTING=false;
-      // A clipboard that came back empty or refused is a toast: nothing about
-      // it stops the session.
-      const toBox=COPY_TO_BOX;COPY_TO_BOX=false;
-      if(q.reason)toast(q.reason);
-      else if(toBox){const box=document.getElementById('toolstext');if(box)box.value=q.text||''}
-      else if(q.text)tookClipboard(q.text);
       return;
     case 'channel.input.refused':
       if(!SCREEN_ON)return;
@@ -3487,16 +3448,19 @@ document.addEventListener('wheel',onScreenWheel,{passive:false});
 document.addEventListener('contextmenu',onScreenMenu);
 // A dialog over the screen owns the keyboard and the clipboard while it is up.
 const screenBlocked=()=>Boolean(document.querySelector('dialog[open]'));
-// A browser hands the text over with this event and asks nobody's permission,
-// so it is the paste that works even where reading the clipboard by script is
-// refused.
+// A paste over the screen types the pasted text directly into the Device:
+// no OS clipboard sync needed, and works on lock screens, Wayland, RDP and web pages.
 document.addEventListener('paste',e=>{
-  if(!CONTROL||screenBlocked()||!OVER_SCREEN)return;
+  if(!CONTROL||!linkOpen()||screenBlocked()||!OVER_SCREEN)return;
   if(typingHere(document.activeElement))return;
   const text=e.clipboardData&&e.clipboardData.getData('text');
   if(!text)return;
   e.preventDefault();
-  pasteToScreen(text);
+  if(text.length>MAX_SCREEN_PASTE){
+    toast('Paste exceeds 8 KB; use Files instead.');
+    return;
+  }
+  typeOut(text);
 });
 // Ctrl and the wheel, and a two-finger pinch on a laptop trackpad, are how a
 // desktop browser zooms the page.
@@ -3531,20 +3495,9 @@ const onScreenKey=e=>{
   }
   // Somebody typing into this page is not typing on the Device.
   if(typingHere(e.target))return;
-  // Ctrl+V is not passed on -- sending the chord would paste the Device's
-  // clipboard, which is not the one the person just copied from -- and it is
-  // not answered here either.
+  // Ctrl+V is not passed on so the browser fires the paste event above and
+  // types the local text into the Device.
   if((e.ctrlKey||e.metaKey)&&(e.key==='v'||e.key==='V'))return;
-  // Ctrl+C goes to the Device untouched -- copying happens there, on whatever
-  // is selected there -- and then this asks for what it put on its clipboard,
-  // so the text lands in the clipboard of whoever pressed the keys.
-  if((e.ctrlKey||e.metaKey)&&(e.key==='c'||e.key==='C')){
-    if(!OVER_SCREEN)return;
-    if(e.type==='keydown'){
-      clearTimeout(COPY_ASK);
-      COPY_ASK=setTimeout(copyFromScreen,350);
-    }
-  }
   e.preventDefault();
   // A modifier on its own is not forwarded. The modifiers a chord needs are
   // synthesized from the event's flags around the key and released with it, so
@@ -3625,7 +3578,7 @@ function toggleControl(){
 // person at the computer where the Policy says to.
 let CONTROL_ASKED=false;
 function askControl(){
-  if(!SCREEN_ON||!linkOpen()||CONTROL_ASKED||devicePolicy(DEVICE).control==='off')return;
+  if(!SCREEN_ON||!linkOpen()||CONTROL_ASKED||devicePolicy(DEVICE).control==='disabled')return;
   CONTROL_ASKED=true;
   linkCall('screen.control').then(q=>screenSaid('screen.control',q),e=>screenSaid('screen.control',{reason:e.message}));
   paintStatus();

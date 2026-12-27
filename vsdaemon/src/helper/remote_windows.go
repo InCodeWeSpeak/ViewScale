@@ -11,7 +11,7 @@ import (
 
 // On Windows the computer's service runs in session 0, where nobody is, so
 // the helper it starts in the session being drawn does the capturing, the
-// typing, the clipboard and the sound.
+// typing and the sound.
 
 // None is never: Windows always has a desktop.
 func (Remote) None() bool { return false }
@@ -23,12 +23,6 @@ func (r Remote) Injector() (input.Injector, error) {
 		return nil, wire.NobodySignedIn("Input")
 	}
 	return &linkedInjector{s: r.s}, nil
-}
-
-func (r Remote) ReadClipboard() (string, error) { return clipboardFromSession(r.s.screenConn()) }
-
-func (r Remote) WriteClipboard(text string) (bool, error) {
-	return clipboardToSession(r.s.screenConn(), text)
 }
 
 func (r Remote) ReadScreen() (wire.ScreenReadResult, error) {

@@ -19,7 +19,7 @@ func TestInitialSchema(t *testing.T) {
 	}
 	defer db.Close()
 	done, err := common.Migrate(ctx, db)
-	if err != nil || !slices.Equal(done, []string{"0001_schema.sql"}) {
+	if err != nil || !slices.Equal(done, []string{"0001_schema.sql", "0002_agent_files_disabled.sql"}) {
 		t.Fatalf("applied %v: %v", done, err)
 	}
 	if done, err := common.Migrate(ctx, db); err != nil || len(done) != 0 {

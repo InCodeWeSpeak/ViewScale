@@ -295,9 +295,9 @@ const asDevice=n=>{
   notes:n.person_notes||''};
 };
 
-// Every setting is one of three levels -- off, prompt, allow -- for people and
-// for agents apart. Anything else, or nothing, reads as off.
-const asLevel=v=>v==='prompt'||v==='allow'?v:'off';
+// Every setting is one of three levels -- disabled, prompt, allow -- for people
+// and for agents apart. Anything else, or nothing, reads as disabled.
+const asLevel=v=>v==='prompt'||v==='allow'?v:'disabled';
 const asPolicy=p=>({id:p.id,name:p.name,desc:p.description||'',
   connect:asLevel(p.person_connect),
   commands:asLevel(p.person_commands),
@@ -310,6 +310,7 @@ const asPolicy=p=>({id:p.id,name:p.name,desc:p.description||'',
   agentCommands:asLevel(p.agent_commands),
   agentView:asLevel(p.agent_screen_view),
   agentControl:asLevel(p.agent_screen_control),
+  agentFiles:asLevel(p.agent_files),
   agentElevate:asLevel(p.agent_elevate)});
 
 // The settings, as the console and the Connect page hold them: the list of
@@ -336,8 +337,8 @@ const instructionsOn=id=>INSTRUCTIONS.find(x=>x.id===id)||{};
 
 
 const NO_POLICY={id:'',name:'None',desc:'No Policy.',
-  connect:'off',commands:'off',view:'off',control:'off',files:'off',elevate:'off',
-  agentConnect:'off',agentCommands:'off',agentView:'off',agentControl:'off',agentElevate:'off'};
+  connect:'disabled',commands:'disabled',view:'disabled',control:'disabled',files:'disabled',elevate:'disabled',
+  agentConnect:'disabled',agentCommands:'disabled',agentView:'disabled',agentControl:'disabled',agentFiles:'disabled',agentElevate:'disabled'};
 
 const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 

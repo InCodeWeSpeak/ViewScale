@@ -217,23 +217,6 @@ func waitsIn(events []wire.InputEvent) time.Duration {
 	return time.Duration(ms) * time.Millisecond
 }
 
-// clipboardToSession puts text on the clipboard of the session the copy is
-// in; typed is whether the copy typed it instead.
-func clipboardToSession(c *Conn, text string) (typed bool, err error) {
-	answer, err := c.ask(askSetClipboard, []byte(text), 0)
-	return string(answer) == ClipboardTyped, err
-}
-
-// clipboardFromSession asks the copy for its session's clipboard: the
-// service's own is another session's, or none.
-func clipboardFromSession(c *Conn) (string, error) {
-	answer, err := c.ask(askClipboard, nil, 0)
-	if err != nil {
-		return "", err
-	}
-	return string(answer), nil
-}
-
 // readScreenFromSession asks the copy for its session's accessibility tree.
 func readScreenFromSession(c *Conn) (wire.ScreenReadResult, error) {
 	if c == nil {

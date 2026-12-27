@@ -19,8 +19,9 @@ func TestLevel(t *testing.T) {
 		PersonConnect: wire.LevelAllow, AgentConnect: wire.LevelPrompt,
 		PersonScreenView: wire.LevelPrompt, PersonScreenControl: wire.LevelAllow,
 		AgentScreenView: wire.LevelAllow, AgentScreenControl: wire.LevelPrompt,
-		PersonFiles: wire.LevelAllow, PersonCommands: "credentials",
-		JumpServer: wire.LevelPrompt,
+		PersonFiles: wire.LevelAllow, AgentFiles: wire.LevelPrompt,
+		PersonCommands: "credentials",
+		JumpServer:     wire.LevelPrompt,
 	}
 	cases := []struct {
 		who  wire.Audience
@@ -33,7 +34,7 @@ func TestLevel(t *testing.T) {
 		{wire.AudiencePerson, wire.KindScreenControl, wire.LevelPrompt},
 		{wire.AudienceAgent, wire.KindScreenControl, wire.LevelPrompt},
 		{wire.AudiencePerson, wire.KindFiles, wire.LevelAllow},
-		{wire.AudienceAgent, wire.KindFiles, wire.LevelOff},
+		{wire.AudienceAgent, wire.KindFiles, wire.LevelPrompt},
 		{wire.AudiencePerson, wire.KindCommands, wire.LevelOff},
 		{wire.AudienceAgent, wire.KindElevate, wire.LevelOff},
 		// Jump Server is Off or Allow: a Prompt reads as Off.

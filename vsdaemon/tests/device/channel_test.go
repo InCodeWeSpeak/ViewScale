@@ -628,7 +628,7 @@ func TestConnectDeclinedOrNobodyToAsk(t *testing.T) {
 // without a question, and lets the other audience in.
 func TestConnectOffRefuses(t *testing.T) {
 	d, ui := askingDaemon(true, wire.PolicyForDevice{PersonConnect: wire.LevelOff, AgentConnect: wire.LevelAllow})
-	if err := opened(t, openAside(d, opening(t, "p1", wire.AudiencePerson, "usr_maya"))); err == nil || err.Error() != "Not allowed by Policy: person_connect is off." {
+	if err := opened(t, openAside(d, opening(t, "p1", wire.AudiencePerson, "usr_maya"))); err == nil || err.Error() != "Not allowed by Policy: person_connect is disabled." {
 		t.Fatalf("opened with %v", err)
 	}
 	if err := opened(t, openAside(d, opening(t, "a1", wire.AudienceAgent, "usr_maya"))); err != nil {

@@ -35,27 +35,3 @@ func TestX11Input(t *testing.T) {
 	}
 	t.Log("XTEST injected a move, click, type, ctrl+a, enter, scroll without error")
 }
-
-func TestX11Clipboard(t *testing.T) {
-	needXInput(t)
-	// Reading before we own it exercises the ConvertSelection path; it may be
-	// empty, which is fine.
-	before, err := input.X11ClipboardText(false)
-	if err != nil {
-		t.Fatalf("read clipboard: %v", err)
-	}
-	t.Logf("clipboard before = %q", before)
-
-	const want = "viewscale-clip-✓-42"
-	if err := input.X11SetClipboard(false, want); err != nil {
-		t.Fatalf("set clipboard: %v", err)
-	}
-	got, err := input.X11ClipboardText(false)
-	if err != nil {
-		t.Fatalf("read back clipboard: %v", err)
-	}
-	if got != want {
-		t.Fatalf("clipboard round-trip: got %q, want %q", got, want)
-	}
-	t.Logf("clipboard round-trip ok: %q", got)
-}

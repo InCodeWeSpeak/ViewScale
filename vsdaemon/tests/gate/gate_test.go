@@ -41,7 +41,7 @@ var maya = gate.Caller{Audience: wire.AudiencePerson, Who: "Maya Lin <maya@examp
 // Off refuses, allow lets through, and neither asks anybody.
 func TestCheckOffAndAllowAskNobody(t *testing.T) {
 	g, p := gateWith(t, wire.PolicyForDevice{PersonFiles: wire.LevelOff, PersonCommands: wire.LevelAllow})
-	if why := g.Check(maya, wire.KindFiles, func() {}); wire.CodeOf(why) != wire.CodeNotAllowed || why.Error() != "Not allowed by Policy: person_files is off." {
+	if why := g.Check(maya, wire.KindFiles, func() {}); wire.CodeOf(why) != wire.CodeNotAllowed || why.Error() != "Not allowed by Policy: person_files is disabled." {
 		t.Fatalf("off: %q", why)
 	}
 	if why := g.Check(maya, wire.KindCommands, func() {}); why != nil {

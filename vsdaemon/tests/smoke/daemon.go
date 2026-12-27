@@ -83,14 +83,14 @@ func daemonChecks(t *table, acc *account) {
 	})
 
 	t.check(group, names[3], func() error {
-		if _, err := acc.person.want(204, "PATCH", "/api/policies/"+d.policy, map[string]any{"person_connect": "off"}); err != nil {
+		if _, err := acc.person.want(204, "PATCH", "/api/policies/"+d.policy, map[string]any{"person_connect": "disabled"}); err != nil {
 			return err
 		}
 		defer acc.person.do("PATCH", "/api/policies/"+d.policy, map[string]any{"person_connect": "allow"})
 		for deadline := time.Now().Add(30 * time.Second); ; {
 			err := acc.person.openDevice(d.id, func(*channel) error { return nil })
 			if err != nil {
-				if !strings.Contains(err.Error(), "person_connect is off") {
+				if !strings.Contains(err.Error(), "person_connect is disabled") {
 					return fmt.Errorf("refused, but not by the Policy: %v", err)
 				}
 				return nil
@@ -126,12 +126,12 @@ func daemonChecks(t *table, acc *account) {
 	})
 
 	t.check(group, names[5], func() error {
-		if _, err := acc.person.want(204, "PATCH", "/api/policies/"+d.policy, map[string]any{"person_connect": "allow", "agent_connect": "allow", "person_commands": "allow", "agent_commands": "off"}); err != nil {
+		if _, err := acc.person.want(204, "PATCH", "/api/policies/"+d.policy, map[string]any{"person_connect": "allow", "agent_connect": "allow", "person_commands": "allow", "agent_commands": "disabled"}); err != nil {
 			return err
 		}
 		return acc.person.openDevice(d.id, func(c *channel) error {
-			if _, err := c.requestAs(wire.AudienceAgent, "terminal.read", map[string]any{}, 10*time.Second); err == nil || !strings.Contains(err.Error(), "agent_commands is off") {
-				return fmt.Errorf("terminal.read as an agent answered %v, not agent_commands is off", err)
+			if _, err := c.requestAs(wire.AudienceAgent, "terminal.read", map[string]any{}, 10*time.Second); err == nil || !strings.Contains(err.Error(), "agent_commands is disabled") {
+				return fmt.Errorf("terminal.read as an agent answered %v, not agent_commands is disabled", err)
 			}
 			if _, err := c.requestAs(wire.AudienceAgent, "chat.list", map[string]any{}, 10*time.Second); err != nil {
 				return fmt.Errorf("chat.list as an agent: %w", err)
