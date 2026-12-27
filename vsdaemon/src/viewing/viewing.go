@@ -43,6 +43,7 @@ func New(d desktop.Desktop, g *gate.Gate) *Viewing {
 // for the Screen beyond showing.
 type Page interface {
 	Pointer() input.Injector
+	Selected() (string, error)
 	Elements() (wire.ScreenReadResult, error)
 }
 
@@ -416,6 +417,27 @@ var errNoPage = wire.InState("not_connected", "Session", "not open")
 
 // errNoControl is input from a seat not given Control, or not watching.
 var errNoControl = wire.InState(wire.CodeNotAllowed, "Control", "not enabled")
+
+// ChannelClipboardRead reads text from this computer's clipboard (or the
+// selected/copied text on a Web/RDP Jump Device).
+func (v *Viewing) ChannelClipboardRead(s *Seat) (any, error) {
+	if s.page == nil {
+		got, err := v.desktop.ReadClipboard()
+		if err != nil {
+			return nil, wire.UnavailableBy(err)
+		}
+		return wire.ChannelClipboardParams{Text: got}, nil
+	}
+	page := s.page.Page()
+	if page == nil {
+		return nil, wire.RefusedBy(errNoPage)
+	}
+	selected, err := page.Selected()
+	if err != nil {
+		return nil, wire.UnavailableBy(err)
+	}
+	return wire.ChannelClipboardParams{Text: selected}, nil
+}
 
 // ---- the sound ----
 

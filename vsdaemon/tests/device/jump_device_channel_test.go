@@ -36,7 +36,7 @@ func TestJumpDeviceChannelReachesNothingHere(t *testing.T) {
 	if _, ok := c.Inbox.Get(); ok {
 		t.Error("a file's bytes were taken")
 	}
-	for _, method := range []string{"session.open", "session.size", "session.leave", "session.clear", "screen.start", "screen.stop", "screen.ask", "screen.full", "channel.input", "channel.heartbeat",
+	for _, method := range []string{"session.open", "session.size", "session.leave", "session.clear", "screen.start", "screen.stop", "screen.ask", "screen.full", "channel.input", "clipboard.read", "channel.heartbeat",
 		// An agent's read, view, and use of the Jump Device's own page or
 		// desktop, asked on the channel as a page may ask it.
 		"screen.read", "screen.view", "screen.use"} {

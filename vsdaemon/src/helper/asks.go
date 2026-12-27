@@ -25,6 +25,7 @@ const (
 	askScreens
 	askClose
 	askInject
+	askClipboard
 	askReadScreen
 	askSoundOpen
 	askSoundRead
@@ -67,6 +68,7 @@ var asks = map[byte]ask{
 	askScreens:          {laneScreen, (*end).screens},
 	askClose:            {laneScreen, (*end).closeScreen},
 	askInject:           {laneKeys, (*end).inject},
+	askClipboard:        {laneKeys, (*end).clipboard},
 	askReadScreen:       {laneKeys, (*end).readScreen},
 	askSoundOpen:        {laneSound, (*end).soundOpen},
 	askSoundRead:        {laneSound, (*end).soundRead},
@@ -277,6 +279,15 @@ func (e *end) inject(_ *Conn, body []byte) ([]byte, error) {
 		err = e.keys.Inject(events)
 	}
 	return nil, err
+}
+
+func (e *end) clipboard(_ *Conn, _ []byte) ([]byte, error) {
+	if e.desktop == nil {
+		return nil, errNotOffered
+	}
+	e.onKeys()
+	text, err := e.desktop.ReadClipboard()
+	return []byte(text), err
 }
 
 func (e *end) readScreen(_ *Conn, _ []byte) ([]byte, error) {

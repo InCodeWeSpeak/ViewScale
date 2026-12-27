@@ -591,6 +591,25 @@ var pageSymbols = func() map[rune]pageSymbol {
 	return keys
 }()
 
+// Selected is what is selected on the page, which is what a computer's
+// clipboard would hold once it was copied.
+func (s *webSession) Selected() (string, error) {
+	raw, err := s.call("Runtime.evaluate", map[string]any{"returnByValue": true, "expression": `(()=>{
+		const a=document.activeElement;
+		if(a&&typeof a.selectionStart==='number'&&typeof a.value==='string')return a.value.slice(a.selectionStart,a.selectionEnd);
+		return String(getSelection())})()`})
+	if err != nil {
+		return "", err
+	}
+	var r struct {
+		Result struct {
+			Value string `json:"value"`
+		} `json:"result"`
+	}
+	json.Unmarshal(raw, &r)
+	return r.Result.Value, nil
+}
+
 // Elements reads the page's visible interactive and labeled DOM elements over
 // CDP, returning normalized 0..1 center coordinates ready for screen.use.
 func (s *webSession) Elements() (wire.ScreenReadResult, error) {

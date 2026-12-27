@@ -26,6 +26,7 @@ type Desktop interface {
 	// Injector is one channel's pointer and keyboard, so each lets go of what
 	// its own input held.
 	Injector() (input.Injector, error)
+	ReadClipboard() (string, error)
 	// ReadScreen reads visible UI elements from the session's accessibility tree.
 	ReadScreen() (wire.ScreenReadResult, error)
 	Sound() (sound.Source, error)
@@ -49,6 +50,13 @@ func (Local) Screens() []wire.ScreenInfo        { return screen.Monitors() }
 func (Local) Injector() (input.Injector, error) { return input.NewLocalInjector() }
 func (Local) Sound() (sound.Source, error)      { return sound.OpenLocal() }
 func (Local) SessionChanged() <-chan struct{}   { return nil }
+
+func (l Local) ReadClipboard() (string, error) {
+	if l.None() {
+		return "", screen.ErrNoDesktop
+	}
+	return input.ClipboardText()
+}
 
 func (l Local) ReadScreen() (wire.ScreenReadResult, error) {
 	if l.None() {

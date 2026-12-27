@@ -204,6 +204,9 @@ func methodTable() map[string]method {
 		// is driving it.
 		"page.update": {priority: priorityUse, jumpDevice: true, needs: need(wire.KindScreenControl),
 			channel: Call(func(d *Daemon, c *Side, p wire.PageUpdateParams) (any, error) { return nil, c.line.Go(p.To) })},
+		// Reading the clipboard from the Device on a viewer channel.
+		"clipboard.read": {priority: priorityUse, jumpDevice: true, needs: need(wire.KindScreenControl),
+			channel: Call(func(d *Daemon, c *Side, _ struct{}) (any, error) { return d.screen.ChannelClipboardRead(c.seat) })},
 		// What the client types into its session, and a file's bytes on their way
 		// in, are raw frames, which carry no audience: they belong to the side
 		// whose call opened the session or the upload.

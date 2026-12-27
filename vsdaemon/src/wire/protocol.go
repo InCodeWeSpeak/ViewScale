@@ -752,6 +752,11 @@ type ChannelSizeParams struct {
 	Height int `json:"height"`
 }
 
+// clipboard.read: answered with the text on this computer's clipboard.
+type ChannelClipboardParams struct {
+	Text string `json:"text,omitempty"`
+}
+
 // channel.close, both ways between this Device and the app server, which reads
 // which channel it is.
 type ChannelCloseParams struct {

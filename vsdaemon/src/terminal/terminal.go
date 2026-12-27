@@ -355,6 +355,7 @@ func (l *Line) Clear() (any, error) {
 // for the Screen beyond showing.
 type Page interface {
 	Pointer() input.Injector
+	Selected() (string, error)
 	Elements() (wire.ScreenReadResult, error)
 }
 

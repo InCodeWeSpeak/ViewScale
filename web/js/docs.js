@@ -84,7 +84,7 @@ const DOCS=[
 <div class="tw"><table><thead><tr><th>Panel</th><th>What It Does</th></tr></thead><tbody>
   <tr><td>Chat</td><td>Message the person at the computer.</td></tr>
   <tr><td>Files</td><td>Browse, upload and download files. Drag files in to upload.</td></tr>
-  <tr><td>Tools</td><td>Shortcuts like Ctrl + Alt + Del (on Screen) and <b>Type</b> to type or paste text into the Screen or Shell.</td></tr>
+  <tr><td>Tools</td><td>Shortcuts like Ctrl + Alt + Del and <b>Copy from Device</b> (on Screen), plus <b>Type</b> to type or paste text into the Screen or Shell.</td></tr>
   <tr><td>Elevate</td><td>Run the Daemon as administrator to do admin-level tasks. Windows only.</td></tr>
   <tr><td>Pop Out</td><td>Pops out the screen in a window above other apps. Chrome and Edge only.</td></tr>
   <tr><td>Install</td><td>Permanently installs the ViewScale Daemon.</td></tr>

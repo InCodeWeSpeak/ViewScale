@@ -1838,6 +1838,7 @@ function toolsPanel(n,pol){
       `<textarea id="toolstext" rows="4" spellcheck="false"></textarea>`)
     +`<div class="row">
       ${btn('Type','p','sendTyped()')}
+      ${btn('Copy from Device','','copyFromScreen(true)')}
     </div>
 `;
 }
@@ -1929,12 +1930,30 @@ function sendTyped(){
     return;
   }
   if(!toolsReady())return;
-  if(text.length>MAX_SCREEN_PASTE){
-    toast('Text exceeds 8 KB; use Files instead.');
-    return;
-  }
-  typeOut(text);
+  typeOut(text.slice(0,MAX_SCREEN_PASTE));
   box.value='';
+}
+
+let COPY_ASK=null;
+// Reads text copied on the Device. With toBox, puts it in the Type box;
+// otherwise writes it to the local browser clipboard (falling back to the box).
+function copyFromScreen(toBox){
+  if(!linkOpen())return;
+  linkCall('clipboard.read',{}).then(q=>{
+    if(toBox){const box=document.getElementById('toolstext');if(box)box.value=q.text||''}
+    else if(q.text)tookClipboard(q.text);
+  },e=>toast(e.message));
+}
+async function tookClipboard(text){
+  if(!text)return;
+  try{
+    await navigator.clipboard.writeText(text);
+    return;
+  }catch(e){}
+  if(CONNECT_OVERLAY!=='tools')connectPanel('tools');
+  const box=document.getElementById('toolstext');
+  if(box)box.value=text;
+  toast('Browser denied clipboard write.');
 }
 
 // Split rather than sent whole: one enormous event is one enormous burst of
@@ -3448,19 +3467,15 @@ document.addEventListener('wheel',onScreenWheel,{passive:false});
 document.addEventListener('contextmenu',onScreenMenu);
 // A dialog over the screen owns the keyboard and the clipboard while it is up.
 const screenBlocked=()=>Boolean(document.querySelector('dialog[open]'));
-// A paste over the screen types the pasted text directly into the Device:
-// no OS clipboard sync needed, and works on lock screens, Wayland, RDP and web pages.
+// A paste over the screen types the pasted text directly into the Device
+// (truncated at 8 KB): no remote clipboard write needed, works everywhere.
 document.addEventListener('paste',e=>{
   if(!CONTROL||!linkOpen()||screenBlocked()||!OVER_SCREEN)return;
   if(typingHere(document.activeElement))return;
   const text=e.clipboardData&&e.clipboardData.getData('text');
   if(!text)return;
   e.preventDefault();
-  if(text.length>MAX_SCREEN_PASTE){
-    toast('Paste exceeds 8 KB; use Files instead.');
-    return;
-  }
-  typeOut(text);
+  typeOut(text.slice(0,MAX_SCREEN_PASTE));
 });
 // Ctrl and the wheel, and a two-finger pinch on a laptop trackpad, are how a
 // desktop browser zooms the page.
@@ -3498,6 +3513,14 @@ const onScreenKey=e=>{
   // Ctrl+V is not passed on so the browser fires the paste event above and
   // types the local text into the Device.
   if((e.ctrlKey||e.metaKey)&&(e.key==='v'||e.key==='V'))return;
+  // Ctrl+C goes to the Device untouched, then reads back what it copied.
+  if((e.ctrlKey||e.metaKey)&&(e.key==='c'||e.key==='C')){
+    if(!OVER_SCREEN)return;
+    if(e.type==='keydown'){
+      clearTimeout(COPY_ASK);
+      COPY_ASK=setTimeout(()=>copyFromScreen(false),350);
+    }
+  }
   e.preventDefault();
   // A modifier on its own is not forwarded. The modifiers a chord needs are
   // synthesized from the event's flags around the key and released with it, so

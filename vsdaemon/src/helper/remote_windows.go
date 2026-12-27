@@ -25,6 +25,8 @@ func (r Remote) Injector() (input.Injector, error) {
 	return &linkedInjector{s: r.s}, nil
 }
 
+func (r Remote) ReadClipboard() (string, error) { return clipboardFromSession(r.s.screenConn()) }
+
 func (r Remote) ReadScreen() (wire.ScreenReadResult, error) {
 	return readScreenFromSession(r.s.screenConn())
 }

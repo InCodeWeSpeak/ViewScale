@@ -4,6 +4,7 @@ package wayland
 
 import (
 	"github.com/Kevin-Duarte/viewscale-cloud/vsdaemon/src/wire"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -251,6 +252,9 @@ func (s *Session) start() error {
 			}
 			if n, ok := sig.Body[0].(uint32); ok {
 				s.NodeID = n
+				if rd := s.rd(); rd != nil {
+					rd.Call(mutterRD+".Session.EnableClipboard", 0, map[string]dbus.Variant{})
+				}
 				return nil
 			}
 		case <-deadline:
@@ -258,6 +262,28 @@ func (s *Session) start() error {
 			return wire.NoResponse(wire.CodeFailed, "ScreenCast stream")
 		}
 	}
+}
+
+// ReadSelection is whatever text is on the Device's clipboard now, or empty if
+// nothing there offers text.
+func (s *Session) ReadSelection() (string, error) {
+	rd := s.rd()
+	if rd == nil {
+		return "", errGone
+	}
+	for _, mime := range []string{"text/plain;charset=utf-8", "text/plain", "UTF8_STRING"} {
+		var fd dbus.UnixFD
+		if err := rd.Call(mutterRD+".Session.SelectionRead", 0, mime).Store(&fd); err != nil {
+			continue
+		}
+		f := os.NewFile(uintptr(fd), "clipboard")
+		b, err := io.ReadAll(f)
+		f.Close()
+		if err == nil {
+			return string(b), nil
+		}
+	}
+	return "", nil
 }
 
 // stop ends the Mutter sessions. The Session can be started again; until it

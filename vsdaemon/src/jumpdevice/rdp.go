@@ -59,9 +59,10 @@ type rdpSession struct {
 	ending atomic.Bool
 	ended  atomic.Bool
 
-	// The pointer's place in pixels.
-	mu   sync.Mutex
-	x, y int
+	// The pointer's place in pixels and the last text the host's clipboard sent.
+	mu     sync.Mutex
+	x, y   int
+	copied string
 }
 
 func openRDP(t Target, out func([]byte), closed func(error)) (Session, error) {
@@ -92,6 +93,11 @@ func openRDP(t Target, out func([]byte), closed func(error)) (Session, error) {
 	s.client.OnDesktopSize(func(width, height int) {
 		s.desk.Resize(min(width, desktopMost), min(height, desktopMost))
 	})
+	s.client.OnClipboard(func(text string) {
+		s.mu.Lock()
+		s.copied = text
+		s.mu.Unlock()
+	}, func() string { return "" })
 	// The certificate is checked before any sign-in is sent; a Login that
 	// never reached TLS showed none, and is refused for it.
 	var keyRefused error
@@ -356,6 +362,13 @@ func (s *rdpSession) typeText(text string) {
 		s.key(part, true)
 		s.key(part, false)
 	}
+}
+
+// Selected is the last text the host put on its clipboard.
+func (s *rdpSession) Selected() (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.copied, nil
 }
 
 // Elements is unavailable over RDP, which carries only pixels.

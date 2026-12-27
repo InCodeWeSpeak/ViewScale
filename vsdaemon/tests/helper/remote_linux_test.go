@@ -43,6 +43,7 @@ func (s *session) Capturer() (screen.Capturer, error) {
 	return &sessionScreen{s}, nil
 }
 func (s *session) Injector() (input.Injector, error) { return sessionKeys{s}, nil }
+func (s *session) ReadClipboard() (string, error)    { return s.label, s.readErr }
 func (s *session) ReadScreen() (wire.ScreenReadResult, error) {
 	if s.hold != nil {
 		<-s.hold
